@@ -1,0 +1,29 @@
+# Data, vectors, weights and run records never enter this repository.
+data/
+runs/
+mlruns/
+models/
+artifacts/
+*.npy
+*.npz
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.gguf
+*.onnx
+*.parquet
+*.arrow
+*.jsonl
+*.jsonl.gz
+*.json.gz
+*.tar
+*.tar.gz
+*.zip
+*.log
+# Local settings and environments.
+.env
+*.local.toml
+.venv/
+__pycache__/
+.ruff_cache/
