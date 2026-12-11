@@ -7,3 +7,10 @@ catalog_datasets = 3699
 catalog_chunks = 24676
 catalog_documents = 24388
 newest_datasets = 100
+
+[holdout]
+corpus_sha256 = "7a54d8d02e2038f8caf907511f98bdbaac5d8e55951c4d3be47dcf4ca8710e28"
+documents_sha256 = "452d730019750c35f99378f2caf2ab4031e73e0fa9b89d433c2284be5298ebc7"
+llama_build = "build 12532, commit 08c252e22"
+c1_sha256 = "6d0616c670b26201d9657267222a52a4abb09bad03f2c83d7e1ee080b84431f9"
+c2_sha256 = "90b2a88fc552ee437da29b828258569c84c9c3327e78b99eecb2ffc51d37b1c4"

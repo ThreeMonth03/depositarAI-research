@@ -124,3 +124,26 @@ AdamW 設定 SHA-256 為 `b7b06c38fbbb7977c156f690f9ed6b716853de95369b53f2ae4a17
 python -m embedding.pool "$WORK" compare --arms A B1 B2 C1 C2 \
   --paired B1 C1 --paired B2 C2 --paired C1 C2
 ```
+
+### 協調者保留集驗證
+
+在產品 CPU 的研究時段執行。以 `RESEARCH_PYTHON` 指定開發集使用的 Python
+環境，`PHASE2_WORK` 指向存有 A 目錄向量的 Phase 2 工作目錄，
+`PHASE2B_WORK` 指向 Phase 2b 工作目錄，`BAKEOFF` 指向原始比較資料目錄。
+`QUESTIONS` 為協調者的題組，`PRIVATE_OUTPUT` 須位於 repository 外且
+父目錄已存在。工具可建立 0700 目錄，也可使用現有的自有 0700 目錄。
+
+```sh
+nice -n 19 taskset -c 0-7 unshare -Urn sh -c \
+  'ip link set lo up || exit 2; exec "$@"' sh \
+  "$RESEARCH_PYTHON" -B -m embedding.holdout \
+  --questions "$QUESTIONS" --arms A C1 C2 \
+  --work "$PHASE2B_WORK" --baseline-work "$PHASE2_WORK" \
+  --bakeoff "$BAKEOFF" --private-output "$PRIVATE_OUTPUT"
+```
+
+標準輸出為整體及各難度的彙總 JSON。指標以 0 到 1 的比例表示，
+配對差值與 95% 區間使用同一尺度。三項指標均以有 anchor 的查詢輪次
+計分。保留集使用題組內的全部 anchor，開發集重現則依 Phase 2
+原先裁定過的 anchor 計分。逐輪 key 與排名存於 0600 的
+`rankings.jsonl`。執行失敗時以狀態 2 結束，標準錯誤僅輸出固定錯誤碼。
