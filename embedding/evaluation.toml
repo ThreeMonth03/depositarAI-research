@@ -1,0 +1,9 @@
+# Product PR 690 pinned Q8_0 baseline.
+baseline_sha256 = "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"
+catalog_manifest_sha256 = "f6c0401b1f4bd1696a8b18620d166f466b3f69b10044f265f1d3e976f290f3d3"
+dev_search_turns = 109
+dev_anchor_turns = 91
+catalog_datasets = 3699
+catalog_chunks = 24676
+catalog_documents = 24388
+newest_datasets = 100

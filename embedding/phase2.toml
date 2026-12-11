@@ -1,0 +1,11 @@
+[training]
+pairs = 9030
+pairs_sha256 = "880d2c2f20759331302eac5d980ebc85095b083856a436496325d6f54e1ee3fe"
+epochs = 2
+batch_size = 4
+seed = 499
+learning_rate = 0.00001
+query_tokens = 48
+document_tokens = 192
+logit_scale = 20
+probe_batches = 64
