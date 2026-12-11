@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install locked Python lint tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/research-lint"
+          "$RUNNER_TEMP/research-lint/bin/python3" -m pip install \
+            --no-deps --require-hashes -r requirements-test.lock
+      - name: Check Python style and unused code
+        run: PATH="$RUNNER_TEMP/research-lint/bin:$PATH" make lint
+      - name: Check Markdown whitespace
+        run: git diff --check "$(git mktree </dev/null)" HEAD -- '*.md'
+
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Run unit tests
+        run: make test
