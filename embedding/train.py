@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import random
 import time
 import tomllib
@@ -14,6 +15,7 @@ from embedding.artifacts import (
     sha256,
     write_jsonl,
 )
+from embedding import grad_cache
 from embedding.model import Encoder, document_prompt, query_prompt
 
 CONFIG = Path(__file__).with_name("phase2.toml")
@@ -50,16 +52,20 @@ def batch_inputs(rows):
 
 
 def contrastive_loss(encoder, rows, config):
-    import torch
-
     queries, documents, labels, blocked = batch_inputs(rows)
     qvecs = encoder.forward(queries, config["query_tokens"])
     dvecs = encoder.forward(documents, config["document_tokens"])
+    return embedding_loss(qvecs, dvecs, labels, blocked, config)
+
+
+def embedding_loss(qvecs, dvecs, labels, blocked, config):
+    import torch
+
     logits = (qvecs @ dvecs.T) * config["logit_scale"]
     if blocked:
         queries_to_mask, documents_to_mask = zip(*blocked, strict=True)
         logits[queries_to_mask, documents_to_mask] = -torch.inf
-    targets = torch.tensor(labels, dtype=torch.long, device=encoder.device)
+    targets = torch.tensor(labels, dtype=torch.long, device=qvecs.device)
     loss = torch.nn.functional.cross_entropy(logits, targets)
     if not torch.isfinite(loss):
         raise ValueError("nonfinite contrastive loss")
@@ -88,18 +94,66 @@ def checkpoint(encoder, output, epoch):
     return sha256(private_file(weight))
 
 
+def linear_lr(step, total_steps, warmup_steps):
+    if step < warmup_steps:
+        return step / warmup_steps
+    return max(0, total_steps - step) / (total_steps - warmup_steps)
+
+
+def optimization_schedule(model, config, row_count):
+    import torch
+
+    rate = config["learning_rate"]
+    if config.get("optimizer", "sgd") == "sgd":
+        return torch.optim.SGD(model.parameters(), lr=rate), None
+    if config["optimizer"] != "adamw" or config["microbatch_size"] < 1:
+        raise ValueError("invalid cached optimizer configuration")
+    total_steps = config["epochs"] * math.ceil(
+        row_count / config["batch_size"]
+    )
+    warmup = math.ceil(total_steps * config["warmup_fraction"])
+    if not 0 <= warmup < total_steps:
+        raise ValueError("warmup must end before the last optimizer step")
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=rate,
+        weight_decay=config["weight_decay"],
+        foreach=False,
+    )
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer, lambda step: linear_lr(step, total_steps, warmup)
+    )
+    return optimizer, scheduler
+
+
+def training_backward(encoder, rows, config):
+    if config.get("optimizer") != "adamw":
+        loss = contrastive_loss(encoder, rows, config)
+        loss.backward()
+        return loss.detach()
+    queries, documents, labels, blocked = batch_inputs(rows)
+
+    def objective(qvecs, dvecs):
+        return embedding_loss(qvecs, dvecs, labels, blocked, config)
+
+    return grad_cache.cached_backward(
+        encoder, queries, documents, config, objective
+    )
+
+
 def optimize(encoder, rows, output, config, identity):
     import torch
 
     model = encoder.model
     if {param.dtype for param in model.parameters()} != {torch.float32}:
         raise ValueError("training requires FP32")
-    optimizer = torch.optim.SGD(model.parameters(), lr=config["learning_rate"])
+    optimizer, scheduler = optimization_schedule(model, config, len(rows))
     order = list(rows)
     rng = random.Random(config["seed"])
     rng.shuffle(order)
-    probe_size = config["probe_batches"] * config["batch_size"]
-    probe = list(batches(order[:probe_size], config["batch_size"]))
+    probe_batch = config.get("probe_batch_size", config["batch_size"])
+    probe_size = config["probe_batches"] * probe_batch
+    probe = list(batches(order[:probe_size], probe_batch))
     initial = probe_loss(encoder, probe, config)
     records = [{**identity, "epoch": 0, "probe_loss": initial}]
     write_jsonl(output / "training-run.jsonl", records)
@@ -108,7 +162,9 @@ def optimize(encoder, rows, output, config, identity):
         rng.shuffle(order)
         model.train()
         start = time.monotonic()
-        train_loss = train_epoch(encoder, order, optimizer, config)
+        train_loss = train_epoch(encoder, order, optimizer, config, scheduler)
+        if scheduler is not None:
+            optimizer.zero_grad(set_to_none=True)
         final = probe_loss(encoder, probe, config)
         record = {
             "epoch": epoch,
@@ -118,7 +174,7 @@ def optimize(encoder, rows, output, config, identity):
             "peak_allocated_mib": torch.cuda.max_memory_allocated() / 2**20,
             "peak_reserved_mib": torch.cuda.max_memory_reserved() / 2**20,
         }
-        if epoch == 1 and final >= initial:
+        if scheduler is None and epoch == 1 and final >= initial:
             records.append({**record, "status": "nonconvergent"})
             write_jsonl(output / "training-run.jsonl", records)
             raise RuntimeError("first-epoch loss did not fall")
@@ -129,18 +185,20 @@ def optimize(encoder, rows, output, config, identity):
         print(json.dumps(records[-1]), flush=True)
 
 
-def train_epoch(encoder, rows, optimizer, config):
+def train_epoch(encoder, rows, optimizer, config, scheduler=None):
     start = time.monotonic()
     total_loss = 0.0
     seen = 0
     for step, batch in enumerate(batches(rows, config["batch_size"]), 1):
         optimizer.zero_grad(set_to_none=True)
-        loss = contrastive_loss(encoder, batch, config)
-        loss.backward()
+        loss = training_backward(encoder, batch, config)
         optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
         total_loss += len(batch) * loss.item()
         seen += len(batch)
-        if step % 100 == 0:
+        interval = 10 if scheduler is not None else 100
+        if step == 1 and scheduler is not None or step % interval == 0:
             print(
                 json.dumps(
                     {
@@ -187,6 +245,12 @@ def main():
         "config_sha256": sha256(args.config),
         "train_sha256": sha256(Path(__file__)),
     }
+    if config.get("optimizer") == "adamw":
+        identity.update(
+            grad_cache_sha256=sha256(Path(grad_cache.__file__)),
+            effective_batch=config["batch_size"],
+            microbatch=config["microbatch_size"],
+        )
     optimize(encoder, rows, output, config, identity)
 
 
