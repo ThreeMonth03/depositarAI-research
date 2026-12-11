@@ -1,0 +1,229 @@
+"""Filter on product CPU or check a coordinator-supplied question file."""
+
+import argparse
+import contextlib
+import io
+import json
+import os
+import sys
+from pathlib import Path
+
+from embedding.artifacts import (
+    jsonl,
+    private_directory,
+    private_file,
+    product_window,
+    settings,
+    write_jsonl,
+)
+from embedding.catalog import grams, newest, normalized, similar
+
+
+def questions(path, expected=None):
+    data = json.loads(private_file(path).read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        if expected is not None and data["split"] != expected:
+            raise ValueError("development input has the wrong split")
+        data = [t["query"] for c in data["cases"] for t in c["turns"]]
+    elif expected is not None:
+        raise ValueError("development input requires split metadata")
+    if not data or not all(isinstance(t, str) and normalized(t) for t in data):
+        raise ValueError("invalid questions")
+    return data
+
+
+class Lexical:
+    def __init__(self, references, threshold):
+        self.keys = {normalized(value) for value in references}
+        self.keys.discard("")
+        self.references = sorted(
+            ((len(g), g) for g in map(grams, self.keys) if len(g) > 1),
+            key=lambda pair: pair[0],
+        )
+        self.threshold = threshold
+
+    def matches(self, text):
+        key = normalized(text)
+        if key in self.keys:
+            return True
+        if len(key) < 4:
+            return False
+        candidate = grams(key)
+        size = len(candidate)
+        low = size * self.threshold
+        high = size / self.threshold
+        return any(
+            similar(candidate, reference, self.threshold)
+            for n, reference in self.references
+            if low <= n <= high
+        )
+
+
+def cpu_encoder(model_path):
+    import numpy as np
+    import openvino as ov
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(
+        model_path, local_files_only=True, trust_remote_code=False
+    )
+    xml = next((model_path / "openvino").glob("*.xml"))
+    model = ov.Core().compile_model(
+        xml, "CPU", {"INFERENCE_NUM_THREADS": 8, "NUM_STREAMS": 1}
+    )
+    names = {entry.any_name for entry in model.inputs}
+
+    cache = {}
+
+    def batch_encode(texts):
+        data = tokenizer(
+            texts,
+            padding=True,
+            truncation=True,
+            max_length=112,
+            return_tensors="np",
+        )
+        data = {key: value for key, value in data.items() if key in names}
+        vectors = model(data)[0]
+        if vectors.ndim == 3:
+            vectors = vectors[:, 0]
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        if not np.isfinite(vectors).all() or (norms <= 0).any():
+            raise ValueError("invalid CPU vectors")
+        return vectors / norms
+
+    def encode(texts):
+        pending = list(
+            dict.fromkeys(text for text in texts if text not in cache)
+        )
+        if pending:
+            cache.update(zip(pending, batch_encode(pending), strict=True))
+        return np.stack([cache[text] for text in texts])
+
+    return encode
+
+
+def overlaps(texts, refs, encode, lexical_limit, semantic_limit):
+    import numpy as np
+
+    lexical = Lexical(refs, lexical_limit)
+    texts = sorted({text for text in texts if normalized(text)})
+    too_close = {text for text in texts if lexical.matches(text)}
+    remaining = sorted(
+        (text for text in texts if text not in too_close), key=len
+    )
+    if not remaining:
+        return too_close
+    anchors = np.concatenate(
+        [encode(refs[i : i + 32]) for i in range(0, len(refs), 32)]
+    )
+    for idx in range(0, len(remaining), 32):
+        product_window()
+        batch = remaining[idx : idx + 32]
+        scores = (encode(batch) @ anchors.T).max(axis=1)
+        too_close.update(
+            text
+            for text, score in zip(batch, scores, strict=True)
+            if score >= semantic_limit
+        )
+    return too_close
+
+
+def fields(item):
+    yield item["query"]
+    for doc in (item["document"], *item.get("negatives", [])):
+        yield doc["title"]
+        yield doc["text"]
+
+
+def run(args):
+    product_window()
+    os.nice(19)
+    os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[:8])
+    rows = list(jsonl(private_file(args.pairs)))
+    if not rows:
+        raise ValueError("no training rows")
+    conf = settings()
+    evaluation = questions(args.questions, "dev" if args.snapshot else None)
+    encode = cpu_encoder(args.cpu_model)
+    hits = overlaps(
+        (text for row in rows for text in fields(row)),
+        evaluation,
+        encode,
+        conf["lexical_threshold"],
+        conf["semantic_threshold"],
+    )
+    counts = {
+        "input_pairs": len(rows),
+        "questions": len(evaluation),
+        "development_or_heldout_overlap": sum(
+            any(text in hits for text in fields(row)) for row in rows
+        ),
+    }
+    if args.snapshot:
+        output = private_directory(args.output.parent) / args.output.name
+        filter_newest(rows, hits, args.snapshot, output, counts, encode, conf)
+    return counts
+
+
+def filter_newest(rows, hits, snapshot, output, counts, encode, conf):
+    reference = newest(jsonl(private_file(snapshot)), conf["holdout_size"])
+    blocked = set()
+    for column, field in enumerate(("title", "text")):
+        refs = [entry[column] for entry in reference if entry[column]]
+        blocked |= overlaps(
+            (row["document"][field] for row in rows),
+            refs,
+            encode,
+            conf["lexical_threshold"],
+            conf["mirror_threshold"],
+        )
+    kept = [
+        row
+        for row in rows
+        if not any(text in hits for text in fields(row))
+        and not blocked.intersection(
+            (row["document"]["title"], row["document"]["text"])
+        )
+    ]
+    counts.update(
+        newest_datasets=len(reference),
+        newest_overlap=sum(
+            bool(
+                blocked.intersection(
+                    (r["document"]["title"], r["document"]["text"])
+                )
+            )
+            for r in rows
+        ),
+        retained_pairs=len(kept),
+    )
+    write_jsonl(output, kept)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for flag in ("pairs", "questions", "cpu-model"):
+        parser.add_argument(f"--{flag}", type=Path, required=True)
+    parser.add_argument("--snapshot", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    if bool(args.snapshot) != bool(args.output):
+        parser.error("development filtering requires both snapshot and output")
+    try:
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            counts = run(args)
+    except Exception:
+        print("Private overlap check failed.", file=sys.stderr)
+        return 2
+    print(json.dumps(counts, sort_keys=True))
+    return int(
+        not args.snapshot and bool(counts["development_or_heldout_overlap"])
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

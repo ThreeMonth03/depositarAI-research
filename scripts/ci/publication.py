@@ -6,7 +6,26 @@ import sys
 
 
 MAX_BYTES = 1024**2
-DATA_SUFFIXES = (b".npy", b".safetensors", b".gguf", b".jsonl", b".parquet")
+DATA_SUFFIXES = (
+    b".arrow",
+    b".bin",
+    b".csv",
+    b".gguf",
+    b".jsonl",
+    b".ndjson",
+    b".npy",
+    b".npz",
+    b".onnx",
+    b".parquet",
+    b".pt",
+    b".pth",
+    b".qrels",
+    b".safetensors",
+    b".sqlite",
+    b".tsv",
+)
+DATA_HEADERS = (b"\x93NUMPY", b"GGUF", b"PAR1", b"ARROW1", b"SQLite format 3")
+DATA_PATHS = {b"artifacts", b"data", b"mlruns", b"models", b"runs"}
 ARCHIVE_SUFFIXES = (
     b".7z",
     b".ar",
@@ -52,7 +71,16 @@ ARCHIVE_HEADERS = (
     b"\x28\xb5\x2f\xfd",
 )
 # Any path segment named "home" or ending in "_home".
-HOME_PATH = re.compile(rb"/(?:[a-z0-9]+_)*home/")
+HOME_PATH = re.compile(
+    rb"(?i)/(?:Users|root|(?:[a-z0-9]+_)*home)/|[a-z]:[\\/]Users[\\/]"
+)
+PRIVATE_HOST = re.compile(
+    rb"(?i)\b(?:[a-z0-9][a-z0-9-]*\.)+(?:corp|internal|lan|local)(?![\w.-])"
+)
+SSH_HOST = re.compile(
+    rb"(?im)(?:^\s*hostname\s+|ssh://(?:[a-z0-9_-]+@)?)([a-z0-9-]+)"
+    rb"(?=[:/\s\x22']|$)"
+)
 OCTET = rb"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
 PRIVATE_IPV4 = re.compile(
     rb"(?<![0-9])(?<![0-9]\.)"
@@ -66,6 +94,8 @@ def private_details(value):
         return "absolute home path"
     if PRIVATE_IPV4.search(value):
         return "private IPv4 address"
+    if PRIVATE_HOST.search(value) or SSH_HOST.search(value):
+        return "private hostname"
     return None
 
 
@@ -74,12 +104,24 @@ def path_violation(path, size):
         return "file over 1 MiB"
     if path.lower().endswith(DATA_SUFFIXES + ARCHIVE_SUFFIXES):
         return "data or archive suffix"
+    if DATA_PATHS.intersection(path.lower().split(b"/")[:-1]):
+        return "research artifact directory"
     return private_details(path)
 
 
 def content_violation(payload):
     if payload.startswith(ARCHIVE_HEADERS) or payload[257:262] == b"ustar":
         return "archive signature"
+    if b"\0" in payload or payload.startswith(DATA_HEADERS):
+        return "binary or data signature"
+    if payload.lstrip().startswith((b"{", b"[")):
+        if all(key in payload for key in (b'"cases"', b'"turns"', b'"query"')):
+            return "evaluation data signature"
+        if all(
+            key in payload
+            for key in (b'"query"', b'"document"', b'"negatives"')
+        ):
+            return "training data signature"
     return private_details(payload)
 
 

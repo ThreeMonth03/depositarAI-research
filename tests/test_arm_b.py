@@ -1,0 +1,111 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from embedding.artifacts import private_file, write_jsonl
+from embedding.catalog import newest
+from embedding.dedup import Lexical, fields, questions
+from embedding.mine import BM25, eligible
+from embedding.sources import licensed_usa, portal, row
+
+
+class ArmBTests(unittest.TestCase):
+    def test_source_provenance_and_nontrivial_portal_pair(self):
+        self.assertFalse(licensed_usa("https://example.test/CC0"))
+        self.assertFalse(
+            licensed_usa("https://creativecommons.org/licenses/by-nc/4.0/")
+        )
+        self.assertTrue(
+            licensed_usa("https://creativecommons.org/publicdomain/zero/1.0/")
+        )
+        pair = portal(
+            "en",
+            "test",
+            "Bird Counts",
+            "Bird Counts: Visits by each season and protected reserve.",
+            "Public Agency",
+        )
+        self.assertEqual(
+            pair["document"]["text"],
+            "Visits by each season and protected reserve.",
+        )
+        self.assertIsNone(
+            portal("en", "test", "Bird Counts", "Bird Counts", "")
+        )
+
+    def test_negative_must_be_a_different_unjudged_entity(self):
+        anchor = row(
+            "en",
+            "Bird Count",
+            "1",
+            "",
+            "Birds",
+            entity="birds",
+            excluded=["2"],
+        )
+        anchor["source"] = "portal"
+        for key, entity, source in (
+            ("2", "unrelated", "portal"),
+            ("3", "birds", "portal"),
+            ("3", "unrelated", "mirror"),
+        ):
+            candidate = row("en", "Trees", key, "", "Elm", entity=entity)
+            candidate["source"] = source
+            self.assertFalse(eligible(anchor, candidate))
+        candidate["source"] = "portal"
+        self.assertTrue(eligible(anchor, candidate))
+
+    def test_bm25_ranks_source_text(self):
+        index = BM25(["urban salamanders", "recycling calendars"])
+        self.assertEqual(index.scores("salamanders").most_common(1)[0][0], 0)
+
+    def test_newest_public_catalog_and_lexical_similarity(self):
+        old = dict(
+            dataset_id="1",
+            title="Old",
+            notes="",
+            state="active",
+            visibility="public",
+            metadata_created="2020-01-01",
+        )
+        newest_public = dict(
+            old,
+            dataset_id="2",
+            title="Upland Bird Counts",
+            metadata_created="2025-01-01T00:00:00Z",
+        )
+        private = dict(
+            newest_public,
+            dataset_id="3",
+            title="Private",
+            visibility="private",
+            metadata_created="2026-01-01",
+        )
+        ((title, _),) = newest([private, old, newest_public], 1)
+        self.assertTrue(Lexical([title], 0.76).matches("Upland bird counts!"))
+
+    def test_private_question_contract_and_negative_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fixture.json"
+            write_jsonl(
+                path,
+                [
+                    {
+                        "split": "dev",
+                        "cases": [
+                            {"turns": [{"query": "Bird count"}]},
+                        ],
+                    }
+                ],
+            )
+            self.assertEqual(
+                questions(private_file(path), "dev"), ["Bird count"]
+            )
+            with self.assertRaises(ValueError):
+                questions(path, "sealed")
+
+        pair = row("en", "Bird count", "1", "Birds", "Bird text")
+        pair["negatives"] = [
+            row("en", "Trees", "2", "Trees", "Tree text")["document"]
+        ]
+        self.assertIn("Tree text", fields(pair))

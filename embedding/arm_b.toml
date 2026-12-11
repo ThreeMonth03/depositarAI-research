@@ -1,0 +1,111 @@
+holdout_size = 100
+lexical_threshold = 0.76
+semantic_threshold = 0.90
+mirror_threshold = 0.88
+model_revision = "f9972ac22e696a105c482202646979e33e4b5a1e"
+model_sha256 = "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+
+[sources.taiwan]
+license = ["Field pairing", "Taiwan OGL 1.0"]
+version = "2026-12-11"
+credit = "Taiwan Ministry of Digital Affairs and each record's publisher"
+url = "https://data.gov.tw/datasets/export/csv"
+quota = { zh-Hant = 4000 }
+
+[sources.usa]
+license = ["Field pairing", "CC0-1.0 or explicit US federal public domain"]
+version = "2026-12-11"
+credit = "Data.gov (GSA) and each record's federal publisher"
+url = "https://resources.data.gov/catalog-api/"
+quota = { en = 1100 }
+
+[sources.japan]
+license = ["Field pairing", "PDL 1.0 (central government metadata)"]
+version = "2026-12-11"
+credit = "Japan Digital Agency and each record's ministry"
+url = "https://data.e-gov.go.jp/info/ja/terms"
+quota = { ja = 750 }
+
+[sources.eu]
+license = ["Field pairing", "CC0-1.0 (portal metadata)"]
+version = "2026-12-11"
+credit = "Publications Office of the European Union, data.europa.eu"
+url = "https://data.europa.eu/en/copyright-notice"
+quota = { nl = 50, de = 50, es = 50, fr = 50 }
+
+[sources.malaysia]
+license = ["Field pairing", "CC-BY-4.0"]
+version = "2026-12-11"
+credit = "Jabatan Digital Negara and Ministry of Digital, Malaysia"
+url = "https://storage.data.gov.my/metrics/dataset_list.csv"
+quota = { ms = 100 }
+
+[sources.ntcir]
+license = ["CC-BY-4.0", "e-Stat terms or explicit Data.gov public domain/CC0"]
+version = "NTCIR-15 train, ecf8ed660fc228f4279d58591cd5655b5dc0ebc3"
+credit = "Masao Kato et al., NTCIR Data Search, and each document's attribution"
+url = "https://huggingface.co/datasets/mpkato/ntcir_data_search"
+quota = { en = 50, ja = 50 }
+
+[sources.drcd]
+license = ["CC-BY-SA-3.0", "CC-BY-SA-3.0 (Chinese Wikipedia)"]
+version = "b944790de5af02c5fbb7cd9cb1473d27d169eebf"
+credit = "Delta Research Center and Chinese Wikipedia contributors"
+url = "https://github.com/DRCKnowledgeTeam/DRCD"
+quota = { zh-Hant = 650 }
+
+[sources.mrtydi]
+license = ["Apache-2.0", "CC-BY-SA-3.0 (Wikipedia snapshot)"]
+version = "v1.1 train, 1d43c80218d06d0ef80f5b172ccabd848b948bc1"
+credit = "Zhang et al., Mr. TyDi, and Wikipedia contributors"
+url = "https://huggingface.co/datasets/castorini/mr-tydi"
+quota = { en = 450, ja = 150, id = 150, ko = 100, th = 100, ru = 100 }
+
+[sources.jqara]
+license = ["CC-BY-SA-4.0 (JAQKET)", "CC-BY-SA-4.0 (Japanese Wikipedia)"]
+version = "dev and unused, e8016f8cf40f2fd51145be618ebc5a0963831d42"
+credit = "hotchpotch, JAQKET, and Japanese Wikipedia contributors"
+url = "https://github.com/hotchpotch/JQaRA"
+quota = { ja = 150 }
+
+[sources.clir]
+license = ["CC-BY-4.0", "CC-BY-SA-3.0 (Simple English Wikipedia snapshot)"]
+version = "BI-139 base train, EMNLP 2020"
+credit = "Shuo Sun and Kevin Duh, and Simple English Wikipedia contributors"
+url = "https://www.cs.jhu.edu/~shuosun/clirmatrix/"
+quota = { tl = 250, nl = 200, vi = 150, ms = 100, de = 100, es = 100, fr = 50, zh-Hans = 100 }
+
+[sources.xor]
+license = ["CC-BY-SA-4.0", "CC-BY-SA-4.0 (XOR release) and CC-BY-SA-3.0 (Wikipedia)"]
+version = "Gold Paragraph train v1.1"
+credit = "Akari Asai et al., XOR-TyDi, and English Wikipedia contributors"
+url = "https://nlp.cs.washington.edu/xorqa/"
+quota = { ja = 75 }
+
+[sources.wikidata]
+license = ["CC0-1.0", "CC0-1.0"]
+version = "2026-12-11"
+credit = "Wikidata contributors"
+url = "https://www.wikidata.org/wiki/Wikidata:Licensing"
+quota = { en = 150, zh-Hant = 200, ja = 50 }
+
+[sources.itaigi]
+license = ["CC0-1.0", "CC0-1.0"]
+version = "b33c6a1fcc2d11a2962e76b6055d528d11677c3b"
+credit = "iTaigi contributors, ChhoeTaigi Database"
+url = "https://github.com/ChhoeTaigi/ChhoeTaigiDatabase"
+quota = { nan-TW = 150 }
+
+[sources.hakka]
+license = ["Field pairing", "Taiwan OGL 1.0"]
+version = "dataset 176307, 2026-12-11"
+credit = "Taiwan Hakka Affairs Council"
+url = "https://data.gov.tw/dataset/176307"
+quota = { hak-TW = 50 }
+
+[sources.indigenous]
+license = ["Field pairing", "Taiwan OGL 1.0"]
+version = "dataset 7093, 2026-12-11"
+credit = "Taiwan Council of Indigenous Peoples, approved tribe names"
+url = "https://data.gov.tw/dataset/7093"
+quota = { indigenous = 120 }
