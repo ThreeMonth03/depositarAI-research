@@ -28,6 +28,14 @@ class PublicationTests(unittest.TestCase):
             b"payload\x00",
             b'{"cases": [{"turns": [{"query": "fixture"}]}]}',
             b'[{"query": "fixture", "document": {}, "negatives": []}]',
+            b'[{"query": "fixture", "document": {}}]',
+            b'["A synthetic question"]',
+            b"# Qrels\n\nturn1 Q0 doc1 1\n",
+            b"/" + b"etc/fixture.conf",
+            b":".join((b"fd00", b"", b"1")),
+            b"ssh " + b"user@example.test",
+            b"ssh " + b"-Fconf",
+            b"ssh " + b"-i key",
             b"ssh://" + b"fixture-host",
             b"fixture.private." + b"lan",
             b"/" + b"Users/fixture",
@@ -38,6 +46,9 @@ class PublicationTests(unittest.TestCase):
             b"https://github.com.evil.test/example/project/issues/7",
             b"https://example.test/",
             b"ssh://example.test/",
+            b"/usr/bin/env",
+            b"/dev/null",
+            b":".join((b"2001", b"4860", b"", b"8888")),
             b".".join((b"172", b"15", b"255", b"255")),
             b".".join((b"172", b"32", b"0", b"0")),
             b".".join((b"192", b"168", b"256", b"1")),
@@ -46,3 +57,7 @@ class PublicationTests(unittest.TestCase):
             self.assertIsNotNone(publication.content_violation(value))
         for value in allowed:
             self.assertIsNone(publication.content_violation(value))
+        self.assertIsNone(
+            publication.path_violation(b"tests/fixtures/test.npy", 10)
+        )
+        self.assertIsNone(publication.content_violation(b"GGUF", fixture=True))

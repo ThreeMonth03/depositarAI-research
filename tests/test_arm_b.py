@@ -1,12 +1,22 @@
+import io
+import json
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from embedding.artifacts import private_file, write_jsonl
 from embedding.catalog import newest
-from embedding.dedup import Lexical, fields, questions
-from embedding.mine import BM25, eligible
-from embedding.sources import european_text, licensed_usa, portal, row
+from embedding.dedup import Lexical, fields, main, questions
+from embedding.mine import BM25, aliases, eligible
+from embedding.sources import (
+    european_text,
+    licensed_usa,
+    ntcir_licensed,
+    portal,
+    row,
+)
 
 
 class ArmBTests(unittest.TestCase):
@@ -25,9 +35,16 @@ class ArmBTests(unittest.TestCase):
         self.assertIn(
             "description: Seasonal survey", title["document"]["text"]
         )
-        (other, _) = portal("en", "2", "Bird Count 2024", args[3], args[4])
+        (other, _) = portal(
+            "en", "2", "Bird Count 1998", "Winter census", args[4]
+        )
         title["source"] = other["source"] = "fixture"
         self.assertTrue(eligible(title, other))
+        (mirror, _) = portal("en", "3", "Bird Count 2024", args[3], args[4])
+        mirror["source"] = "fixture"
+        self.assertFalse(eligible(title, mirror))
+        other["document"]["entity"] = title["document"]["entity"]
+        self.assertFalse(eligible(title, other))
         self.assertTrue(
             licensed_usa("https://creativecommons.org/publicdomain/zero/1.0/")
         )
@@ -44,8 +61,28 @@ class ArmBTests(unittest.TestCase):
         }
         self.assertIsNone(european_text(record, "de", lambda _: "en"))
         self.assertIsNotNone(european_text(record, "de", lambda _: "de"))
+        self.assertIsNone(
+            european_text(
+                record,
+                "de",
+                lambda text: "en"
+                if text == "Vögel Vögel der Stadt."
+                else "de",
+            )
+        )
         record["language"][0]["id"] = "en"
         self.assertIsNone(european_text(record, "de", lambda _: "de"))
+        del record["language"]
+        self.assertIsNone(european_text(record, "de", lambda _: "de"))
+
+    def test_ntcir_requires_exact_record_licence(self):
+        url = "https://creativecommons.org/publicdomain/zero/1.0/"
+        doc = {"attribution": url, "data_fields": {}}
+        self.assertFalse(ntcir_licensed(doc, "en"))
+        doc["data_fields"]["License"] = "https://example.test/" + url
+        self.assertFalse(ntcir_licensed(doc, "en"))
+        doc["data_fields"]["License"] = url
+        self.assertTrue(ntcir_licensed(doc, "en"))
 
     def test_negative_must_be_a_different_unjudged_entity(self):
         anchor = row(
@@ -68,6 +105,10 @@ class ArmBTests(unittest.TestCase):
             self.assertFalse(eligible(anchor, candidate))
         candidate["source"] = "portal"
         self.assertTrue(eligible(anchor, candidate))
+        excluded = row("en", "Tree search", "2", "Elm", "Different text")
+        self.assertFalse(eligible(anchor, candidate, {"2": aliases(excluded)}))
+        candidate["document"]["entity"] = "2"
+        self.assertFalse(eligible(anchor, candidate))
 
     def test_bm25_ranks_source_text(self):
         index = BM25(["urban salamanders", "recycling calendars"])
@@ -124,3 +165,118 @@ class ArmBTests(unittest.TestCase):
             row("en", "Trees", "2", "Trees", "Tree text")["document"]
         ]
         self.assertIn("Tree text", fields(pair))
+
+    def test_invalid_question_shapes_have_fixed_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "questions.json"
+            for value in (
+                "Fixture question",
+                {"Fixture question": []},
+                [12],
+                [[]],
+                {"cases": "Fixture question"},
+                {"cases": [{"turns": "bad"}]},
+                {"cases": [{"turns": [{"query": {"text": "bad"}}]}]},
+            ):
+                with self.subTest(value=value):
+                    write_jsonl(path, [value])
+                    with self.assertRaisesRegex(
+                        ValueError, "^Invalid questions file\\.$"
+                    ):
+                        questions(path)
+            path.write_text('["Fixture question"', encoding="utf-8")
+            with self.assertRaises(ValueError) as error:
+                questions(path)
+            self.assertIs(type(error.exception), ValueError)
+            self.assertIsNone(error.exception.__context__)
+
+    def test_counts_only_filter_checks_titles_and_complete_documents(self):
+        (positive, _) = portal(
+            "en",
+            "1",
+            "Bird survey",
+            "Wetlands",
+            "Agency",
+            tags=["Sky index", "Feather inventory"],
+        )
+        keep = row("en", "Map search", "2", "Maps", "Regional atlas")
+        self.assertEqual(
+            set(fields(positive)),
+            {
+                "Bird survey",
+                "Wetlands",
+                "Sky index",
+                "Feather inventory",
+                positive["document"]["text"],
+            },
+        )
+
+        def lexical_only(texts, refs, _encoder, threshold, _semantic):
+            lexical = Lexical(refs, threshold)
+            return {text for text in texts if lexical.matches(text)}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pairs, refs, output = (Path(tmp) / name for name in "pqr")
+            write_jsonl(pairs, [positive, keep])
+            write_jsonl(refs, [["Feather inventory"]])
+            argv = [
+                "dedup",
+                "--pairs",
+                str(pairs),
+                "--questions",
+                str(refs),
+                "--cpu-model",
+                tmp,
+                "--output",
+                str(output),
+            ]
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with (
+                patch("sys.argv", argv),
+                patch("embedding.dedup.os.nice"),
+                patch("embedding.dedup.os.sched_setaffinity"),
+                patch("embedding.dedup.product_window"),
+                patch("embedding.dedup.cpu_encoder"),
+                patch("embedding.dedup.overlaps", lexical_only),
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                self.assertEqual(main(), 0)
+            self.assertEqual(stderr.getvalue(), "")
+            self.assertEqual(
+                json.loads(stdout.getvalue()),
+                {
+                    "input_pairs": 2,
+                    "questions": 1,
+                    "development_or_heldout_overlap": 1,
+                    "retained_pairs": 1,
+                },
+            )
+            self.assertEqual(
+                json.loads(private_file(output).read_text()), keep
+            )
+
+    def test_cli_never_echoes_bad_arguments(self):
+        with patch("sys.argv", ["Fixture question", "Extra fixture text"]):
+            stderr = io.StringIO()
+            with redirect_stderr(stderr), self.assertRaises(SystemExit) as err:
+                main()
+            self.assertEqual(err.exception.code, 2)
+            self.assertEqual(
+                stderr.getvalue(), "Invalid overlap check arguments.\n"
+            )
+
+    def test_cli_never_echoes_runtime_errors(self):
+        argv = ["dedup", "--pairs=p", "--questions=q", "--cpu-model=m"]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            patch("sys.argv", argv),
+            patch(
+                "embedding.dedup.run", side_effect=ValueError("Private text")
+            ),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(main(), 2)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(stderr.getvalue(), "Private overlap check failed.\n")

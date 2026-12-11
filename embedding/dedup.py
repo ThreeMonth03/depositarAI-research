@@ -19,17 +19,39 @@ from embedding.artifacts import (
 from embedding.catalog import grams, newest, normalized, similar
 
 
-def questions(path, expected=None):
-    data = json.loads(private_file(path).read_text(encoding="utf-8"))
+def question_texts(data, expected):
     if isinstance(data, dict):
-        if expected is not None and data["split"] != expected:
-            raise ValueError("development input has the wrong split")
-        data = [t["query"] for c in data["cases"] for t in c["turns"]]
-    elif expected is not None:
-        raise ValueError("development input requires split metadata")
-    if not data or not all(isinstance(t, str) and normalized(t) for t in data):
-        raise ValueError("invalid questions")
-    return data
+        if expected is not None and data.get("split") != expected:
+            return None
+        cases = data.get("cases")
+        if not isinstance(cases, list):
+            return None
+        turns = []
+        for case in cases:
+            if not isinstance(case, dict) or not isinstance(
+                case.get("turns"), list
+            ):
+                return None
+            turns.extend(case["turns"])
+        return [
+            turn.get("query") if isinstance(turn, dict) else None
+            for turn in turns
+        ]
+    return data if expected is None and isinstance(data, list) else None
+
+
+def questions(path, expected=None):
+    """Read a JSON question array or a cases/turns/query object."""
+    try:
+        data = json.loads(private_file(path).read_text(encoding="utf-8"))
+        texts = question_texts(data, expected)
+    except (OSError, ValueError, RecursionError):
+        texts = None
+    if not texts or not all(
+        isinstance(text, str) and normalized(text) for text in texts
+    ):
+        raise ValueError("Invalid questions file.")
+    return texts
 
 
 class Lexical:
@@ -133,7 +155,13 @@ def fields(item):
     yield item["query"]
     for doc in (item["document"], *item.get("negatives", [])):
         yield doc["title"]
-        yield doc.get("description") or doc["text"]
+        yield doc["text"]
+        if doc.get("description"):
+            yield doc["description"]
+        for line in doc["text"].splitlines():
+            label, _, value = line.partition(": ")
+            if label in {"keywords", "tags"}:
+                yield from value.split(" | ")
 
 
 def run(args):
@@ -144,7 +172,9 @@ def run(args):
     if not rows:
         raise ValueError("no training rows")
     conf = settings()
-    evaluation = questions(args.questions, "dev" if args.snapshot else None)
+    evaluation = questions(
+        args.questions, "dev" if args.dev or args.snapshot else None
+    )
     encode = cpu_encoder(args.cpu_model)
     hits = overlaps(
         (text for row in rows for text in fields(row)),
@@ -153,20 +183,28 @@ def run(args):
         conf["lexical_threshold"],
         conf["semantic_threshold"],
     )
+    matched = [any(text in hits for text in fields(row)) for row in rows]
     counts = {
         "input_pairs": len(rows),
         "questions": len(evaluation),
-        "development_or_heldout_overlap": sum(
-            any(text in hits for text in fields(row)) for row in rows
-        ),
+        "development_or_heldout_overlap": sum(matched),
     }
+    mirrors = [False] * len(rows)
     if args.snapshot:
+        mirrors = newest_mirrors(rows, args.snapshot, counts, encode, conf)
+    if args.output:
+        kept = [
+            row
+            for row, match, mirror in zip(rows, matched, mirrors, strict=True)
+            if not match and not mirror
+        ]
         output = private_directory(args.output.parent) / args.output.name
-        filter_newest(rows, hits, args.snapshot, output, counts, encode, conf)
+        write_jsonl(output, kept)
+        counts["retained_pairs"] = len(kept)
     return counts
 
 
-def filter_newest(rows, hits, snapshot, output, counts, encode, conf):
+def newest_mirrors(rows, snapshot, counts, encode, conf):
     reference = newest(jsonl(private_file(snapshot)), conf["holdout_size"])
     ids = {entry[0] for entry in reference}
     blocked = set()
@@ -188,28 +226,28 @@ def filter_newest(rows, hits, snapshot, output, counts, encode, conf):
         doc["id"] in ids or doc["title"] in blocked or body in blocked
         for doc, body in zip(documents, bodies, strict=True)
     ]
-    kept = [
-        row
-        for row, mirror in zip(rows, mirrors, strict=True)
-        if not mirror and not any(text in hits for text in fields(row))
-    ]
     counts.update(
         newest_datasets=len(reference),
         newest_overlap=sum(mirrors),
-        retained_pairs=len(kept),
     )
-    write_jsonl(output, kept)
+    return mirrors
+
+
+class PrivateArgumentParser(argparse.ArgumentParser):
+    def error(self, _message):
+        self.exit(2, "Invalid overlap check arguments.\n")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = PrivateArgumentParser(prog="embedding.dedup", description=__doc__)
     for flag in ("pairs", "questions", "cpu-model"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--dev", action="store_true", help="require dev split")
     args = parser.parse_args()
-    if bool(args.snapshot) != bool(args.output):
-        parser.error("development filtering requires both snapshot and output")
+    if args.snapshot and not args.output:
+        parser.error("snapshot filtering requires output")
     try:
         with (
             contextlib.redirect_stdout(io.StringIO()),
@@ -221,7 +259,7 @@ def main():
         return 2
     print(json.dumps(counts, sort_keys=True))
     return int(
-        not args.snapshot and bool(counts["development_or_heldout_overlap"])
+        not args.output and bool(counts["development_or_heldout_overlap"])
     )
 
 

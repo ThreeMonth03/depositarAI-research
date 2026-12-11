@@ -57,7 +57,10 @@ def table(path):
 
 
 def licensed_usa(url):
-    return url and url.split("://")[-1].rstrip("/") in US_LICENSES
+    url = url or ""
+    if url.startswith(("https://", "http://")):
+        url = url.split("://", 1)[1]
+    return url.rstrip("/") in US_LICENSES
 
 
 def row(lang, query, key, title, text, credit="", entity=None, excluded=()):
@@ -196,14 +199,16 @@ def japan(paths):
 
 
 def european_text(r, lang, detect):
-    native = r["translation_meta"]["details"].get(lang, {})
     declared = {entry["id"] for entry in (r.get("language") or ())}
+    if lang not in declared:
+        return None
+    native = r["translation_meta"]["details"].get(lang, {})
     if native.get("machine_translated") is not False:
         return None
     title, body = (clean(r[k].get(lang)) for k in ("title", "description"))
-    if declared and lang not in declared:
+    if not title or detect(f"{title} {body}".strip()) != lang:
         return None
-    if not title or detect(body or title) != lang:
+    if body and detect(body) != lang:
         return None
     if len(title.split()) >= 5 and detect(title) != lang:
         return None
@@ -479,7 +484,6 @@ def ntcir_rows(lang, queries, relevant, docs):
 
 
 def ntcir_licensed(doc, lang):
-    credit = doc["attribution"]
-    if lang == "ja":
-        return "www.e-stat.go.jp/" in credit
-    return any(host in credit for host in US_LICENSES)
+    fields = doc.get("data_fields", {})
+    licence = fields.get("License") or fields.get("Licence")
+    return lang == "en" and isinstance(licence, str) and licensed_usa(licence)

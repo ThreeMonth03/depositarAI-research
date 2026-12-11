@@ -46,31 +46,44 @@ class BM25:
 
 def aliases(item):
     doc = item["document"]
-    values = (doc["entity"], doc["title"], item["query"], doc["text"][:1400])
+    values = (
+        doc["id"],
+        doc["entity"],
+        doc["title"],
+        item["query"],
+        doc["text"][:1400],
+    )
     return {key for value in values if (key := normalized(value))}
 
 
-def eligible(anchor, candidate):
+def eligible(anchor, candidate, by_id=None):
     left, right = anchor["document"], candidate["document"]
     if anchor["source"] != candidate["source"]:
         return False
-    if right["id"] in {left["id"], *anchor["excluded"]}:
+    excluded = {str(key) for key in anchor["excluded"]}
+    if right["id"] in excluded or right["id"] == left["id"]:
+        return False
+    blocked = aliases(anchor) | {normalized(key) for key in excluded}
+    if by_id is not None:
+        for key in excluded:
+            blocked.update(by_id.get(key, ()))
+    if blocked & aliases(candidate):
+        return False
+    comparisons = [
+        (left["title"], right["title"]),
+        (left["text"], right["text"]),
+    ]
+    if any(
+        a and b and similar(grams(normalized(a)), grams(normalized(b)), 0.82)
+        for a, b in comparisons
+    ):
         return False
     if "facets" in left:
         return portal_conflict(left, right) and not all(
             normalized(term) in normalized(right["text"])
             for term in anchor["query"].split(" | ")
         )
-    if aliases(anchor) & aliases(candidate):
-        return False
-    comparisons = [
-        (left["title"], right["title"]),
-        (left["text"], right["text"]),
-    ]
-    return not any(
-        a and b and similar(grams(normalized(a)), grams(normalized(b)), 0.82)
-        for a, b in comparisons
-    )
+    return True
 
 
 def portal_conflict(left, right):
@@ -93,6 +106,9 @@ def mine_group(group, model):
     import numpy as np
 
     docs = [row["document"] for row in group]
+    by_id = defaultdict(set)
+    for row in group:
+        by_id[row["document"]["id"]].update(aliases(row))
     vectors = model.encode([document_prompt(doc) for doc in docs], 128)
     queries = model.encode([query_prompt(row["query"]) for row in group], 64)
     lexical = BM25([doc["title"] + " " + doc["text"] for doc in docs])
@@ -108,7 +124,7 @@ def mine_group(group, model):
         negatives = []
         for rank in (lexical_top, dense_top):
             for cand in rank:
-                if eligible(anchor, group[cand]) and (
+                if eligible(anchor, group[cand], by_id) and (
                     "facets" in docs[idx] or related[cand] < 0.82
                 ):
                     if docs[cand] not in negatives:
