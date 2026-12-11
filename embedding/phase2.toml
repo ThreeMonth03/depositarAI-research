@@ -1,6 +1,6 @@
 [training]
-pairs = 9032
-pairs_sha256 = "218084d5e2bfe2a4b4c4a729bfef2541fd9769843575c932fdd5abab38fac181"
+pairs = 9030
+pairs_sha256 = "880d2c2f20759331302eac5d980ebc85095b083856a436496325d6f54e1ee3fe"
 epochs = 2
 batch_size = 4
 seed = 499

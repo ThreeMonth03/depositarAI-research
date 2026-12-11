@@ -1,4 +1,4 @@
-"""Train the Arm B text encoder and check convergence before saving."""
+"""Train a Phase 2 text encoder and check convergence before saving."""
 
 import argparse
 import json
@@ -164,8 +164,9 @@ def main():
     parser.add_argument("pairs", type=Path)
     parser.add_argument("model", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--config", type=Path, default=CONFIG)
     args = parser.parse_args()
-    config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))["training"]
+    config = tomllib.loads(args.config.read_text(encoding="utf-8"))["training"]
     output = private_directory(args.output)
     if any(output.iterdir()):
         raise ValueError("choose an empty training run directory")
@@ -183,7 +184,7 @@ def main():
     identity = {
         "training_sha256": data_hash,
         "base_sha256": sha256(args.model / "model.safetensors"),
-        "config_sha256": sha256(CONFIG),
+        "config_sha256": sha256(args.config),
         "train_sha256": sha256(Path(__file__)),
     }
     optimize(encoder, rows, output, config, identity)
