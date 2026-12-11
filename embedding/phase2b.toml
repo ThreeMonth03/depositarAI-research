@@ -1,0 +1,16 @@
+[training]
+pairs = 9030
+pairs_sha256 = "880d2c2f20759331302eac5d980ebc85095b083856a436496325d6f54e1ee3fe"
+epochs = 2
+batch_size = 64
+microbatch_size = 4
+seed = 499
+optimizer = "adamw"
+learning_rate = 0.00002
+weight_decay = 0.01
+warmup_fraction = 0.05
+query_tokens = 48
+document_tokens = 192
+logit_scale = 20
+probe_batches = 64
+probe_batch_size = 4

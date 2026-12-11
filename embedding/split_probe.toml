@@ -1,0 +1,86 @@
+[probe]
+queries_per_split = 300
+distractors = 19
+document_characters = 1400
+bootstrap_samples = 10000
+seed = 499
+baseline_tokenizer_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+granite_sha256 = "f3ea88b230492811046145513710e76b4cc8c2ad49e8708da0e7247e548903be"
+granite_revision = "d0638e6c9b1f30388df3fd3187951b547c422883"
+
+[public]
+nq = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/nq.zip"
+drcd = "https://raw.githubusercontent.com/DRCKnowledgeTeam/DRCD/b944790de5af02c5fbb7cd9cb1473d27d169eebf/DRCD_dev.json"
+squad = "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json"
+miracl_revision = "5be20db9509754dadad47689368639fcec739c00"
+nomiracl_revision = "ecd08778d0426a5ca28ac99763b0c9ddc2c78e68"
+miracl_languages = { "en" = "english", "ja" = "japanese", "zh" = "chinese" }
+
+[sources.nq]
+kind = "beir"
+heldout = "test"
+files = ["arm_r/nq-train.zip", "public/nq.zip"]
+distribution = "separate BEIR source corpora and train/test qrel construction"
+
+[sources.hotpotqa]
+kind = "beir"
+heldout = "dev"
+files = ["arm_r/hotpotqa.zip"]
+distribution = "train mixes easy, medium and hard; dev contains only hard"
+
+[sources.fever]
+kind = "beir"
+heldout = "dev"
+files = ["arm_r/fever.zip"]
+distribution = "FEVER balances dev claim labels; training labels are imbalanced"
+
+[sources.miracl-zh]
+kind = "miracl"
+heldout = "dev"
+language = "zh"
+files = [
+    "arm_r/topics.miracl-v1.0-zh-train.tsv",
+    "arm_r/qrels.miracl-v1.0-zh-train.tsv",
+    "arm_r/miracl-zh.jsonl.gz",
+    "public/topics.miracl-v1.0-zh-dev.tsv",
+    "public/qrels.miracl-v1.0-zh-dev.tsv",
+    "public/nomiracl-zh.jsonl.gz",
+]
+
+[sources.miracl-ja]
+kind = "miracl"
+heldout = "dev"
+language = "ja"
+files = [
+    "arm_r/topics.miracl-v1.0-ja-train.tsv",
+    "arm_r/qrels.miracl-v1.0-ja-train.tsv",
+    "arm_r/miracl-ja.jsonl.gz",
+    "public/topics.miracl-v1.0-ja-dev.tsv",
+    "public/qrels.miracl-v1.0-ja-dev.tsv",
+    "public/nomiracl-ja.jsonl.gz",
+]
+
+[sources.miracl-en]
+kind = "miracl"
+heldout = "dev"
+language = "en"
+files = [
+    "arm_r/topics.miracl-v1.0-en-train.tsv",
+    "arm_r/qrels.miracl-v1.0-en-train.tsv",
+    "arm_r/miracl-en.jsonl.gz",
+    "public/topics.miracl-v1.0-en-dev.tsv",
+    "public/qrels.miracl-v1.0-en-dev.tsv",
+    "public/nomiracl-en.jsonl.gz",
+]
+
+[sources.drcd]
+kind = "span"
+heldout = "dev"
+files = ["arm_r/drcd.json", "public/drcd-dev.json"]
+distribution = "article-disjoint splits; topical mix can differ"
+
+[sources.squad]
+kind = "span"
+heldout = "dev"
+files = ["arm_r/squad.json", "public/squad-dev.json"]
+distribution = "article-disjoint splits; topical mix can differ"
