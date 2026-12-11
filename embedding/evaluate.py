@@ -4,6 +4,7 @@ import argparse
 import gzip
 import json
 import os
+import re
 import tomllib
 from pathlib import Path
 
@@ -19,7 +20,12 @@ from embedding.model import document_prompt, query_prompt
 from embedding.retrieve import DIMENSIONS, read_texts, verify_host
 
 CONFIG = tomllib.loads(Path(__file__).with_name("evaluation.toml").read_text())
-ARMS = ("A", "B1", "B2")
+
+
+def checkpoint_name(value):
+    if not re.fullmatch(r"A|[B-Z][12]", value):
+        raise argparse.ArgumentTypeError("use A or an arm with epoch 1 or 2")
+    return value
 
 
 def read_json(path):
@@ -81,7 +87,7 @@ def prepare(args, directory):
     deck_file = args.dev / "dev.v2.json"
     qrel_file = args.dev / "qrels-dev-v2a-complete" / "dev.qrels"
     qrel_meta = read_json(qrel_file.with_suffix(".qrels.meta.json"))
-    prompts = dev_turns(read_json(deck_file))
+    dev_turns(read_json(deck_file))
     texts, offsets = corpus_inputs(corpus)
     check_inputs(
         args, corpus, queries, inputs, qrel_meta, deck_file, qrel_file, texts
@@ -111,7 +117,6 @@ def prepare(args, directory):
         "qrels_metadata_sha256": sha256(
             qrel_file.with_suffix(".qrels.meta.json")
         ),
-        "prompt_count": len(prompts),
     }
     write_query_prompts(directory, queries)
     index["prompted_queries_sha256"] = sha256(
@@ -234,14 +239,15 @@ def main():
     build.add_argument("newest", type=Path)
     ranking = stage.add_parser("rank")
     ranking.add_argument("bakeoff", type=Path)
-    ranking.add_argument("arm", choices=ARMS)
+    ranking.add_argument("arms", nargs="+", type=checkpoint_name)
     args = parser.parse_args()
     verify_host("cpu")
     directory = private_directory(args.work)
     if args.stage == "prepare":
         prepare(args, directory)
     else:
-        rank_arm(directory, args.bakeoff, args.arm)
+        for arm in dict.fromkeys(args.arms):
+            rank_arm(directory, args.bakeoff, arm)
 
 
 if __name__ == "__main__":

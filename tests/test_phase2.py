@@ -4,9 +4,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from embedding.artifacts import write_jsonl
 from embedding.evaluate import corpus_inputs, dev_turns, one_record
 from embedding.metrics import bootstrap, language_directions, turn_metrics
-from embedding.pool import checked_ratings, missing_pairs, write_pool
+from embedding.pool import (
+    checked_ratings,
+    extended_queries,
+    missing_pairs,
+    write_pool,
+)
 from embedding.train import batch_inputs
 
 
@@ -25,21 +31,18 @@ def rating(key, grade):
 
 class TrainingTests(unittest.TestCase):
     def test_shared_positive_masks_only_known_alternative(self):
+        one, two = document("1", "one"), document("2", "two")
         rows = [
+            {"query": "other", "document": one, "negatives": []},
             {
                 "query": "fixture",
-                "document": document("1", "one"),
+                "document": one,
                 "negatives": [document("3", "negative")],
             },
             {
                 "query": "fixture",
-                "document": document("2", "two"),
+                "document": two,
                 "negatives": [document("1", "alternate text")],
-            },
-            {
-                "query": "other",
-                "document": document("1", "one"),
-                "negatives": [],
             },
         ]
         _, docs, labels, blocked = batch_inputs(rows)
@@ -51,8 +54,8 @@ class TrainingTests(unittest.TestCase):
                 "title: none | text: negative",
             ],
         )
-        self.assertEqual(labels, [0, 1, 0])
-        self.assertEqual(set(blocked), {(0, 1), (1, 0)})
+        self.assertEqual(labels, [0, 0, 1])
+        self.assertEqual(set(blocked), {(1, 1), (2, 0)})
 
 
 class MetricsTests(unittest.TestCase):
@@ -67,16 +70,15 @@ class MetricsTests(unittest.TestCase):
                 {"id": "3", "title": "fixture", "chunks": [1]},
             ],
         }
+        documents, offsets = corpus_inputs(corpus)
+        self.assertEqual(offsets, [[0, 1], [1, 0], [2]])
         self.assertEqual(
-            corpus_inputs(corpus),
-            (
-                [
-                    "title: none | text: one",
-                    "title: none | text: two",
-                    "title: fixture | text: two",
-                ],
-                [[0, 1], [1, 0], [2]],
-            ),
+            documents,
+            [
+                "title: none | text: one",
+                "title: none | text: two",
+                "title: fixture | text: two",
+            ],
         )
 
     def test_pool_adds_relevance_without_changing_anchors(self):
@@ -106,18 +108,12 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(language_directions(query, {}), [])
 
     def test_dev_only_and_history_order(self):
-        case = {
-            "case_id": "q",
-            "turns": [{"turn": 1, "query": "a"}, {"turn": 2, "query": "b"}],
-        }
-        self.assertEqual(
-            dev_turns({"split": "dev", "cases": [case]})["q/2"][
-                "prior_user_turns"
-            ],
-            ["a"],
-        )
+        turns = [{"turn": 1, "query": "a"}, {"turn": 2, "query": "b"}]
+        cases = [{"case_id": "q", "turns": turns}]
+        results = dev_turns({"split": "dev", "cases": cases})
+        self.assertEqual(results["q/2"]["prior_user_turns"], ["a"])
         with self.assertRaises(ValueError):
-            dev_turns({"split": "held-out", "cases": []})
+            dev_turns({"split": "held-out", "cases": cases})
 
 
 class PoolTests(unittest.TestCase):
@@ -138,33 +134,40 @@ class PoolTests(unittest.TestCase):
             {"zero", "unknown", "beyond"} & {key[1] for key in missing}
         )
 
-    def test_blind_packet_only_exposes_opaque_pair_references(self):
+    def test_blind_agreement_merges_as_qrels_without_arbitration(self):
+        missing = {("q", "d"): {"R1"}}
         with tempfile.TemporaryDirectory() as work:
             path = Path(work)
             write_pool(
                 path,
-                {("q", "d"): {"B2", "A"}},
-                {"q": {"query": "fixture", "prior_user_turns": []}},
+                missing,
+                {"q": {"query": "fixture"}},
                 {},
                 {"d": {"title": "fixture"}},
             )
             packet = one_record(path / "blind-packet.jsonl")
-            mapping = one_record(path / "pool-map.jsonl")
-        (pair,) = packet["pairs"]
-        self.assertEqual(set(pair), {"blind_id", "turn", "dataset"})
-        self.assertEqual(pair["blind_id"], mapping["blind_id"])
-        self.assertNotIn("arms", packet)
-        self.assertNotEqual(pair["turn"], mapping["turn_key"])
+            (pair,) = packet["pairs"]
+            self.assertNotIn("arms", packet)
+            self.assertEqual(set(pair), {"blind_id", "turn", "dataset"})
+            self.assertNotEqual(pair["turn"], "q")
+            for judge in (1, 2):
+                write_jsonl(
+                    path / f"judge-{judge}.json",
+                    [{"judgments": [rating(pair["blind_id"], None)]}],
+                )
+            queries = [{"key": "q", "grades": {"zero": 0}, "undecidable": []}]
+            rankings = {"A": {"q": ["zero"]}, "R1": {"q": ["d"]}}
+            after, counts = extended_queries(path, queries, rankings)
+            self.assertEqual(counts["A"]["newly_judged"], 0)
+            self.assertEqual(counts["R1"]["undecidable"], 1)
+            self.assertEqual(missing_pairs(after, rankings), {})
+            self.assertEqual(queries[0]["undecidable"], [])
 
     def test_judgments_require_exact_valid_coverage(self):
         a = "a" * 64
         b = "b" * 64
-        self.assertEqual(
-            checked_ratings([rating(a, 0), rating(b, None)], {a, b})[b][
-                "grade"
-            ],
-            None,
-        )
+        valid = checked_ratings([rating(a, 0), rating(b, None)], {a, b})
+        self.assertIsNone(valid[b]["grade"])
         for rows in (
             [rating(a, 0)],
             [rating(a, 0), rating(a, 1)],

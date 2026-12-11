@@ -14,7 +14,12 @@ from embedding.artifacts import (
     sha256,
     write_jsonl,
 )
-from embedding.evaluate import ARMS, dev_turns, one_record, read_json
+from embedding.evaluate import (
+    checkpoint_name,
+    dev_turns,
+    one_record,
+    read_json,
+)
 from embedding.metrics import (
     bootstrap,
     by_turn,
@@ -27,14 +32,13 @@ from embedding.retrieve import verify_host
 SCHEMA_FIELDS = {"blind_id", "grade", "undecidable", "reason"}
 
 
-def rankings(directory, queries):
+def rankings(directory, queries, arms):
+    keys = {query["key"] for query in queries}
     result = {}
-    for arm in ARMS:
+    for arm in arms:
         record = one_record(directory / f"{arm}-ranked.jsonl")
         items = record["rankings"]
-        if record["arm"] != arm or items.keys() != {
-            query["key"] for query in queries
-        }:
+        if record["arm"] != arm or items.keys() != keys:
             raise ValueError("ranking covers the wrong arm or dev turns")
         if any(
             len(ids) != 50 or len(set(ids)) != 50 for ids in items.values()
@@ -88,7 +92,7 @@ def evidence(metadata, fallback, dataset_id):
     }
 
 
-def make_pool(directory, dev, bakeoff):
+def make_pool(directory, dev, bakeoff, arms):
     index = one_record(directory / "evaluation.jsonl")
     queries = index["queries"]
     deck = private_file(dev / "dev.v2.json")
@@ -115,7 +119,7 @@ def make_pool(directory, dev, bakeoff):
         for row in corpus_data["datasets"]
         if row["id"] not in metadata
     }
-    missing = missing_pairs(queries, rankings(directory, queries))
+    missing = missing_pairs(queries, rankings(directory, queries, arms))
     write_pool(directory, missing, prompts, metadata, fallback)
 
 
@@ -189,6 +193,8 @@ def checked_ratings(rows, expected):
 
 
 def judges(directory, expected):
+    if not expected:
+        return {}, {}
     return tuple(
         checked_ratings(
             read_json(directory / f"judge-{judge}.json")["judgments"], expected
@@ -236,13 +242,17 @@ def extended_queries(directory, queries, by_arm):
     disputed = {
         key for key in ids if first[key]["grade"] != second[key]["grade"]
     }
-    decisions = checked_ratings(
-        jsonl(private_file(directory / "decisions.jsonl")), disputed
+    decision_path = directory / "decisions.jsonl"
+    rows = (
+        jsonl(private_file(decision_path))
+        if disputed or decision_path.exists()
+        else ()
     )
+    decisions = checked_ratings(rows, disputed)
     selected = {row["key"]: row for row in copy.deepcopy(queries)}
     counts = {
         arm: {"newly_judged": 0, "newly_graded": 0, "undecidable": 0}
-        for arm in ARMS
+        for arm in by_arm
     }
     for row in mapping:
         key, dataset, blind_id = (
@@ -263,11 +273,16 @@ def extended_queries(directory, queries, by_arm):
     return list(selected.values()), counts
 
 
-def compare(directory):
+def compare(directory, arms, merge_only):
     index = one_record(directory / "evaluation.jsonl")
     before = index["queries"]
-    by_arm = rankings(directory, before)
+    by_arm = rankings(directory, before, arms)
     after, counts = extended_queries(directory, before, by_arm)
+    write_jsonl(
+        directory / "extended-evaluation.jsonl", [{**index, "queries": after}]
+    )
+    if merge_only:
+        return
     selected = groups(before)
     reports = {"pool_counts": counts}
     for phase, queries in (("before", before), ("after", after)):
@@ -278,25 +293,25 @@ def compare(directory):
 
 
 def score_phase(queries, by_arm, selected, newest):
-    scores = {arm: by_turn(queries, by_arm[arm]) for arm in ARMS}
-    recent = {arm: by_turn(queries, by_arm[arm], newest) for arm in ARMS}
+    scores = {arm: by_turn(queries, by_arm[arm]) for arm in by_arm}
+    recent = {arm: by_turn(queries, by_arm[arm], newest) for arm in by_arm}
     selected = {**selected, "newest": selected["overall"]}
-    metrics = {}
-    deltas = {}
+    trained = [arm for arm in by_arm if arm != "A"]
+    metrics, deltas = {}, {}
     for group, turns in selected.items():
         arm_scores = recent if group == "newest" else scores
         metrics[group] = {
-            arm: mean_scores(arm_scores[arm], turns) for arm in ARMS
+            arm: mean_scores(arm_scores[arm], turns) for arm in by_arm
         }
         deltas[group] = {
             arm: bootstrap(arm_scores["A"], arm_scores[arm], turns)
-            for arm in ARMS[1:]
+            for arm in trained
         }
     return {
         "scores": metrics,
         "paired_bootstrap": deltas,
         "clears_stop_rule": {
-            arm: clears_stop_rule(deltas["overall"][arm]) for arm in ARMS[1:]
+            arm: clears_stop_rule(deltas["overall"][arm]) for arm in trained
         },
     }
 
@@ -310,16 +325,28 @@ def main():
     packet.add_argument("dev", type=Path)
     packet.add_argument("bakeoff", type=Path)
     stage.add_parser("handoff")
-    stage.add_parser("compare")
+    comparison = stage.add_parser("compare")
+    comparison.add_argument("--merge-only", action="store_true")
+    for command in (packet, comparison):
+        command.add_argument(
+            "--arms",
+            nargs="+",
+            type=checkpoint_name,
+            default=("A", "B1", "B2"),
+        )
     args = parser.parse_args()
     verify_host("cpu")
     directory = private_directory(args.work)
+    if args.stage != "handoff" and (
+        "A" not in args.arms or len(set(args.arms)) < 2
+    ):
+        parser.error("choose A and at least one trained checkpoint")
     if args.stage == "packet":
-        make_pool(directory, args.dev, args.bakeoff)
+        make_pool(directory, args.dev, args.bakeoff, args.arms)
     elif args.stage == "handoff":
         handoff(directory)
     else:
-        compare(directory)
+        compare(directory, args.arms, args.merge_only)
 
 
 if __name__ == "__main__":
