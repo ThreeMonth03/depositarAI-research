@@ -103,6 +103,40 @@ nice -n 19 "$CPU_PYTHON" -B -m embedding.dedup \
   --cpu-model "$DEDUP_CPU_MODEL" --output "$REBUILD_DIR/training-v2.jsonl"
 ```
 
+### 盲檢與 v4
+
+協調者以修正後的規則覆核 v2 的保留集重疊，移除 0 對，得到 v3。
+兩位獨立評審各自盲判 v3 的 220 個樣本，其中 218 個判定一致，其餘 2 個由協調者仲裁。
+160 個正例中 158 個合格，2 個不合格皆來自 Mr. TyDi。標籤查詢的 20 個負例中有 8 個是假負例，
+因為查詢未指定地點或年份。標題查詢的 40 個負例中有 3 個是假負例，其中 2 個是泛稱標題的具體版本。
+
+v4 從 v3 移除兩筆已判定不合格的正例。標籤查詢保留正例並移除所有挖掘負例。
+標題查詢與負例標題經 NFKC 正規化及大小寫折疊後，以中日韓字元或其他文字的詞為單位比較。
+只要負例標題涵蓋查詢的所有詞元，就移除該負例。負例全數移除時仍保留正例。
+v4 只做刪減，沿用 v3 的去重結果。
+
+| 訓練集 | 配對 | 有負例的配對 | 負例 |
+|---|---:|---:|---:|
+| v3 | 9,032 | 593 | 888 |
+| v4 | 9,030 | 430 | 662 |
+
+v4 的 SHA-256 為 `880d2c2f20759331302eac5d980ebc85095b083856a436496325d6f54e1ee3fe`。
+重建時用正式 v3、私有盲檢索引 `BLIND_KEY` 與仲裁結果 `ARBITRATION`。
+索引使用 v3 的列位置，過濾程式會先核對輸入的 SHA-256。
+
+```bash
+cd "$V4_CODE"
+nice -n 19 "$CPU_PYTHON" -B -m embedding.filter_mined \
+  "$REBUILD_DIR/training-v3.jsonl" "$REBUILD_DIR/training-v4.jsonl" \
+  --input-sha256 218084d5e2bfe2a4b4c4a729bfef2541fd9769843575c932fdd5abab38fac181 \
+  --blind-key "$BLIND_KEY" --arbitration "$ARBITRATION"
+(
+  cd "$REBUILD_DIR"
+  umask 077
+  sha256sum training-v4.jsonl > training-v4.sha256
+)
+```
+
 Phase 2 先用雙盲及仲裁補判兩個模型各自前 10 名的未判結果，再依配對信賴區間比較。 [評測要求](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7618479175)
 
 ## 已知限制
