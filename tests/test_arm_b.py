@@ -1,14 +1,15 @@
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from embedding.artifacts import private_file, write_jsonl
+from embedding.artifacts import private_file, settings, write_jsonl
 from embedding.catalog import newest
-from embedding.dedup import Lexical, fields, main, questions
+from embedding.dedup import Lexical, fields, main, newest_mirrors, questions
 from embedding.mine import BM25, aliases, eligible
 from embedding.sources import (
     european_text,
@@ -139,6 +140,52 @@ class ArmBTests(unittest.TestCase):
         ((key, title, _),) = newest([private, old, newest_public], 1)
         self.assertEqual(key, "2")
         self.assertTrue(Lexical([title], 0.76).matches("Upland bird counts!"))
+
+    def test_snapshot_rejects_pairs_with_mirrored_negatives(self):
+        older = dict(
+            dataset_id="old",
+            title="Bird census",
+            notes="Wetland counts",
+            state="active",
+            visibility="public",
+            metadata_created="2020-01-01",
+        )
+        latest = dict(older, dataset_id="new", metadata_created="2025-01-01")
+        pair = row("en", "Tree search", "trees", "Trees", "Tree index")
+        safe = row("en", "Map", "old", "Maps", "Atlas")["document"]
+        pairs = [
+            dict(pair, negatives=[safe]),
+            row("en", "Bird search", "new", "Birds", "Bird index"),
+        ]
+        for key, title, body in (
+            ("new", "Ponds", "Pond index"),
+            ("ponds", "Bird census", "Pond index"),
+            ("ponds", "Ponds", "Wetland counts"),
+        ):
+            negative = row("en", "Pond search", key, title, body)["document"]
+            pairs.append(dict(pair, negatives=[safe, negative]))
+        counts = {}
+        conf = dict(settings(), holdout_size=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = Path(tmp) / "catalog.jsonl"
+            write_jsonl(snapshot, [older, latest])
+            with patch(
+                "embedding.dedup.overlaps",
+                lambda values, refs, *_: set(values) & set(refs),
+            ):
+                mirrors = newest_mirrors(pairs, snapshot, counts, None, conf)
+        self.assertEqual(mirrors, [False, True, True, True, True])
+        self.assertEqual(counts, {"newest_datasets": 1, "newest_overlap": 4})
+
+    def test_private_output_mode_ignores_restrictive_umask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output.jsonl"
+            previous_umask = os.umask(0o277)
+            try:
+                write_jsonl(output, [{"fixture": True}])
+            finally:
+                os.umask(previous_umask)
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
 
     def test_private_question_contract_and_negative_fields(self):
         with tempfile.TemporaryDirectory() as tmp:

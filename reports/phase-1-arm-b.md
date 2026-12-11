@@ -104,3 +104,8 @@ nice -n 19 "$CPU_PYTHON" -B -m embedding.dedup \
 ```
 
 Phase 2 先用雙盲及仲裁補判兩個模型各自前 10 名的未判結果，再依配對信賴區間比較。 [評測要求](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7618479175)
+
+## 已知限制
+
+- 被排除的原始紀錄若未出現在候選資料中，其別名仍可能被選為困難負例。
+- 歐盟資料的短英文標題搭配德文描述時，仍可能通過語別檢查。

@@ -151,9 +151,13 @@ def overlaps(texts, refs, encode, lexical_limit, semantic_limit):
     return too_close
 
 
+def pair_documents(item):
+    return (item["document"], *item.get("negatives", []))
+
+
 def fields(item):
     yield item["query"]
-    for doc in (item["document"], *item.get("negatives", [])):
+    for doc in pair_documents(item):
         yield doc["title"]
         yield doc["text"]
         if doc.get("description"):
@@ -208,13 +212,17 @@ def newest_mirrors(rows, snapshot, counts, encode, conf):
     reference = newest(jsonl(private_file(snapshot)), conf["holdout_size"])
     ids = {entry[0] for entry in reference}
     blocked = set()
-    documents = [row["document"] for row in rows]
-    bodies = [doc.get("description") or doc["text"] for doc in documents]
-    for values, column in zip(
-        ([doc["title"] for doc in documents], bodies), (1, 2), strict=True
-    ):
+    pairs = [
+        [
+            (doc["id"], doc["title"], doc.get("description") or doc["text"])
+            for doc in pair_documents(row)
+        ]
+        for row in rows
+    ]
+    for column in (1, 2):
         refs = [entry[column] for entry in reference if entry[column]]
         if refs:
+            values = (doc[column] for pair in pairs for doc in pair)
             blocked |= overlaps(
                 values,
                 refs,
@@ -223,8 +231,11 @@ def newest_mirrors(rows, snapshot, counts, encode, conf):
                 conf["mirror_threshold"],
             )
     mirrors = [
-        doc["id"] in ids or doc["title"] in blocked or body in blocked
-        for doc, body in zip(documents, bodies, strict=True)
+        any(
+            key in ids or title in blocked or body in blocked
+            for key, title, body in pair
+        )
+        for pair in pairs
     ]
     counts.update(
         newest_datasets=len(reference),
