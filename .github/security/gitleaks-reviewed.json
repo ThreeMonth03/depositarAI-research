@@ -2,7 +2,7 @@
   "schema_version": 1,
   "entries": [
     {
-      "fingerprint": "5b0939d1cafa1245a2982ef335b0040ddc25b12d:embedding/split_probe.toml:generic-api-key:7",
+      "fingerprint": "ee27772a765c71574ec3db1dc3c8908bc0eef279:embedding/split_probe.toml:generic-api-key:7",
       "reasonCode": "public_artifact_digest"
     }
   ]

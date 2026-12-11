@@ -166,11 +166,17 @@ def is_text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def token_order(model, texts):
+    """Tokenize and return stable length order for embedding batches."""
+    sequences = [row.ids for row in model.tokenizer.encode_batch(texts)]
+    order = sorted(range(len(texts)), key=lambda index: len(sequences[index]))
+    return sequences, order
+
+
 def vectorize(model, texts, args):
     import numpy as np
 
-    sequences = [row.ids for row in model.tokenizer.encode_batch(texts)]
-    order = sorted(range(len(texts)), key=lambda index: len(sequences[index]))
+    sequences, order = token_order(model, texts)
     temporary = args.output.with_suffix(".tmp")
     start = time.monotonic()
     vectors = np.lib.format.open_memmap(

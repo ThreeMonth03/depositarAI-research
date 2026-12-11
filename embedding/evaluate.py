@@ -67,12 +67,16 @@ def dev_turns(deck):
     return prompts
 
 
+def query_prompts(queries):
+    return [query_prompt(query["text"]) for query in queries]
+
+
 def write_query_prompts(directory, queries):
     path = directory / "prompted-queries.json"
     temporary = path.with_suffix(".tmp")
     with temporary.open("w", encoding="utf-8") as stream:
         json.dump(
-            [query_prompt(query["text"]) for query in queries],
+            query_prompts(queries),
             stream,
             ensure_ascii=False,
         )

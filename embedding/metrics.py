@@ -132,9 +132,9 @@ def groups(queries):
     return selected
 
 
-def mean_scores(scores, selected):
+def mean_scores(scores, selected, *, metrics=METRICS):
     output = {}
-    for metric in METRICS:
+    for metric in metrics:
         values = [
             scores[key][metric]
             for key in selected
@@ -147,10 +147,10 @@ def mean_scores(scores, selected):
     return output
 
 
-def bootstrap(a, b, selected, samples=10_000, seed=499):
+def bootstrap(a, b, selected, samples=10_000, seed=499, *, metrics=METRICS):
     """Resample paired turn differences with replacement for each metric."""
     output = {}
-    for metric in METRICS:
+    for metric in metrics:
         paired = [(a[key][metric], b[key][metric]) for key in selected]
         delta = [
             right - left
