@@ -1,0 +1,48 @@
+[sources.miracl]
+license = ["Apache-2.0 (human annotations)", "CC-BY-SA-3.0 (Wikipedia snapshot)"]
+version = "v1.0 train, 5be20db9509754dadad47689368639fcec739c00"
+passage_cache_revision = "91fe4d919694b4d73671c6be25d13a09b6647e4b"
+credit = "Zhang et al., MIRACL, and Wikipedia contributors"
+url = "https://huggingface.co/datasets/miracl/miracl"
+conversion = "zh only: OpenCC 1.4.2 s2twp, queries and all passages"
+quota = { ja = 1500, zh-Hant = 1300, en = 800, ko = 150, th = 150, id = 150, es = 150, fr = 150, ru = 150 }
+
+[sources.drcd]
+license = ["CC-BY-SA-3.0 (annotations)", "CC-BY-SA-3.0 (Chinese Wikipedia)"]
+version = "train, b944790de5af02c5fbb7cd9cb1473d27d169eebf"
+credit = "Delta Research Center and Chinese Wikipedia contributors"
+url = "https://github.com/DRCKnowledgeTeam/DRCD"
+file = "drcd.json"
+quota = { zh-Hant = 1000 }
+
+[sources.nq]
+license = ["CC-BY-SA-3.0 (NQ annotations)", "CC-BY-SA-3.0 (English Wikipedia)"]
+version = "BEIR nq-train release, train qrels"
+credit = "Kwiatkowski et al., Natural Questions, BEIR, and Wikipedia contributors"
+url = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/nq-train.zip"
+file = "nq-train.zip"
+quota = { en = 1000 }
+
+[sources.hotpotqa]
+license = ["CC-BY-SA-4.0 (HotpotQA annotations)", "CC-BY-SA-4.0 (HotpotQA Wikipedia corpus)"]
+version = "HotpotQA v1.1 via BEIR hotpotqa release, train qrels"
+credit = "Yang et al., HotpotQA, BEIR, and Wikipedia contributors"
+url = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/hotpotqa.zip"
+file = "hotpotqa.zip"
+quota = { en = 900 }
+
+[sources.fever]
+license = ["CC-BY-SA-3.0 or applicable Wikipedia article terms (annotations)", "CC-BY-SA-3.0 (English Wikipedia snapshot)"]
+version = "FEVER 1.0 via BEIR fever release, train qrels"
+credit = "Thorne et al., FEVER, BEIR, and Wikipedia contributors"
+url = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/fever.zip"
+file = "fever.zip"
+quota = { en = 800 }
+
+[sources.squad]
+license = ["CC-BY-SA-4.0 (SQuAD annotations)", "CC-BY-SA-4.0 (SQuAD Wikipedia excerpts)"]
+version = "SQuAD v1.1 train"
+credit = "Rajpurkar et al., SQuAD, and Wikipedia contributors"
+url = "https://rajpurkar.github.io/SQuAD-explorer/dataset/train-v1.1.json"
+file = "squad.json"
+quota = { en = 800 }
