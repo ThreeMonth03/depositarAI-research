@@ -1,5 +1,6 @@
 """Check Phase 2 training, ranking preparation and blind pool contracts."""
 
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,7 @@ from embedding.pool import (
     checked_ratings,
     extended_queries,
     missing_pairs,
+    score_phase,
     write_pool,
 )
 from embedding.train import batch_inputs
@@ -92,6 +94,23 @@ class MetricsTests(unittest.TestCase):
         interval = paired["ndcg_at_10"]["interval_95"]
         self.assertEqual(interval, [paired["ndcg_at_10"]["delta"]] * 2)
         self.assertEqual(paired["recall_at_50"]["delta"], 0)
+
+    def test_same_epoch_comparison_uses_the_requested_baseline(self):
+        queries = [{"key": "q", "anchors": ["d"], "grades": {"d": 2}}]
+        rankings = {
+            "A": {"q": ["d"]},
+            "B1": {"q": ["other", "d"]},
+            "R1": {"q": ["d", "other"]},
+        }
+        phase = score_phase(
+            queries, rankings, {"overall": ["q"]}, set(), [("B1", "R1")]
+        )
+        against_a = phase["paired_bootstrap"]["overall"]["R1"]["ndcg_at_10"]
+        against_b = phase["additional_paired_bootstrap"]["R1-B1"]["ndcg_at_10"]
+        self.assertEqual(against_a["delta"], 0)
+        expected = 1 - 1 / math.log2(3)
+        self.assertAlmostEqual(against_b["delta"], expected)
+        self.assertEqual(against_b["interval_95"], [against_b["delta"]] * 2)
 
     def test_cross_lingual_requires_explicit_nonmatching_anchor_languages(
         self,

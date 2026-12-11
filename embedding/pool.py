@@ -273,7 +273,12 @@ def extended_queries(directory, queries, by_arm):
     return list(selected.values()), counts
 
 
-def compare(directory, arms, merge_only):
+def compare(directory, arms, merge_only, pairs=()):
+    if any(
+        base == candidate or not {base, candidate}.issubset(arms)
+        for base, candidate in pairs
+    ):
+        raise ValueError("paired comparisons require two distinct ranked arms")
     index = one_record(directory / "evaluation.jsonl")
     before = index["queries"]
     by_arm = rankings(directory, before, arms)
@@ -287,12 +292,12 @@ def compare(directory, arms, merge_only):
     reports = {"pool_counts": counts}
     for phase, queries in (("before", before), ("after", after)):
         reports[phase] = score_phase(
-            queries, by_arm, selected, set(index["newest"])
+            queries, by_arm, selected, set(index["newest"]), pairs
         )
     write_jsonl(directory / "phase2-aggregate.jsonl", [reports])
 
 
-def score_phase(queries, by_arm, selected, newest):
+def score_phase(queries, by_arm, selected, newest, pairs=()):
     scores = {arm: by_turn(queries, by_arm[arm]) for arm in by_arm}
     recent = {arm: by_turn(queries, by_arm[arm], newest) for arm in by_arm}
     selected = {**selected, "newest": selected["overall"]}
@@ -310,6 +315,12 @@ def score_phase(queries, by_arm, selected, newest):
     return {
         "scores": metrics,
         "paired_bootstrap": deltas,
+        "additional_paired_bootstrap": {
+            f"{candidate}-{base}": bootstrap(
+                scores[base], scores[candidate], selected["overall"]
+            )
+            for base, candidate in pairs
+        },
         "clears_stop_rule": {
             arm: clears_stop_rule(deltas["overall"][arm]) for arm in trained
         },
@@ -327,6 +338,15 @@ def main():
     stage.add_parser("handoff")
     comparison = stage.add_parser("compare")
     comparison.add_argument("--merge-only", action="store_true")
+    comparison.add_argument(
+        "--paired",
+        nargs=2,
+        action="append",
+        type=checkpoint_name,
+        metavar=("BASE", "CANDIDATE"),
+        default=[],
+        help="also report an overall paired interval for CANDIDATE minus BASE",
+    )
     for command in (packet, comparison):
         command.add_argument(
             "--arms",
@@ -346,7 +366,7 @@ def main():
     elif args.stage == "handoff":
         handoff(directory)
     else:
-        compare(directory, args.arms, args.merge_only)
+        compare(directory, args.arms, args.merge_only, args.paired)
 
 
 if __name__ == "__main__":
