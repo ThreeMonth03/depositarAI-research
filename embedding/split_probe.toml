@@ -77,7 +77,7 @@ files = [
 kind = "span"
 heldout = "dev"
 files = ["arm_r/drcd.json", "public/drcd-dev.json"]
-distribution = "article-disjoint splits; topical mix can differ"
+distribution = "passage-disjoint splits share some articles; topical mix can differ"
 
 [sources.squad]
 kind = "span"
