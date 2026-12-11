@@ -21,6 +21,7 @@ class Encoder:
                 local_files_only=True,
                 trust_remote_code=False,
                 attn_implementation="sdpa",
+                use_kernels=False,
                 vision_config=None,
                 audio_config=None,
             )
@@ -59,4 +60,4 @@ def query_prompt(query):
 
 
 def document_prompt(doc):
-    return f"title: none | text: {doc['text']}"
+    return f"title: {doc['title'] or 'none'} | text: {doc['text']}"

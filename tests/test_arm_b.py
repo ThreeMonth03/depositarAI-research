@@ -6,32 +6,46 @@ from embedding.artifacts import private_file, write_jsonl
 from embedding.catalog import newest
 from embedding.dedup import Lexical, fields, questions
 from embedding.mine import BM25, eligible
-from embedding.sources import licensed_usa, portal, row
+from embedding.sources import european_text, licensed_usa, portal, row
 
 
 class ArmBTests(unittest.TestCase):
-    def test_source_provenance_and_nontrivial_portal_pair(self):
-        self.assertFalse(licensed_usa("https://example.test/CC0"))
-        self.assertFalse(
-            licensed_usa("https://creativecommons.org/licenses/by-nc/4.0/")
+    def test_portal_uses_full_record_and_scope_conflict(self):
+        args = (
+            "en",
+            "1",
+            "Bird Count 2025",
+            "Seasonal survey",
+            "Public Agency",
         )
+        title, tags = portal(*args, tags=["Reserve"], temporal="2025")
+        self.assertEqual(title["query"], args[2])
+        self.assertEqual(tags["query"], "Reserve | Public Agency")
+        self.assertIn("title: Bird Count 2025", title["document"]["text"])
+        self.assertIn(
+            "description: Seasonal survey", title["document"]["text"]
+        )
+        (other, _) = portal("en", "2", "Bird Count 2024", args[3], args[4])
+        title["source"] = other["source"] = "fixture"
+        self.assertTrue(eligible(title, other))
         self.assertTrue(
             licensed_usa("https://creativecommons.org/publicdomain/zero/1.0/")
         )
-        pair = portal(
-            "en",
-            "test",
-            "Bird Counts",
-            "Bird Counts: Visits by each season and protected reserve.",
-            "Public Agency",
-        )
-        self.assertEqual(
-            pair["document"]["text"],
-            "Visits by each season and protected reserve.",
-        )
-        self.assertIsNone(
-            portal("en", "test", "Bird Counts", "Bird Counts", "")
-        )
+        self.assertFalse(licensed_usa("https://example.test/CC0"))
+
+    def test_eu_checks_declared_and_written_language(self):
+        record = {
+            "title": {"de": "Vögel"},
+            "description": {"de": "Vögel der Stadt."},
+            "language": [{"id": "de"}],
+            "translation_meta": {
+                "details": {"de": {"machine_translated": False}}
+            },
+        }
+        self.assertIsNone(european_text(record, "de", lambda _: "en"))
+        self.assertIsNotNone(european_text(record, "de", lambda _: "de"))
+        record["language"][0]["id"] = "en"
+        self.assertIsNone(european_text(record, "de", lambda _: "de"))
 
     def test_negative_must_be_a_different_unjudged_entity(self):
         anchor = row(
@@ -81,7 +95,8 @@ class ArmBTests(unittest.TestCase):
             visibility="private",
             metadata_created="2026-01-01",
         )
-        ((title, _),) = newest([private, old, newest_public], 1)
+        ((key, title, _),) = newest([private, old, newest_public], 1)
+        self.assertEqual(key, "2")
         self.assertTrue(Lexical([title], 0.76).matches("Upland bird counts!"))
 
     def test_private_question_contract_and_negative_fields(self):

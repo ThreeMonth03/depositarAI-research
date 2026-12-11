@@ -60,5 +60,5 @@ def sample_key(value):
 
 def product_window():
     now = datetime.now(timezone.utc)
-    if now.hour == 20 and 5 <= now.minute < 45:
+    if now.hour == 20 and now.minute < 45:
         raise RuntimeError("product CPU maintenance window")

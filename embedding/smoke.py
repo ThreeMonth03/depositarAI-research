@@ -36,6 +36,8 @@ def optimize(encoder, rows, seconds):
             scores,
             torch.zeros(1, dtype=torch.long, device="cuda"),
         )
+        if not torch.isfinite(loss):
+            raise ValueError("FP32 smoke loss is not finite")
         loss.backward()
         optimizer.step()
         torch.cuda.synchronize()
@@ -58,13 +60,14 @@ def main():
     parser.add_argument("model", type=Path)
     args = parser.parse_args()
     rows = sorted(
-        jsonl(private_file(args.pairs)),
+        (row for row in jsonl(private_file(args.pairs)) if row["negatives"]),
         key=lambda item: sample_key(item["query"]),
     )[:500]
-    if len(rows) != 500 or any(len(item["negatives"]) != 2 for item in rows):
+    if len(rows) != 500:
         raise ValueError("smoke requires 500 mined pairs")
     summary = optimize(Encoder(args.model, "cuda"), rows, 600)
     summary.update(slice_pairs=len(rows), training_sha256=sha256(args.pairs))
+    summary["slice_negatives"] = sum(len(row["negatives"]) for row in rows)
     print(json.dumps(summary, sort_keys=True))
 
 

@@ -2,16 +2,14 @@
 
 import bz2
 import csv
-import gzip
-import itertools
 import json
 import re
-import zipfile
 from collections import defaultdict
 
 from embedding.artifacts import jsonl, sample_key
 from embedding.catalog import clean, normalized
 
+MINOR = ("tl", "nl", "vi", "ms", "de", "es", "fr")
 DOC_ID = re.compile(r'"id"\s*:\s*"([a-z0-9-]+)"')
 
 WIKI = {
@@ -77,41 +75,101 @@ def row(lang, query, key, title, text, credit="", entity=None, excluded=()):
     }
 
 
-def portal(lang, key, title, description, credit):
-    # Remove a duplicate title or heading before pairing it to the body.
-    body = clean(description)
-    heading = clean(title)
-    if body.startswith(heading):
-        body = body[len(heading) :].lstrip(" :：-—。")
-    if len(normalized(body)) >= 20:
-        return row(lang, heading, key, heading, body, credit)
-    return None
+def field_text(value):
+    if isinstance(value, str):
+        return clean(value)
+    return clean(json.dumps(value, ensure_ascii=False))
+
+
+def values(items):
+    if isinstance(items, str):
+        return clean(items)
+    return " | ".join(dict.fromkeys(clean(item) for item in items if item))
+
+
+def portal(
+    lang,
+    key,
+    title,
+    description,
+    publisher,
+    *,
+    tags=(),
+    category="",
+    temporal="",
+    spatial="",
+    formats=(),
+):
+    # Keep the discovery fields indexed by the product, including the title.
+    title, publisher, category = map(clean, (title, publisher, category))
+    tags = list(
+        dict.fromkeys(tag for tag in map(clean, tags) if normalized(tag))
+    )
+    qualifier = category or publisher
+    facets = dict(
+        publisher=publisher, temporal=values(temporal), spatial=values(spatial)
+    )
+    text = "\n".join(
+        f"{name}: {value}"
+        for name, value in {
+            "title": title,
+            "keywords": values(tags),
+            "category": category,
+            **facets,
+            "formats": values(formats),
+            "description": clean(description),
+        }.items()
+        if value
+    )
+    for kind, query in (
+        ("title", title),
+        ("tags", values([*tags[:3], qualifier]) if tags and qualifier else ""),
+    ):
+        item = row(lang, query, key, title, "", publisher)
+        item["document"].update(
+            text=text, facets=facets, description=clean(description)
+        )
+        yield dict(item, query_kind=kind)
 
 
 def taiwan(paths):
     for r in table(paths[0]):
         if r["授權方式"] == "政府資料開放授權條款-第1版":
-            yield portal(
+            # This export has field descriptors and no dedicated tags column.
+            terms = re.split(r"[、,，;；]", r["主要欄位說明"])
+            yield from portal(
                 "zh-Hant",
                 r["資料集識別碼"],
                 r["資料集名稱"],
                 r["資料集描述"],
                 r["提供機關"],
+                tags=terms,
+                category=r["服務分類"],
+                formats=r["檔案格式"],
             )
 
 
 def usa(paths):
     for path in paths:
         for r in load(path)["results"]:
+            dcat = r["dcat"] or {}
             if r["access_level"] == "public" and licensed_usa(
-                (r["dcat"] or {}).get("license")
+                dcat.get("license")
             ):
-                yield portal(
+                yield from portal(
                     "en",
                     r["identifier"],
                     r["title"],
                     r["description"],
-                    r["publisher"] or "",
+                    r["publisher"],
+                    tags=r["keyword"] or (),
+                    category=values(r["theme"] or ()),
+                    temporal=dcat.get("temporal") or "",
+                    spatial=dcat.get("spatial") or "",
+                    formats=[
+                        d.get("format") or d.get("mediaType")
+                        for d in dcat.get("distribution") or ()
+                    ],
                 )
 
 
@@ -123,23 +181,87 @@ def japan(paths):
                 continue
             if r.get("license_id") or r["state"] != "active" or r["private"]:
                 continue
-            yield portal("ja", r["id"], r["title"], r["notes"], org)
+            yield from portal(
+                "ja",
+                r["id"],
+                r["title"],
+                r["notes"],
+                r.get("publisher") or org,
+                tags=[t["display_name"] for t in r["tags"]],
+                category=values(g["title"] for g in r["groups"]),
+                temporal=r.get("temporal") or "",
+                spatial=r.get("spatial") or r.get("local_government") or "",
+                formats=[d.get("format") for d in r["resources"]],
+            )
+
+
+def european_text(r, lang, detect):
+    native = r["translation_meta"]["details"].get(lang, {})
+    declared = {entry["id"] for entry in (r.get("language") or ())}
+    if native.get("machine_translated") is not False:
+        return None
+    title, body = (clean(r[k].get(lang)) for k in ("title", "description"))
+    if declared and lang not in declared:
+        return None
+    if not title or detect(body or title) != lang:
+        return None
+    if len(title.split()) >= 5 and detect(title) != lang:
+        return None
+    return title, body
 
 
 def eu(paths):
+    from langdetect import DetectorFactory, detect_langs
+    from langdetect.lang_detect_exception import LangDetectException
+
+    DetectorFactory.seed = 0
+
+    def detect(value):
+        try:
+            top = detect_langs(value)[0]
+            return top.lang if top.prob >= 0.80 else None
+        except LangDetectException:
+            return None
+
     for path in paths:
         lang = path.stem.split("-")[-1]
         for r in load(path)["result"]["results"]:
-            native = r["translation_meta"]["details"].get(lang, {})
-            if native.get("machine_translated") is not False:
+            text = european_text(r, lang, detect)
+            if text is None:
                 continue
             publisher = r.get("publisher") or {}
-            yield portal(
+            yield from portal(
                 lang,
                 r["id"],
-                r["title"].get(lang),
-                r["description"].get(lang),
-                publisher.get("name") or r["catalog"]["id"],
+                *text,
+                publisher.get("name")
+                or publisher.get("resource", "").rsplit("/", 1)[-1],
+                tags=[
+                    k["label"]
+                    for k in r.get("keywords", ())
+                    if k.get("language") == lang
+                ],
+                category=values(
+                    (
+                        (k.get("label") or {}).get(lang)
+                        if isinstance(k.get("label"), dict)
+                        else k.get("label")
+                    )
+                    or k.get("resource", "").rsplit("/", 1)[-1]
+                    for k in r.get("categories", ())
+                ),
+                temporal=values(
+                    json.dumps(k, ensure_ascii=False, sort_keys=True)
+                    for k in r.get("temporal", ())
+                ),
+                spatial=values(
+                    json.dumps(k, ensure_ascii=False, sort_keys=True)
+                    for k in r.get("spatial", ())
+                ),
+                formats=[
+                    (d.get("format") or {}).get("label")
+                    for d in r.get("distributions", ())
+                ],
             )
 
 
@@ -191,27 +313,6 @@ def jqara(paths):
         yield from jqara_rows(ParquetFile(path).read().to_pylist())
 
 
-def xor(paths):
-    member = "xorqa_reading_comprehension_format/gp_squad_train_data.json"
-    with zipfile.ZipFile(paths[0]) as archive:
-        articles = json.loads(archive.read(member))["data"]
-    for article in articles:
-        title = (
-            article["title"].removeprefix("title:").split("_parentSection:")[0]
-        )
-        for p in article["paragraphs"]:
-            for q in p["qas"]:
-                if q["split"] == "train" and q["lang"] == "ja":
-                    yield row(
-                        "ja",
-                        q["question"],
-                        q["id"],
-                        title,
-                        p["context"],
-                        entity=title,
-                    )
-
-
 def ntcir(paths):
     for code, lang in (("e", "en"), ("j", "ja")):
         collection, qrels, topics = sorted(
@@ -235,36 +336,6 @@ def ntcir(paths):
         yield from ntcir_rows(lang, queries, relevant, docs)
 
 
-def clir(paths):
-    topics = defaultdict(list)
-    for path in (p for p in paths if p.name.endswith(".jsonl.gz")):
-        lang = path.name[5:].split(".")[0]
-        if lang == "zh":
-            lang = "zh-Hans"
-        for r in jsonl(path):
-            positive = [doc for doc, grade in r["tgt_results"] if grade >= 5]
-            related = [doc for doc, grade in r["tgt_results"] if grade > 0]
-            if positive:
-                topics[lang].append((r["src_query"], positive, related))
-    wanted = {
-        doc for rows in topics.values() for _, ids, _ in rows for doc in ids
-    }
-    corpus = next(p for p in paths if p.name.endswith(".tsv.gz"))
-    with gzip.open(corpus, "rt", encoding="utf-8") as stream:
-        documents = {
-            key: txt
-            for key, txt in (line.split("\t", 1) for line in stream)
-            if key in wanted
-        }
-    for lang, entries in topics.items():
-        for query, positives, related in entries:
-            for key in (k for k in positives if k in documents):
-                yield row(
-                    lang, query, key, "", documents[key], excluded=related
-                )
-                break
-
-
 def wikidata(paths):
     for path in paths:
         for key, item in load(path)["entities"].items():
@@ -275,6 +346,10 @@ def wikidata(paths):
                 ("ja", labels.get("ja"), zh),
                 ("zh-Hant", zh, labels.get("en")),
                 ("zh-Hant", zh, labels.get("ja")),
+                *(
+                    (lang, labels.get(lang), labels.get("en"))
+                    for lang in MINOR
+                ),
             ):
                 if query and document:
                     yield row(lang, query, key, "", document)
@@ -287,16 +362,6 @@ def itaigi(paths):
         if target and query and not re.search(r"[;,、/]", target + query):
             yield row(
                 "nan-TW", query, r["DictWordID"], "", target, entity=target
-            )
-
-
-def hakka(paths):
-    for index, r in enumerate(table(paths[0])):
-        title = clean(r["Title"])
-        text = clean(r["Content"])
-        if 4 <= len(title) <= 60 and title in text[:360]:
-            yield row(
-                "hak-TW", title, index, "", text, r["Accent"], entity=title
             )
 
 
@@ -329,11 +394,8 @@ ADAPTERS = {
         drcd,
         mrtydi,
         jqara,
-        clir,
-        xor,
         wikidata,
         itaigi,
-        hakka,
         indigenous,
     )
 }
@@ -342,7 +404,7 @@ ADAPTERS = {
 def select(source, files, quotas):
     groups = defaultdict(dict)
     for item in ADAPTERS[source](files):
-        if item is None or not valid(item, source):
+        if item is None or not valid(item):
             continue
         lang = item["language"] if source != "indigenous" else "indigenous"
         doc = item["document"]
@@ -351,25 +413,15 @@ def select(source, files, quotas):
         groups[lang].setdefault(key, item)
     for lang, quota in quotas.items():
         pairs = groups[lang]
-        yield from (
-            pairs[key]
-            for key in itertools.islice(
-                sorted(pairs, key=lambda k: sample_key(str(k))),
-                int(quota * 1.4),
-            )
-        )
+        for key in sorted(pairs, key=lambda k: sample_key(str(k)))[:quota]:
+            yield pairs[key]
 
 
-def valid(item, source):
+def valid(item):
     query = normalized(item["query"])
     body = normalized(item["document"]["text"])
     if not 1 < len(query) <= 250 or not body or query == body:
         return False
-    if source == "clir" and item["language"] == "zh-Hans":
-        # Require script-discriminating characters, not absence of Hant.
-        return bool(
-            set(query) & set("学国体区场会东发岛对广庆开术条气门风镇县")
-        )
     return "\ufffd" not in item["query"] + item["document"]["text"]
 
 
@@ -398,15 +450,31 @@ def ntcir_rows(lang, queries, relevant, docs):
             doc = docs.get(key)
             if not doc or grade != "L2" or not ntcir_licensed(doc, lang):
                 continue
-            body = doc["description"] or " ".join(doc["data_fields"])
-            yield row(
+            metadata = "\n".join(
+                f"{name}: {field_text(value)}"
+                for name, value in doc["data_fields"].items()
+            )
+            item = row(
                 lang,
                 queries[query],
                 key,
                 doc["title"],
-                body,
+                "",
+                doc["attribution"],
                 excluded=[p for p, _ in pairs],
             )
+            resources = values(
+                json.dumps(d, ensure_ascii=False) for d in doc["data"]
+            )
+            item["document"]["text"] = "\n".join(
+                (
+                    clean(doc["title"]),
+                    clean(doc["description"]),
+                    metadata,
+                    f"resources: {resources}",
+                )
+            )
+            yield item
             break
 
 

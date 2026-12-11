@@ -3,10 +3,16 @@
 import argparse
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from embedding.artifacts import jsonl, private_file, settings, write_jsonl
+from embedding.artifacts import (
+    jsonl,
+    private_directory,
+    private_file,
+    write_jsonl,
+)
 from embedding.catalog import grams, normalized, similar
 from embedding.model import Encoder, document_prompt, query_prompt
 
@@ -40,16 +46,8 @@ class BM25:
 
 def aliases(item):
     doc = item["document"]
-    return {
-        normalized(s)
-        for s in (
-            doc["entity"],
-            doc["title"],
-            item["query"],
-            doc["text"][:1400],
-        )
-        if normalized(s)
-    }
+    values = (doc["entity"], doc["title"], item["query"], doc["text"][:1400])
+    return {key for value in values if (key := normalized(value))}
 
 
 def eligible(anchor, candidate):
@@ -58,6 +56,11 @@ def eligible(anchor, candidate):
         return False
     if right["id"] in {left["id"], *anchor["excluded"]}:
         return False
+    if "facets" in left:
+        return portal_conflict(left, right) and not all(
+            normalized(term) in normalized(right["text"])
+            for term in anchor["query"].split(" | ")
+        )
     if aliases(anchor) & aliases(candidate):
         return False
     comparisons = [
@@ -70,38 +73,48 @@ def eligible(anchor, candidate):
     )
 
 
-def mine_group(group, model, quota):
+def portal_conflict(left, right):
+    a, b = (grams(normalized(doc["title"])) for doc in (left, right))
+    if not similar(a, b, 0.40):
+        return False
+    years = [
+        set(re.findall(r"[0-9]{4}", doc["title"])) for doc in (left, right)
+    ]
+    if all(years) and years[0].isdisjoint(years[1]):
+        return True
+    return any(
+        first and second and first != second
+        for field, first in left["facets"].items()
+        if (second := right["facets"].get(field))
+    )
+
+
+def mine_group(group, model):
     import numpy as np
 
     docs = [row["document"] for row in group]
-    corpus = [document_prompt(doc) for doc in docs]
-    vectors = model.encode(corpus, 128)
+    vectors = model.encode([document_prompt(doc) for doc in docs], 128)
     queries = model.encode([query_prompt(row["query"]) for row in group], 64)
     lexical = BM25([doc["title"] + " " + doc["text"] for doc in docs])
-    kept = 0
     for idx, (anchor, query) in enumerate(zip(group, queries, strict=True)):
         scores = vectors @ query
         related = vectors @ vectors[idx]
         lexical_scores = lexical.scores(anchor["query"])
-        dense_top = np.argsort(-scores, kind="stable")
+        dense_top = np.argsort(-scores, kind="stable")[:160]
         first = lexical_scores.most_common(80)
         if not first:
             first = lexical.scores(docs[idx]["text"]).most_common(80)
         lexical_top = [i for i, _ in first]
-        # Cross-script labels may share zero terms with every other entity.
-        backfill = list(dense_top[:120])
         negatives = []
-        for rank in (lexical_top + backfill, dense_top):
+        for rank in (lexical_top, dense_top):
             for cand in rank:
-                if related[cand] < 0.82 and eligible(anchor, group[cand]):
+                if eligible(anchor, group[cand]) and (
+                    "facets" in docs[idx] or related[cand] < 0.82
+                ):
                     if docs[cand] not in negatives:
                         negatives.append(docs[cand])
                         break
-        if len(negatives) == 2:
-            yield {**anchor, "negatives": negatives}
-            kept += 1
-        if kept >= quota:
-            return
+        yield {**anchor, "negatives": negatives}
 
 
 def groups(rows):
@@ -118,23 +131,20 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     model = Encoder(args.model, "cuda")
-    quotas = settings()["sources"]
     counts = {}
     rows = groups(jsonl(private_file(args.pairs)))
 
     def pairs():
         for (source, lang), group in rows.items():
-            ready = list(
-                mine_group(group, model, quotas[source]["quota"][lang])
-            )
-            counts[f"{source}/{lang}"] = len(ready)
-            print(
-                json.dumps({"group": f"{source}/{lang}", "pairs": len(ready)}),
-                flush=True,
+            ready = list(mine_group(group, model))
+            counts[f"{source}/{lang}"] = dict(
+                Counter(len(row["negatives"]) for row in ready)
             )
             yield from ready
 
-    write_jsonl(args.output, pairs())
+    write_jsonl(
+        private_directory(args.output.parent) / args.output.name, pairs()
+    )
     print(json.dumps(counts, sort_keys=True))
 
 

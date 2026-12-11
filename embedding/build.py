@@ -25,11 +25,8 @@ FILES = {
     "drcd": ("drcd.json",),
     "mrtydi": ("mrtydi-*.jsonl.gz",),
     "jqara": ("jqara-dev.parquet", "jqara-unused.parquet"),
-    "clir": ("clir-*.jsonl.gz", "clir-simple.tsv.gz"),
-    "xor": ("xor.zip",),
     "wikidata": ("wikidata-*.json",),
     "itaigi": ("itaigi.csv",),
-    "hakka": ("hakka.csv",),
     "indigenous": ("tribe.json",),
 }
 

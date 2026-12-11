@@ -68,26 +68,12 @@ credit = "hotchpotch, JAQKET, and Japanese Wikipedia contributors"
 url = "https://github.com/hotchpotch/JQaRA"
 quota = { ja = 150 }
 
-[sources.clir]
-license = ["CC-BY-4.0", "CC-BY-SA-3.0 (Simple English Wikipedia snapshot)"]
-version = "BI-139 base train, EMNLP 2020"
-credit = "Shuo Sun and Kevin Duh, and Simple English Wikipedia contributors"
-url = "https://www.cs.jhu.edu/~shuosun/clirmatrix/"
-quota = { tl = 250, nl = 200, vi = 150, ms = 100, de = 100, es = 100, fr = 50, zh-Hans = 100 }
-
-[sources.xor]
-license = ["CC-BY-SA-4.0", "CC-BY-SA-4.0 (XOR release) and CC-BY-SA-3.0 (Wikipedia)"]
-version = "Gold Paragraph train v1.1"
-credit = "Akari Asai et al., XOR-TyDi, and English Wikipedia contributors"
-url = "https://nlp.cs.washington.edu/xorqa/"
-quota = { ja = 75 }
-
 [sources.wikidata]
 license = ["CC0-1.0", "CC0-1.0"]
 version = "2026-12-11"
 credit = "Wikidata contributors"
 url = "https://www.wikidata.org/wiki/Wikidata:Licensing"
-quota = { en = 150, zh-Hant = 200, ja = 50 }
+quota = { en = 150, zh-Hant = 200, ja = 50, tl = 200, nl = 150, vi = 150, ms = 100, de = 100, es = 100, fr = 100 }
 
 [sources.itaigi]
 license = ["CC0-1.0", "CC0-1.0"]
@@ -95,13 +81,6 @@ version = "b33c6a1fcc2d11a2962e76b6055d528d11677c3b"
 credit = "iTaigi contributors, ChhoeTaigi Database"
 url = "https://github.com/ChhoeTaigi/ChhoeTaigiDatabase"
 quota = { nan-TW = 150 }
-
-[sources.hakka]
-license = ["Field pairing", "Taiwan OGL 1.0"]
-version = "dataset 176307, 2026-12-11"
-credit = "Taiwan Hakka Affairs Council"
-url = "https://data.gov.tw/dataset/176307"
-quota = { hak-TW = 50 }
 
 [sources.indigenous]
 license = ["Field pairing", "Taiwan OGL 1.0"]

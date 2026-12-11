@@ -133,7 +133,7 @@ def fields(item):
     yield item["query"]
     for doc in (item["document"], *item.get("negatives", [])):
         yield doc["title"]
-        yield doc["text"]
+        yield doc.get("description") or doc["text"]
 
 
 def run(args):
@@ -168,34 +168,34 @@ def run(args):
 
 def filter_newest(rows, hits, snapshot, output, counts, encode, conf):
     reference = newest(jsonl(private_file(snapshot)), conf["holdout_size"])
+    ids = {entry[0] for entry in reference}
     blocked = set()
-    for column, field in enumerate(("title", "text")):
+    documents = [row["document"] for row in rows]
+    bodies = [doc.get("description") or doc["text"] for doc in documents]
+    for values, column in zip(
+        ([doc["title"] for doc in documents], bodies), (1, 2), strict=True
+    ):
         refs = [entry[column] for entry in reference if entry[column]]
-        blocked |= overlaps(
-            (row["document"][field] for row in rows),
-            refs,
-            encode,
-            conf["lexical_threshold"],
-            conf["mirror_threshold"],
-        )
+        if refs:
+            blocked |= overlaps(
+                values,
+                refs,
+                encode,
+                conf["lexical_threshold"],
+                conf["mirror_threshold"],
+            )
+    mirrors = [
+        doc["id"] in ids or doc["title"] in blocked or body in blocked
+        for doc, body in zip(documents, bodies, strict=True)
+    ]
     kept = [
         row
-        for row in rows
-        if not any(text in hits for text in fields(row))
-        and not blocked.intersection(
-            (row["document"]["title"], row["document"]["text"])
-        )
+        for row, mirror in zip(rows, mirrors, strict=True)
+        if not mirror and not any(text in hits for text in fields(row))
     ]
     counts.update(
         newest_datasets=len(reference),
-        newest_overlap=sum(
-            bool(
-                blocked.intersection(
-                    (r["document"]["title"], r["document"]["text"])
-                )
-            )
-            for r in rows
-        ),
+        newest_overlap=sum(mirrors),
         retained_pairs=len(kept),
     )
     write_jsonl(output, kept)

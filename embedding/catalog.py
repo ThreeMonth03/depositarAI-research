@@ -44,5 +44,6 @@ def newest(rows, size):
         raise ValueError("invalid catalog identities or quarantine size")
     public.sort(key=lambda row: (creation_date(row), row["dataset_id"]))
     return [
-        (clean(row["title"]), clean(row["notes"])) for row in public[-size:]
+        (row["dataset_id"], clean(row["title"]), clean(row["notes"]))
+        for row in public[-size:]
     ]
