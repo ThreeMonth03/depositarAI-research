@@ -1,14 +1,16 @@
 # depositar AI research
 
-[depositar AI](https://github.com/ThreeMonth03/depositarAI) 的研究與模型訓練。
-產品程式、部署與產品 Issue 都在產品 repository；這裡放實驗程式、設定與彙總報告。
+[depositar AI](https://github.com/ThreeMonth03/depositarAI) 的模型訓練。
+這裡只放需要訓練模型的研究：訓練資料流程、訓練程式、設定與彙總報告。
 
-研究結論要改變產品時，會在產品 repository 開 Issue，附上這裡的報告連結與可重現的版本。
+不需要訓練的研究留在產品 repository，例如調整現有模型的對話流程與提示、資料清洗、排序規則，以及現成模型的評比與更換。
+
+訓練出的模型要進產品時，會在產品 repository 開 Issue，附上這裡的報告連結與可重現的版本。
 
 ## 範圍
 
-- `embedding/`：catalog 領域的向量模型評比與微調。
-- `reports/`：每個實驗的彙總報告，只含彙總數字與可公開的方法說明。
+- `embedding/`：catalog 領域的向量模型微調。
+- `reports/`：每次訓練實驗的彙總報告，只含彙總數字與可公開的方法說明。
 - `tools/`：共用的檢查與輔助程式。
 
 ## 不放在這裡的東西
