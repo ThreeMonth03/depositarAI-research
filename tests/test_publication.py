@@ -1,0 +1,37 @@
+import unittest
+
+from scripts.ci import publication
+
+
+class PublicationTests(unittest.TestCase):
+    def test_publication_rules(self):
+        for suffix in publication.DATA_SUFFIXES + (b".Tar.Gz",):
+            with self.subTest(suffix=suffix):
+                self.assertIsNotNone(
+                    publication.path_violation(b"sample" + suffix, 10)
+                )
+        self.assertIsNone(
+            publication.path_violation(b"report.md", publication.MAX_BYTES)
+        )
+        self.assertIsNotNone(
+            publication.path_violation(b"report.md", publication.MAX_BYTES + 1)
+        )
+        blocked = (
+            b"/" + b"home/fixture",
+            b"/" + b"lab_ui_home/fixture",
+            b".".join((b"10", b"0", b"0", b"0")),
+            b".".join((b"172", b"16", b"0", b"0")),
+            b".".join((b"172", b"31", b"255", b"255")) + b".",
+            b".".join((b"192", b"168", b"0", b"1")),
+            b"PK\x03\x04",
+        )
+        allowed = (
+            b"reports/summary.md",
+            b".".join((b"172", b"15", b"255", b"255")),
+            b".".join((b"172", b"32", b"0", b"0")),
+            b".".join((b"192", b"168", b"256", b"1")),
+        )
+        for value in blocked:
+            self.assertIsNotNone(publication.content_violation(value))
+        for value in allowed:
+            self.assertIsNone(publication.content_violation(value))
