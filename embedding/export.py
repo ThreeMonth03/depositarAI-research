@@ -1,0 +1,43 @@
+"""Export a checkpoint with the same GGUF tensor types as product PR #690."""
+
+import argparse
+import runpy
+import sys
+from pathlib import Path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("llama_source", type=Path)
+    parser.add_argument("checkpoint_folder", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    source = args.llama_source.resolve(strict=True)
+    converter = source / "convert_hf_to_gguf.py"
+    sys.path[:0] = [str(source), str(source / "gguf-py")]
+
+    from conversion.gemma import EmbeddingGemma2Model
+    from gguf import GGMLQuantizationType
+
+    force = EmbeddingGemma2Model.tensor_force_quant
+
+    def pinned_projection(self, name, new_name, bid, n_dims):
+        # llama-quantize preserves this projection's input type.
+        if new_name == "per_layer_model_proj.weight":
+            return GGMLQuantizationType.BF16
+        return force(self, name, new_name, bid, n_dims)
+
+    EmbeddingGemma2Model.tensor_force_quant = pinned_projection
+    sys.argv = [
+        str(converter),
+        str(args.checkpoint_folder),
+        "--outtype",
+        "f32",
+        "--outfile",
+        str(args.output),
+    ]
+    runpy.run_path(str(converter), run_name="__main__")
+
+
+if __name__ == "__main__":
+    main()
