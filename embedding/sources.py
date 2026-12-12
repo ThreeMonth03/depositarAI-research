@@ -341,23 +341,28 @@ def ntcir(paths):
         yield from ntcir_rows(lang, queries, relevant, docs)
 
 
-def wikidata(paths):
+def wikidata_labels(paths):
+    """Read structured labels from the versioned Wikidata entity snapshots."""
     for path in paths:
         for key, item in load(path)["entities"].items():
-            labels = {k: v["value"] for k, v in item.get("labels", {}).items()}
-            zh = labels.get("zh-tw") or labels.get("zh-hant")
-            for lang, query, document in (
-                ("en", labels.get("en"), zh),
-                ("ja", labels.get("ja"), zh),
-                ("zh-Hant", zh, labels.get("en")),
-                ("zh-Hant", zh, labels.get("ja")),
-                *(
-                    (lang, labels.get(lang), labels.get("en"))
-                    for lang in MINOR
-                ),
-            ):
-                if query and document:
-                    yield row(lang, query, key, "", document)
+            yield (
+                key,
+                {k: v["value"] for k, v in item.get("labels", {}).items()},
+            )
+
+
+def wikidata(paths):
+    for key, labels in wikidata_labels(paths):
+        zh = labels.get("zh-tw") or labels.get("zh-hant")
+        for lang, query, document in (
+            ("en", labels.get("en"), zh),
+            ("ja", labels.get("ja"), zh),
+            ("zh-Hant", zh, labels.get("en")),
+            ("zh-Hant", zh, labels.get("ja")),
+            *((lang, labels.get(lang), labels.get("en")) for lang in MINOR),
+        ):
+            if query and document:
+                yield row(lang, query, key, "", document)
 
 
 def itaigi(paths):

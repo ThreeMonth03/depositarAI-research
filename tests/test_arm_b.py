@@ -171,7 +171,7 @@ class ArmBTests(unittest.TestCase):
             write_jsonl(snapshot, [older, latest])
             with patch(
                 "embedding.dedup.overlaps",
-                lambda values, refs, *_: set(values) & set(refs),
+                lambda values, refs, *_, **_options: set(values) & set(refs),
             ):
                 mirrors = newest_mirrors(pairs, snapshot, counts, None, conf)
         self.assertEqual(mirrors, [False, True, True, True, True])

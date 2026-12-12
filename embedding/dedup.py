@@ -81,7 +81,7 @@ class Lexical:
         )
 
 
-def cpu_encoder(model_path):
+def cpu_encoder(model_path, threads=8):
     import numpy as np
     import openvino as ov
     from transformers import AutoTokenizer
@@ -91,7 +91,7 @@ def cpu_encoder(model_path):
     )
     xml = next((model_path / "openvino").glob("*.xml"))
     model = ov.Core().compile_model(
-        xml, "CPU", {"INFERENCE_NUM_THREADS": 8, "NUM_STREAMS": 1}
+        xml, "CPU", {"INFERENCE_NUM_THREADS": threads, "NUM_STREAMS": 1}
     )
     names = {entry.any_name for entry in model.inputs}
 
@@ -125,7 +125,9 @@ def cpu_encoder(model_path):
     return encode
 
 
-def overlaps(texts, refs, encode, lexical_limit, semantic_limit):
+def overlaps(
+    texts, refs, encode, lexical_limit, semantic_limit, *, check=product_window
+):
     import numpy as np
 
     lexical = Lexical(refs, lexical_limit)
@@ -136,11 +138,13 @@ def overlaps(texts, refs, encode, lexical_limit, semantic_limit):
     )
     if not remaining:
         return too_close
-    anchors = np.concatenate(
-        [encode(refs[i : i + 32]) for i in range(0, len(refs), 32)]
-    )
+    anchors = []
+    for i in range(0, len(refs), 32):
+        check()
+        anchors.append(encode(refs[i : i + 32]))
+    anchors = np.concatenate(anchors)
     for idx in range(0, len(remaining), 32):
-        product_window()
+        check()
         batch = remaining[idx : idx + 32]
         scores = (encode(batch) @ anchors.T).max(axis=1)
         too_close.update(
@@ -208,9 +212,11 @@ def run(args):
     return counts
 
 
-def newest_mirrors(rows, snapshot, counts, encode, conf):
+def newest_mirrors(
+    rows, snapshot, counts, encode, conf, *, check=product_window, id_prefix=""
+):
     reference = newest(jsonl(private_file(snapshot)), conf["holdout_size"])
-    ids = {entry[0] for entry in reference}
+    ids = {id_prefix + entry[0] for entry in reference}
     blocked = set()
     pairs = [
         [
@@ -229,6 +235,7 @@ def newest_mirrors(rows, snapshot, counts, encode, conf):
                 encode,
                 conf["lexical_threshold"],
                 conf["mirror_threshold"],
+                check=check,
             )
     mirrors = [
         any(
