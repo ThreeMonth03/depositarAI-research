@@ -119,6 +119,7 @@ def embed(origin, queries, *, manifest):
     ]
     inputs = list(dict.fromkeys(prompts))
     request = embedding.request_payload(inputs, truncate=False)
+    request["options"]["num_thread"] = 2
     result = json_request(origin, "api/embed", {**request, "keep_alive": "5m"})
     by_prompt = dict(
         zip(inputs, embedding.decode(result, len(inputs)), strict=True)

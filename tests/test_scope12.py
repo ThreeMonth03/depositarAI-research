@@ -1,6 +1,7 @@
 """Synthetic scope preparation, screening and cascade controls."""
 
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -10,7 +11,7 @@ from embedding.artifacts import sha256, write_jsonl
 from scope12.cascade import locked_threshold, paired_counts, Prediction, scores
 from scope12.data import catalog_variants, deduplicate, row
 from scope12.evaluate import first_turns
-from scope12.label import card_id, resolve
+from scope12.label import card_id, judge, resolve
 from scope12.overlap import checked_split
 from scope12.prepare import checked_drops, screened_candidates
 from scope12.train import families
@@ -82,6 +83,29 @@ class ScopeDataTests(unittest.TestCase):
         rows, counts = resolve([item], teacher, [search, search])
         self.assertEqual(rows[0]["label"], "search")
         self.assertEqual(counts["blind_consensus"], 1)
+
+    @patch("scope12.label.json_request")
+    def test_reasoning_reviewer_reads_the_final_channel_only(self, request):
+        model = "gpt-oss:20b"
+        request.return_value = {
+            "model": model,
+            "done_reason": "stop",
+            "response": '{"decision":"search"}',
+        }
+        origin = "http://example.test"
+        modules = {"search.scope": SimpleNamespace(scope_schema=lambda: {})}
+        marker = "<|start|>"
+        with patch.dict(sys.modules, modules):
+            self.assertEqual(judge(origin, model, marker), "search")
+        _, endpoint, payload = request.call_args.args
+        self.assertEqual(endpoint, "api/generate")
+        self.assertTrue(payload["raw"])
+        self.assertIn(r"\u003c|start|\u003e", payload["prompt"])
+        self.assertTrue(
+            payload["prompt"].endswith(
+                "<|end|><|start|>assistant<|channel|>final<|message|>"
+            )
+        )
 
     def test_drop_receipt_is_bound_to_exact_input(self):
         with TemporaryDirectory() as temporary:

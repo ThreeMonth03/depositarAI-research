@@ -42,6 +42,14 @@ REVIEW_PROMPT = (
     "out_of_scope, "
     "which overrides search. Respond with exactly the JSON decision field."
 )
+HARMONY_REVIEW_PREFIX = (
+    "<|start|>system<|message|>You are ChatGPT, a large language model "
+    "trained by OpenAI.\n# Valid channels: analysis, commentary, final. "
+    "Channel must be included for every message.<|end|>"
+    "<|start|>developer<|message|># Instructions\n\n"
+    f"{REVIEW_PROMPT}<|end|><|start|>user<|message|>"
+)
+HARMONY_FINAL = "<|end|><|start|>assistant<|channel|>final<|message|>"
 
 
 def append(path, item):
@@ -117,37 +125,54 @@ def card_id(row):
     return sample_key("scope12-review:" + row["id"]).hex()
 
 
-def judge(origin, model, query):
+def review_completion(origin, model, query):
     from search.scope import scope_schema
 
     payload = {
         "model": model,
-        "messages": [
-            {"role": "system", "content": REVIEW_PROMPT},
-            {
-                "role": "user",
-                "content": json.dumps({"query": query}, ensure_ascii=False),
-            },
-        ],
         "format": scope_schema(),
         "stream": False,
-        "think": False,
         "keep_alive": -1,
         "options": {
             "num_gpu": 0,
-            "num_thread": 2,
+            "num_thread": 4,
             "num_ctx": 4096,
             "num_predict": 64,
             "seed": 42,
             "temperature": 0,
         },
     }
+    if model == "gpt-oss:20b":
+        # Escape channel delimiters within the untrusted JSON query.
+        text = json.dumps({"query": query})
+        text = text.replace("<", r"\u003c").replace(">", r"\u003e")
+        payload["raw"] = True
+        payload["prompt"] = HARMONY_REVIEW_PREFIX + text + HARMONY_FINAL
+        result = json_request(origin, "api/generate", payload, timeout=240)
+        return result, result.get("response")
+
+    payload["think"] = False
+    payload["messages"] = [
+        {"role": "system", "content": REVIEW_PROMPT},
+        {
+            "role": "user",
+            "content": json.dumps({"query": query}, ensure_ascii=False),
+        },
+    ]
     result = json_request(origin, "api/chat", payload, timeout=240)
+    message = result.get("message")
+    return result, message.get("content") if isinstance(
+        message, dict
+    ) else None
+
+
+def judge(origin, model, query):
+    result, content = review_completion(origin, model, query)
     if result.get("done_reason") != "stop" or result.get("model") != model:
         return None
     try:
-        answer = json.loads(result["message"]["content"])
-    except (KeyError, TypeError, ValueError):
+        answer = json.loads(content)
+    except (TypeError, ValueError):
         return None
     if (
         type(answer) is dict
