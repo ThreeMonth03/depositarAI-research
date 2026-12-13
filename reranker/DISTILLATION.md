@@ -47,8 +47,18 @@ python -B -m reranker.distil_prepare --groups "$GROUPS" \
 
 bash reranker/gpu_job.sh small "$SECONDS_LEFT" python -B -m reranker.distil_train \
   --arm small --model "$STUDENT_BASE" --training-sha256 "$TRAIN_SHA" \
+  --benchmark-teacher "$TEACHER_MODEL" \
   < "$GROUPS_WITH_SCORES" > "$CHECKPOINT"
+```
 
+The optional training flag benchmarks the finished student and the teacher
+before the process releases the GPU. A standalone timing run uses the same
+synthetic pools and the shipping four-passage forward batch. Warm each of the
+nine pools once, then measure three repeats with tokenization, transfers,
+forward scoring and synchronization. Use the median latency ratio for the
+gate and record p95 alongside it.
+
+```sh
 bash reranker/gpu_job.sh latency-small "$SECONDS_LEFT" python -B -m reranker.distil_bench \
   --teacher "$TEACHER_MODEL" --arm small --student-metadata "$STUDENT_BASE" \
   --checkpoint-sha256 "$CHECKPOINT_SHA" < "$CHECKPOINT"
@@ -57,6 +67,7 @@ bash reranker/gpu_job.sh latency-small "$SECONDS_LEFT" python -B -m reranker.dis
 The student uses tokenizer-native query/passage pairs with one scalar head.
 Listwise distillation uses the teacher's within-group distribution and the
 positive's position. Hard negatives receive relative ordering supervision.
+ModernBERT's optional Triton compilation is disabled for Pascal.
 The split excludes singletons and any groups sharing a normalized query or
 source document with the fixed #10 held-in groups. Run the full small model
 first. The base arm uses rank-8 adapters on the combined QKV and output
@@ -71,9 +82,10 @@ nDCG@10, anchor counts, deterministic tie-breaking and unknown-judgment
 accounting. The held-out scorer accepts coordinator-prepared fixed-pool JSONL
 with one row per turn, following `tests/fixtures/rr13-pools.jsonl`. Entries use
 the actual reranker query variants and versioned passage text. Supply capture
-calls and cache indices when available. Supply the shared judgments, aliases
-and confirmed anchors in the same row. Keep raw sources and preparations
-private.
+calls and cache indices when available. Use the product's `rebuild_replay` on
+the matching snapshot to recover the versioned pair inputs. Supply the shared
+judgments, aliases and confirmed anchors in the same row. Keep raw sources and
+preparations private.
 
 ```sh
 unshare -Urn nice -n 19 "$RESEARCH_PYTHON" -B -m reranker.distil_dev \

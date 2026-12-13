@@ -5,6 +5,7 @@ import json
 import math
 import os
 import socket
+import sys
 from pathlib import Path
 
 from embedding.artifacts import jsonl, private_file, sha256
@@ -13,9 +14,11 @@ from reranker.distil_model import (
     CAP,
     PROMPT,
     RECIPE,
+    as_rows,
+    batch_logits,
+    encode,
     load_checkpoint,
     load_pinned,
-    score_call,
     use_standard_ops,
 )
 from reranker.mining import product_cpu, product_window
@@ -63,33 +66,50 @@ def load_pools(path, expected):
     return rows
 
 
+def pool_pairs(row):
+    return [(item["query"], item["passage"]) for item in row["entries"]]
+
+
 def model_scores(rows, model, tokenizer, teacher):
-    results = []
-    for row in rows:
+    import torch
+
+    # Pairs score independently. Use the #10 length bucketing and reuse
+    # repeated pairs to avoid unnecessary forwarding and padding.
+    pairs = list(
+        dict.fromkeys(pair for row in rows for pair in pool_pairs(row))
+    )
+    encoded = []
+    for start in range(0, len(pairs), 128):
         product_window()
-        entries = row["entries"]
-        calls = row.get("calls")
-        if calls is None:
-            calls = [
-                list(range(i, min(i + CAP, len(entries))))
-                for i in range(0, len(entries), CAP)
-            ]
-        else:
-            cached = row.get("cache_hits", [])
-            calls = [
-                *calls,
-                *(cached[i : i + CAP] for i in range(0, len(cached), CAP)),
-            ]
-        values = [None] * len(entries)
-        for call in calls:
-            pairs = [
-                (entries[i]["query"], entries[i]["passage"]) for i in call
-            ]
-            scores = score_call(model, tokenizer, pairs, teacher, "cpu")
-            for i, score in zip(call, scores, strict=True):
-                values[i] = score
-        results.append(values)
-    return results
+        chunk = pairs[start : start + 128]
+        encoded.extend(
+            as_rows(encode(tokenizer, chunk, teacher, RECIPE["max_tokens"]))
+        )
+    order = sorted(
+        range(len(pairs)), key=lambda i: len(encoded[i]["input_ids"])
+    )
+    scores = {}
+    batch = 8 if teacher else 16
+    with torch.inference_mode():
+        for start in range(0, len(pairs), batch):
+            product_window()
+            indices = order[start : start + batch]
+            chunk = [encoded[i] for i in indices]
+            values = batch_logits(
+                model, tokenizer, chunk, teacher, "cpu"
+            ).tolist()
+            if not all(map(math.isfinite, values)):
+                raise ValueError("invalid pool model score")
+            scores.update(
+                (pairs[index], score)
+                for index, score in zip(indices, values, strict=True)
+            )
+            if start % (batch * 32) == 0:
+                print(
+                    f"Scored {len(scores)}/{len(pairs)} pairs.",
+                    file=sys.stderr,
+                )
+    return [[scores[pair] for pair in pool_pairs(row)] for row in rows]
 
 
 def dev_teacher(rows, path):
