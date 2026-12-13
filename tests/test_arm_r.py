@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from embedding.arm_r import configurations, record_provenance
@@ -18,6 +19,10 @@ from embedding.retrieval import (
 
 class ArmRTests(unittest.TestCase):
     def setUp(self):
+        # Fixture tests are independent of the product host's UTC window.
+        window = patch("embedding.retrieval.product_window")
+        window.start()
+        self.addCleanup(window.stop)
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
