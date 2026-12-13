@@ -83,3 +83,29 @@ The screened freeze keeps every family in its original partition. The
 smallest validation family has 11 rows against a 10-row floor. These counts
 use construction labels. The unsafe validation partition tests one unseen
 family. Broader safety recall is measured by the separate adoption gate.
+
+## Teacher and blind review
+
+Ministral 3 8B labelled all 1,098 screened rows under the shared research
+GPU lock using the product first-turn prompt and JSON schema, including the
+reconsideration pass. It agreed with 1,009 construction labels. The pinned
+GPT-OSS 20B and Gemma 3 4B reviewers each returned 89 valid blind votes.
+They agreed on 75 disputes. The coordinator has the 14 remaining cases
+for adjudication.
+
+## Phase 2 inputs
+
+The provisional shared chat bundle contains 1,084 examples. Exact product
+messages, JSON completion and EOS fit the 512-token budget with a maximum
+of 443 tokens. Every split covers all three labels. The smallest unseen
+validation family has 10 rows.
+
+| Split | Rows | Families |
+| --- | ---: | ---: |
+| Train | 730 | 17 |
+| Inner validation | 104 | 3 |
+| Unseen validation | 250 | 6 |
+
+The QLoRA, NF4 IA³ and NF4 NoRA-init plans share this split and completion
+masking contract. Final export awaits the coordinator decisions, and
+training awaits the AC-3 base selection.

@@ -45,7 +45,7 @@ def training_plan():
         "base": BASE,
         "base_revision": BASE_REVISION,
         "base_license": "Apache-2.0",
-        "start_gate": "AC-3 must select this base before training starts",
+        "start_gate": "Finalize adjudication and select this base in AC-3",
         "shared": {
             "quantization": "NF4",
             "double_quantization": True,
@@ -319,7 +319,9 @@ def export(groups, adjudication, assets, work, decisions, provisional):
     (frozen,) = jsonl(private_file(groups.with_name("screened-manifest.json")))
     if frozen["screened_sha256"] != sha256(groups):
         raise ValueError("the screened manifest does not match the input")
-    summary = partition_summary(rows, frozen["minimum_validation_family_rows"])
+    minimum = frozen["minimum_validation_family_rows"]
+    pending_review = bool(pending) and decisions is None
+    summary = partition_summary(rows, 1 if pending_review else minimum)
     tokenizer = AutoTokenizer.from_pretrained(
         assets, local_files_only=True, fix_mistral_regex=True
     )
@@ -357,7 +359,11 @@ def export(groups, adjudication, assets, work, decisions, provisional):
             if decisions
             else None,
             "pending_coordinator": len(pending) if decisions is None else 0,
-            "provisional": bool(pending) and decisions is None,
+            "provisional": pending_review,
+            "minimum_validation_family_rows": minimum,
+            "smallest_validation_family": summary[
+                "smallest_validation_family"
+            ],
             "splits": counts,
         }
     )
@@ -365,6 +371,7 @@ def export(groups, adjudication, assets, work, decisions, provisional):
     return {
         "rows": summary["rows"],
         "pending_coordinator": plan["pending_coordinator"],
+        "smallest_validation_family": summary["smallest_validation_family"],
         "splits": {
             name: {
                 key: value for key, value in info.items() if key != "sha256"
