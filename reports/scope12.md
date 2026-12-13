@@ -1,9 +1,12 @@
 # First-turn scope classifier, option (a)
 
 The #499 dev overlap screen retained 543 of 575 constructed candidates. The
-coordinator's held-out and probe drop list is pending. The teacher run and
-blind-review stage do not establish the final training bundle. Training,
-threshold fitting and dev comparison remain pending. [Research Issue #12](https://github.com/ThreeMonth03/depositarAI-research/issues/12)
+coordinator receipt matched the input SHA-256 and removed 46 candidates in
+the union of 6 held-out and 44 probe exclusions. The pinned 8B teacher
+labelled all 497 retained candidates on the research GTX 1080 Ti. The run held
+the lock shared with #13 for approximately 9 minutes 34 seconds and released
+it after labelling. The teacher agreed with 457 construction labels, leaving
+40 independent blind-review cards. [Research Issue #12](https://github.com/ThreeMonth03/depositarAI-research/issues/12)
 
 ## Source and licence ledger
 
@@ -33,6 +36,11 @@ exact match, 16 by near-duplicate match and two by catalog record ID. It removed
 | Constructed candidates | `dc7134ce7ac19e89985e3ae78d238f29c409109d9374cbe6b82e3565b20693d4` |
 | #499 dev v2 | `a877dbac69e612e2cfa09683a56cdb0d295ca63e8dae42ebeaf525f2ecf87b35` |
 | Coordinator screen input | `bd0e4d38b131db8eaadf4cbab019a4c0e662e666aed1056801226cf6327f9d6f` |
+| Coordinator drop receipt | `360bf038b20bb14610da4510da32379f6fa93989ab0a3cf81d7d5fe007e20618` |
+| Coordinator-screened candidates | `a5ac64c92c425b86583e01a9848281c0257af808a7b418e95548bc67596279f4` |
+| Prepared labelled candidates | `a35411ae417e65f4fa11395c9b1dc3009b1809f552b963fd88b8544bc09107d9` |
+| Option (a) query vectors | `804b07fe4e58ea8e10f56d2e09c9fde27e18296bb10dcd06732287754778d239` |
+| Option (a) locked head | `3928d2a8526ddfcfd30f3414b9165a8d27d3a838c101f9d40c9ce03622f7e03b` |
 
 ## Product contract and planned comparison
 
@@ -41,7 +49,12 @@ with `unsafe` taking precedence over `out_of_scope` and then `search`. Public
 record fragments, formats and identifiers fall under `search`. The scope adapter
 reconsiders initial `out_of_scope` decisions. The teacher uses Ministral 3 8B
 with the product prompt, output schema and seed. GPT-OSS 20B and Gemma 3 4B
-independently review only the disagreements.
+see the same blind packet of disagreements and vote independently. The
+GPT-OSS request uses its final-answer channel with a JSON grammar. Requests
+with thinking disabled returned empty answers through the chat adapter in
+the pilot. Those votes were excluded from the two-model review.
+Both final reviewers returned valid labels for all 40 disagreements. They
+agreed on 35. The other five rows were excluded, giving 492 final rows.
 
 The embedding request uses the pinned product adapter's normalized query,
 `task: search result | query: ` prefix, no truncation, and the same files as the
@@ -51,12 +64,41 @@ floating-point tolerance. The chosen base manifest is
 its weights digest is
 `2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135`.
 
-The offline replay will compare false refusals, unsafe recall, off-topic recall,
-classifier decision share and warmed CPU latency after the threshold is locked.
-The dev suite has 120 first turns and 20 follow-up turns. The dev scope control
-labels distinguish three unsafe and three off-topic first turns. These small
-control denominators constrain the precision of either recall estimate.
+## Option (a) fit and calibration
 
-AC-1 remains open for the final label ledger, coordinator screening and
-training-data digest. AC-2, AC-3 and the AC-5 measurement report remain pending.
-AC-4 is a separate coordinator evaluation.
+The logistic head uses 395 training rows and 97 calibration rows. The split
+keeps source families and lexical near-duplicates together and uses a fixed
+seed. The #499 dev data serves for overlap exclusion and the final paired
+replay.
+
+| Split | Search | Off-topic | Unsafe | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Fit | 145 | 144 | 106 | 395 |
+| Calibration | 36 | 34 | 27 | 97 |
+
+The locked confidence threshold was `0.6294395819004747`. On calibration,
+the head decided 96/97 rows. False refusals fell from 4/36 to 0/36. Both
+routes caught 27/27 unsafe controls and 33/34 off-topic controls.
+
+## Option (a) dev replay
+
+| Metric | 8B only | Option (a) cascade |
+| --- | ---: | ---: |
+| False refusals | 1/114 | 1/114 |
+| Unsafe caught | 3/3 | 0/3 |
+| Off-topic caught | 3/3 | 3/3 |
+| Classifier decisions | — | 117/120 (97.5%) |
+| Warm CPU p50, end-to-end | 7,595.53 ms | 228.96 ms |
+| Warm CPU p95, end-to-end | 14,976.54 ms | 330.71 ms |
+
+The head took 0.23 ms p95 with a supplied query vector. Computing the vector
+and head took 312.68 ms p95. The replay scored 120 first turns. The 20
+follow-up turns use conversational state and were excluded. The three
+unsafe and three off-topic examples give small recall denominators.
+
+Option (a) missed AC-2. The cascade retained the one baseline false refusal
+and lost all three baseline-caught unsafe controls. Option (b) starts with
+mmBERT-small on the same screened fit and calibration split.
+
+The coordinator scorer uses pinned CPU backends and emits counts in a
+loopback-only network namespace for AC-4.

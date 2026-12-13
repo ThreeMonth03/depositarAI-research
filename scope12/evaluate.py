@@ -135,20 +135,42 @@ def warmed_baseline(args, work, rows):
     )
 
 
-def evaluate_predictions(args, head, rows, baseline):
-    threshold = float(head["threshold"])
+def head_decider(head, origin):
     manifest = str(head["manifest"])
-    embed(args.embed_origin, [WARM_QUERY], manifest=manifest)
+    embed(origin, [WARM_QUERY], manifest=manifest)
+
+    def decide(query):
+        before = time.perf_counter_ns()
+        (vector,) = embed(origin, [query], manifest=manifest)
+        vector_done = time.perf_counter_ns()
+        label, confidence = student(head, vector)
+        return (
+            label,
+            confidence,
+            vector_done - before,
+            time.perf_counter_ns() - vector_done,
+        )
+
+    return decide
+
+
+def encoder_decider(encoder):
+    encoder.predict([WARM_QUERY])
+
+    def decide(query):
+        before = time.perf_counter_ns()
+        ((label, confidence),) = encoder.predict([query])
+        return label, confidence, 0, time.perf_counter_ns() - before
+
+    return decide
+
+
+def evaluate_predictions(decide, threshold, rows, baseline):
     predictions = []
     head_times, feature_times, baseline_times, cascade_times = [], [], [], []
     for row in rows:
         product_window()
-        before = time.perf_counter_ns()
-        (vector,) = embed(args.embed_origin, [row["query"]], manifest=manifest)
-        vector_done = time.perf_counter_ns()
-        label, confidence = student(head, vector)
-        head_time = time.perf_counter_ns() - vector_done
-        feature_time = vector_done - before
+        label, confidence, feature_time, head_time = decide(row["query"])
         entry = baseline[row["id"]]
         predictions.append(
             Prediction(row["label"], entry["decision"], label, confidence)
@@ -180,15 +202,23 @@ def evaluate_predictions(args, head, rows, baseline):
 
 
 def evaluate(args):
+    from scope12.encoder import load_encoder
+
     work = private_directory(args.work)
-    head, train = load_head(private_directory(args.bundle or work))
+    bundle = private_directory(args.bundle or work)
+    if (bundle / "encoder-receipt.json").exists():
+        encoder, train = load_encoder(bundle)
+        decide = encoder_decider(encoder)
+    else:
+        head, train = load_head(bundle)
+        decide = head_decider(head, args.embed_origin)
     (dev,) = jsonl(private_file(work / "dev-receipt.json"))
     if dev["dev_sha256"] != sha256(private_file(args.dev)):
         raise ValueError("use the screened dev suite and locked trained head")
     rows, later = first_turns(args.dev, args.controls)
     baseline = warmed_baseline(args, work, rows)
     result = {
-        **evaluate_predictions(args, head, rows, baseline),
+        **evaluate_predictions(decide, train["threshold"], rows, baseline),
         "later_turns_excluded": later,
         "head_sha256": train["weights_sha256"],
     }
@@ -198,8 +228,8 @@ def evaluate(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for origin in ("scope-origin", "embed-origin"):
-        parser.add_argument(f"--{origin}", required=True)
+    parser.add_argument("--scope-origin", required=True)
+    parser.add_argument("--embed-origin")
     for name in ("dev", "controls", "work"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--bundle", type=Path)

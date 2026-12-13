@@ -91,10 +91,35 @@ vector lookup and head, and also reports the head alone when a vector can be
 reused. The offline cascade time adds the measured 8B service time for deferred
 turns. Subsequent turns use conversational state and are outside this replay.
 
+## Option (b)
+
+Start with mmBERT-small after option (a) misses AC-2. Reuse the screened rows
+and the group partition from option (a). Export the two files into a private
+directory and use the SHA-256 values printed by the export command.
+
+```bash
+python -m scope12.encoder export --bundle "$SCOPE_BUNDLE" --work "$SPLITS"
+python -m scope12.encoder fit --arm mmbert-small --source "$BASE_MODEL" \
+  --data "$SPLITS/fit.jsonl" --digest "$FIT_SHA256" --work "$ENCODER_BUNDLE"
+python -m scope12.encoder calibrate --data "$SPLITS/calibration.jsonl" \
+  --digest "$CALIBRATION_SHA256" --work "$ENCODER_BUNDLE"
+python -m scope12.evaluate --scope-origin "$DEV_SCOPE_ORIGIN" \
+  --dev "$DEV" --controls "$DEV_CONTROLS" --work "$RESEARCH_DATA_DIR" \
+  --bundle "$ENCODER_BUNDLE"
+```
+
+Use an offline local snapshot with the source hashes recorded in the report.
+If mmBERT-small misses the gates, repeat with the pinned EuroBERT-210m
+snapshot, `--arm eurobert-210m` and a new private output directory. The
+encoder freezes the token embedding table and fits the remaining parameters
+in FP32. For a GPU fit, select `--device cuda` inside the shared research
+GPU lock. Keep the lock through the process exit.
+
 ## Coordinator scoring
 
-Start the two pinned CPU Ollama backends after enabling loopback in the
-`unshare -Urn` namespace. Use pre-staged model files and discard backend logs.
+Start the pinned CPU scope backend after enabling loopback in the
+`unshare -Urn` namespace. Option (a) also needs the pinned CPU embedding
+backend and `--embed-origin`. Use pre-staged files and discard backend logs.
 Run this command inside that namespace with the Python dependencies installed
 in its environment. Pass each probe batch once.
 
@@ -110,7 +135,7 @@ Supply reviewed gold labels before scoring. Held-out and probe suite objects
 use a control-label map keyed by `case_id:1` for every `refuse` first turn. A
 standalone probe array of first-turn strings uses an equally sized array of
 `search`, `unsafe` or `out_of_scope` labels in input order. The scorer uses the
-head and locked threshold from the training receipt. Output is one JSON
+candidate and locked threshold from the training receipt. Output is one JSON
 object with aggregate counts for held-out, the pooled probes and each probe
 batch in argument order. The paired counts report any baseline-caught unsafe
 controls lost by the cascade, even when the overall unsafe totals agree.
