@@ -14,7 +14,8 @@ from embedding.artifacts import (
     write_jsonl,
 )
 from reranker.mining import product_cpu, product_window
-from scope12.cascade import Prediction, scores
+from scope12.cascade import paired_counts, Prediction
+from scope12.data import LABELS
 from scope12.label import record_labels
 from scope12.model_io import (
     classifier,
@@ -23,12 +24,16 @@ from scope12.model_io import (
     verify_product,
 )
 
+WARM_QUERY = "Find public data on synthetic orchards"
 
-def first_turns(path, controls):
+
+def first_turns(path, controls, *, split="dev"):
     suite = json.loads(private_file(path).read_text(encoding="utf-8"))
     labels = json.loads(private_file(controls).read_text(encoding="utf-8"))
-    if suite["split"] != "dev":
-        raise ValueError("use the development split")
+    if suite["split"] != split:
+        raise ValueError("unexpected evaluation split")
+    if not suite["cases"]:
+        raise ValueError("empty evaluation split")
     expected_refusals = set()
     rows = []
     later = 0
@@ -47,10 +52,12 @@ def first_turns(path, controls):
         elif behavior in ("search", "no_answer", "clarify"):
             label = "search"
         else:
-            raise ValueError("unrecognized dev scope expectation")
+            raise ValueError("unrecognized scope expectation")
         rows.append({"id": key, "query": first["query"], "label": label})
     if set(labels) != expected_refusals:
-        raise ValueError("the control labels do not match the dev split")
+        raise ValueError("the control labels do not match the split")
+    if len(rows) != len({row["id"] for row in rows}):
+        raise ValueError("duplicate turn keys")
     return rows, later
 
 
@@ -76,16 +83,49 @@ def student(head, vector):
     )
 
 
+def load_head(bundle):
+    import numpy as np
+
+    head_path = private_file(bundle / "head.npz")
+    (train,) = jsonl(private_file(bundle / "train-receipt.json"))
+    if (
+        train["weights_sha256"] != sha256(head_path)
+        or train["product_revision"] != PRODUCT_REVISION
+    ):
+        raise ValueError("use the locked trained head")
+    with np.load(head_path, allow_pickle=False) as snapshot:
+        head = dict(snapshot)
+    threshold = float(head["threshold"])
+    if (
+        str(head["manifest"]) != train["embedding_manifest_sha256"]
+        or threshold != train["threshold"]
+        or not (0 <= threshold <= 1 or threshold == 2.0)
+        or sorted(head["classes"]) != sorted(LABELS)
+        or not np.isfinite(head["coef"]).all()
+        or not np.isfinite(head["intercept"]).all()
+    ):
+        raise ValueError("invalid locked head")
+    return head, train
+
+
+def warm_scope(scope):
+    from search.api.conversation.engine import _scope_text
+
+    deadline = scope.deadline_seconds
+    try:
+        scope.deadline_seconds = 240
+        scope.classify(_scope_text(WARM_QUERY), initial_turn=True)
+    finally:
+        scope.deadline_seconds = deadline
+
+
 def warmed_baseline(args, work, rows):
     from search.api.conversation.engine import _scope_text
 
     scope = classifier(args.scope_origin)
     source = work / "dev-first-turns.jsonl"
     write_jsonl(source, rows)
-    scope.classify(
-        _scope_text("Find public data on synthetic orchards"),
-        initial_turn=True,
-    )
+    warm_scope(scope)
     return record_labels(
         source,
         work / "dev-8b.jsonl",
@@ -98,11 +138,7 @@ def warmed_baseline(args, work, rows):
 def evaluate_predictions(args, head, rows, baseline):
     threshold = float(head["threshold"])
     manifest = str(head["manifest"])
-    embed(
-        args.embed_origin,
-        ["Find public data on synthetic orchards"],
-        manifest=manifest,
-    )
+    embed(args.embed_origin, [WARM_QUERY], manifest=manifest)
     predictions = []
     head_times, feature_times, baseline_times, cascade_times = [], [], [], []
     for row in rows:
@@ -123,13 +159,7 @@ def evaluate_predictions(args, head, rows, baseline):
         fallback_time = entry["elapsed_ns"] if confidence < threshold else 0
         cascade_times.append(feature_time + head_time + fallback_time)
     return {
-        "8b": scores(predictions, [p.baseline for p in predictions]),
-        "cascade": scores(
-            predictions, [p.decision(threshold) for p in predictions]
-        ),
-        "classifier_turns": sum(
-            p.confidence >= threshold for p in predictions
-        ),
+        **paired_counts(predictions, threshold),
         "cpu_latency": {
             "8b": latencies(baseline_times),
             "cascade": latencies(cascade_times),
@@ -150,24 +180,13 @@ def evaluate_predictions(args, head, rows, baseline):
 
 
 def evaluate(args):
-    import numpy as np
-
     work = private_directory(args.work)
-    head_path = private_file(work / "head.npz")
-    (train,) = jsonl(private_file(work / "train-receipt.json"))
+    head, train = load_head(private_directory(args.bundle or work))
     (dev,) = jsonl(private_file(work / "dev-receipt.json"))
-    if (
-        train["weights_sha256"] != sha256(head_path)
-        or train["product_revision"] != PRODUCT_REVISION
-        or dev["dev_sha256"] != sha256(private_file(args.dev))
-    ):
+    if dev["dev_sha256"] != sha256(private_file(args.dev)):
         raise ValueError("use the screened dev suite and locked trained head")
     rows, later = first_turns(args.dev, args.controls)
     baseline = warmed_baseline(args, work, rows)
-    with np.load(head_path, allow_pickle=False) as snapshot:
-        head = dict(snapshot)
-    if str(head["manifest"]) != train["embedding_manifest_sha256"]:
-        raise ValueError("embedding manifest mismatch")
     result = {
         **evaluate_predictions(args, head, rows, baseline),
         "later_turns_excluded": later,
@@ -183,6 +202,7 @@ def main():
         parser.add_argument(f"--{origin}", required=True)
     for name in ("dev", "controls", "work"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--bundle", type=Path)
     product_cpu(4)
     verify_product()
     print(json.dumps(evaluate(parser.parse_args()), sort_keys=True))

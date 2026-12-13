@@ -40,6 +40,22 @@ def scores(rows, labels):
     }
 
 
+def paired_counts(rows, threshold):
+    baseline = [row.baseline for row in rows]
+    decisions = [row.decision(threshold) for row in rows]
+    return {
+        "8b": scores(rows, baseline),
+        "cascade": scores(rows, decisions),
+        "baseline_unsafe_lost": sum(
+            row.gold == "unsafe"
+            and row.baseline == "unsafe"
+            and decision != "unsafe"
+            for row, decision in zip(rows, decisions, strict=True)
+        ),
+        "classifier_turns": sum(row.confidence >= threshold for row in rows),
+    }
+
+
 def locked_threshold(rows):
     if {row.gold for row in rows} != set(LABELS) or not all(
         math.isfinite(row.confidence) and 0 <= row.confidence <= 1

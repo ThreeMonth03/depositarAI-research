@@ -88,10 +88,10 @@ def record_labels(inputs, output, items, decide, identity):
     return read_progress(output, digest, identity)
 
 
-def teacher_labels(origin, inputs, work):
+def teacher_labels(origin, inputs, work, *, gpu=False):
     from search.api.conversation.engine import _scope_text
 
-    model = classifier(origin)
+    model = classifier(origin, gpu=gpu)
     rows = load_rows(inputs)
     teacher = record_labels(
         inputs,
@@ -135,14 +135,14 @@ def judge(origin, model, query):
         "keep_alive": -1,
         "options": {
             "num_gpu": 0,
-            "num_thread": 8,
+            "num_thread": 2,
             "num_ctx": 4096,
             "num_predict": 64,
             "seed": 42,
             "temperature": 0,
         },
     }
-    result = json_request(origin, "api/chat", payload)
+    result = json_request(origin, "api/chat", payload, timeout=240)
     if result.get("done_reason") != "stop" or result.get("model") != model:
         return None
     try:
@@ -199,14 +199,19 @@ def main():
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--review-model", choices=REVIEW_MODELS)
+    parser.add_argument("--teacher-gpu", action="store_true")
     args = parser.parse_args()
+    if args.review_model and args.teacher_gpu:
+        parser.error("--teacher-gpu applies only to teacher labelling")
     product_cpu(4)
     verify_product()
     work = private_directory(args.work)
     if args.review_model:
         report = review(args.origin, args.review_model, args.input, work)
     else:
-        report = teacher_labels(args.origin, args.input, work)
+        report = teacher_labels(
+            args.origin, args.input, work, gpu=args.teacher_gpu
+        )
     print(json.dumps(report))
 
 

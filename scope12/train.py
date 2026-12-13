@@ -9,7 +9,6 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from embedding.artifacts import (
-    jsonl,
     private_directory,
     private_file,
     settings,
@@ -28,32 +27,19 @@ from scope12.model_io import (
     verify_product,
 )
 from scope12.overlap import group, load_rows
+from scope12.prepare import screened_candidates
 
 SEED = 12122026
 
 
-def checked_drops(groups, path, rows):
-    (receipt,) = jsonl(private_file(path))
-    drops = receipt["drop_ids"]
-    counts = receipt["counts"]
-    if (
-        receipt["input_sha256"] != sha256(groups)
-        or len(drops) != len(set(drops))
-        or not set(drops).issubset({row["id"] for row in rows})
-        or counts["input_rows"] != len(rows)
-        or counts["union_dropped"] != len(drops)
-    ):
-        raise ValueError("the coordinator receipt does not match the groups")
-    return set(drops), counts
-
-
-def labelled(groups, drop_path, work):
+def labelled(groups, drop_path, screened, work):
     from search.model_policy import SCOPE_MODEL_DIGEST
 
-    rows = load_rows(groups)
-    drops, drop_counts = checked_drops(groups, drop_path, rows)
+    rows, drop_counts = screened_candidates(groups, drop_path)
+    if rows != load_rows(screened):
+        raise ValueError("label only the exact coordinator-screened rows")
     teacher = read_progress(
-        work / "teacher.jsonl", sha256(groups), SCOPE_MODEL_DIGEST
+        work / "teacher.jsonl", sha256(screened), SCOPE_MODEL_DIGEST
     )
     if set(teacher) != {row["id"] for row in rows}:
         raise ValueError("incomplete teacher decisions")
@@ -74,7 +60,6 @@ def labelled(groups, drop_path, work):
     if any(set(judge) != disputes for judge in judges):
         raise ValueError("incomplete blind review decisions")
     labels, review_counts = resolve(rows, teacher, judges)
-    labels = [row for row in labels if row["id"] not in drops]
     if {row["label"] for row in labels} != set(LABELS):
         raise ValueError("screened data must cover every label")
     return (
@@ -158,7 +143,9 @@ def train(args):
 
     work = private_directory(args.work)
     bulk = private_directory(args.bulk)
-    rows, teacher, counts = labelled(args.groups, args.drops, work)
+    rows, teacher, counts = labelled(
+        args.groups, args.drops, args.screened, work
+    )
     manifest = (
         embedding.MODEL_DIGEST
         if args.embedding == "base"
@@ -210,6 +197,7 @@ def train(args):
         "embedding_manifest_sha256": manifest,
         "groups_sha256": sha256(args.groups),
         "drops_sha256": sha256(args.drops),
+        "screened_sha256": sha256(args.screened),
         "data_sha256": sha256(work / "prepared.jsonl"),
         "weights_sha256": sha256(work / "head.npz"),
         "vectors_sha256": sha256(bulk / "vectors.npz"),
@@ -222,7 +210,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", required=True)
     parser.add_argument("--embedding", choices=("base", "c1"), required=True)
-    for name in ("groups", "drops", "work", "bulk"):
+    for name in ("groups", "drops", "screened", "work", "bulk"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     product_cpu(4)
     verify_product()

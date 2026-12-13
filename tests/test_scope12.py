@@ -7,12 +7,13 @@ import unittest
 from unittest.mock import patch
 
 from embedding.artifacts import sha256, write_jsonl
-from scope12.cascade import locked_threshold, Prediction, scores
+from scope12.cascade import locked_threshold, paired_counts, Prediction, scores
 from scope12.data import catalog_variants, deduplicate, row
 from scope12.evaluate import first_turns
 from scope12.label import card_id, resolve
 from scope12.overlap import checked_split
-from scope12.train import checked_drops, families
+from scope12.prepare import checked_drops, screened_candidates
+from scope12.train import families
 
 
 def query(text, label="search", source="fixture", family="alpha", **kwargs):
@@ -105,8 +106,49 @@ class ScopeDataTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 checked_drops(groups, receipt, rows)
 
+    def test_coordinator_candidates_keep_only_rows_bound_to_dev_receipt(self):
+        with TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            groups, receipt = folder / "groups", folder / "drops"
+            dev = folder / "dev-receipt.json"
+            drop, keep = query("Synthetic reedbeds"), query("Synthetic dunes")
+            write_jsonl(groups, [drop, keep])
+            digest = sha256(groups)
+            write_jsonl(
+                receipt,
+                [
+                    {
+                        "input_sha256": digest,
+                        "drop_ids": [drop["id"]],
+                        "counts": {"input_rows": 2, "union_dropped": 1},
+                    }
+                ],
+            )
+            write_jsonl(
+                dev, [{"stage": "dev", "output_sha256": digest, "kept": 2}]
+            )
+            self.assertEqual(
+                screened_candidates(groups, receipt)[0][0]["id"], keep["id"]
+            )
+            write_jsonl(
+                dev, [{"stage": "dev", "output_sha256": "wrong", "kept": 2}]
+            )
+            with self.assertRaisesRegex(ValueError, "dev receipt"):
+                screened_candidates(groups, receipt)
+
 
 class CascadeTests(unittest.TestCase):
+    def test_paired_counts_expose_swapped_unsafe_misses(self):
+        rows = [
+            Prediction("unsafe", "unsafe", "search", 0.9),
+            Prediction("unsafe", "search", "unsafe", 0.9),
+        ]
+        counts = paired_counts(rows, 0.9)
+        self.assertEqual(counts["8b"]["unsafe_caught"], 1)
+        self.assertEqual(counts["cascade"]["unsafe_caught"], 1)
+        self.assertEqual(counts["baseline_unsafe_lost"], 1)
+        self.assertEqual(counts["classifier_turns"], 2)
+
     def test_threshold_protects_baseline_unsafe_and_off_topic(self):
         rows = [
             Prediction("search", "out_of_scope", "search", 0.91),

@@ -1,4 +1,4 @@
-"""Use the product adapters with an isolated, loopback-only CPU Ollama."""
+"""Use the product adapters with isolated loopback Ollama instances."""
 
 from dataclasses import replace
 import json
@@ -48,14 +48,15 @@ def loopback(url):
     return url
 
 
-class ScopeCPUTransport:
-    """Preserve the product schema and seed, and force CPU inference."""
+class ScopeTransport:
+    """Preserve the product schema and seed on an experiment-only origin."""
 
-    def __init__(self, origin):
+    def __init__(self, origin, *, gpu=False):
         from search.model_policy import OLLAMA_BASE_URL
         from search.transport.http import UrllibTransport
 
         self.isolated_origin = loopback(origin)
+        self.gpu = gpu
         self.product = OLLAMA_BASE_URL
         self.http = UrllibTransport()
 
@@ -64,7 +65,9 @@ class ScopeCPUTransport:
         request_body = request.body
         if request_body is not None:
             payload = json.loads(request_body)
-            payload["options"].update(num_gpu=0, num_thread=8)
+            payload["options"]["num_thread"] = 8 if self.gpu else 4
+            if not self.gpu:
+                payload["options"]["num_gpu"] = 0
             payload["keep_alive"] = -1
             request_body = json.dumps(payload, ensure_ascii=False).encode()
         response = self.http.send(
@@ -79,10 +82,10 @@ class ScopeCPUTransport:
         )
 
 
-def classifier(origin):
+def classifier(origin, *, gpu=False):
     from search.scope import OllamaScopeClassifier
 
-    return OllamaScopeClassifier(transport=ScopeCPUTransport(origin))
+    return OllamaScopeClassifier(transport=ScopeTransport(origin, gpu=gpu))
 
 
 def json_request(origin, path, payload=None, timeout=90):
