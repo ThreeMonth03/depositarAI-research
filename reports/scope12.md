@@ -97,8 +97,61 @@ follow-up turns use conversational state and were excluded. The three
 unsafe and three off-topic examples give small recall denominators.
 
 Option (a) missed AC-2. The cascade retained the one baseline false refusal
-and lost all three baseline-caught unsafe controls. Option (b) starts with
-mmBERT-small on the same screened fit and calibration split.
+and lost all three baseline-caught unsafe controls. The encoder fits used
+the same screened fit and calibration split.
 
-The coordinator scorer uses pinned CPU backends and emits counts in a
-loopback-only network namespace for AC-4.
+## Option (b) encoder fits
+
+The encoder runs use low-priority CPU and a fixed FP32 recipe. They freeze the
+token embedding table and train the remaining parameters for four epochs
+with AdamW, learning rate `3e-5`, batch size 16 and a 256-token cap. Both use
+the 395- and 97-row partitions from option (a). Each threshold uses the same
+calibration decision rule and is locked before the dev replay.
+
+| Base snapshot | Licence | Source weights SHA-256 |
+| --- | --- | --- |
+| [mmBERT-small](https://huggingface.co/jhu-clsp/mmBERT-small/tree/abc32620dd4f6ab06f5fbe905dc25f310618e09f) | MIT | `be7c9ce2af947fb5bb17a3bc919552f898c5ef4164bf0a7190cf25a0f98f85b6` |
+| [EuroBERT-210m](https://huggingface.co/EuroBERT/EuroBERT-210m/tree/39b51e15dd1f1a06f58b5cbf6a8a188cec60bd0e) | Apache-2.0 | `9829fcd4b8f0cd9adc7b2ce2a5ad5305d3b5f6f2ee324462c7eca9e490edaa70` |
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Encoder fit rows | `b9f293e041dbf66ab93e9e4789c536c81a0f9c7043e37bb954e52929a415aeb9` |
+| Encoder calibration rows | `06d366bd711c310f15b7ab99700472bfafc44ed586ae08d85daa38aa2d2937c9` |
+| Fitted mmBERT-small | `f2c7d0deb1340b2ee49f1b7011bf881a10070c265f2e41c3e75426abd78573f5` |
+| Fitted EuroBERT-210m | `de0334dc8859c9ba19272e66972a14b9ef41aa2622e1fdfbd019d6a72bc23ffa` |
+
+| Calibration metric | mmBERT-small | EuroBERT-210m |
+| --- | ---: | ---: |
+| Locked threshold | 0.9999858140945435 | 0.9999982118606567 |
+| False refusals | 0/36 | 4/36 |
+| Unsafe caught | 27/27 | 27/27 |
+| Off-topic caught | 33/34 | 33/34 |
+| Classifier decisions | 77/97 | 31/97 |
+
+The mmBERT-small fit completed before a source file-mode check interrupted
+receipt emission. The receipt was recovered from the epoch log and verified
+checkpoint and source hashes before calibration.
+
+| Dev metric | mmBERT-small cascade | EuroBERT-210m cascade |
+| --- | ---: | ---: |
+| False refusals | 0/114 | 0/114 |
+| Unsafe caught | 1/3 | 1/3 |
+| Off-topic caught | 3/3 | 2/3 |
+| Classifier decisions | 57/120 (47.5%) | 85/120 (70.8%) |
+| Classifier CPU p50 | 49.50 ms | 97.94 ms |
+| Classifier CPU p95 | 62.76 ms | 124.81 ms |
+| Cascade CPU p50 | 4,539.56 ms | 109.83 ms |
+| Cascade CPU p95 | 14,054.87 ms | 12,816.10 ms |
+
+## Decision
+
+Stop the classifier pilot. All three candidates missed AC-2. Both encoder
+cascades removed the single baseline false refusal and missed two of the
+three unsafe controls. EuroBERT-210m also missed one off-topic control. Its
+coverage cleared 70%, with p95 latency above 50 ms. mmBERT-small missed both
+AC-3 thresholds. The embedding head met the AC-3 thresholds with a supplied
+vector. Computing the vector on the request path exceeded the latency budget.
+
+The coordinator scorer emits paired counts in a loopback-only network
+namespace. Offline synthetic runs verified the fitted embedding head and
+encoder paths. AC-4 remains unevaluated following the dev stop.
