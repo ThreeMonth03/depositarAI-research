@@ -38,19 +38,47 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 nice -n 19 \
 
 The coordinator receives the SHA-256 of the frozen input manifest
 `after-dev.jsonl` and its sibling dev receipt. The coordinator alone runs the
-existing #12 sealed and probe screen. Once its drop receipt is available,
-use the unchanged #12 preparation to verify and apply it.
+existing #12 sealed and probe screen. Use its drop receipt and the original
+frozen input digest to produce a screened manifest. Set the required minimum
+size for each validation family.
 
 ```bash
-python -m scope12.prepare --groups "$PHASE1_EVAL/after-dev.jsonl" \
-  --drops "$COORDINATOR_RECEIPT" --output "$LABEL_INPUT"
+python -m scopephase1.refreeze --groups "$PHASE1_EVAL/after-dev.jsonl" \
+  --drops "$COORDINATOR_RECEIPT" --work "$SCREENED_DIR" \
+  --expected-sha256 "$FROZEN_SHA256" --minimum-validation-family-rows 10
 ```
 
 The screened rows carry their original `question_family` and `partition`.
 Follow the [#12 teacher and blind review procedure](../scope12/README.md).
 Hold the shared research GPU lock from before the teacher backend starts
 until it exits. The two reviewers receive only opaque card IDs and text.
-Apply `scope12.label.resolve` to the teacher decisions and both complete
-review files. Keep the partition attached after exclusions and adjudication.
+After both independent reviewers finish, create the private coordinator
+packet from the digest-bound votes. It lists the unresolved IDs,
+construction and teacher labels, blind votes and the reason for escalation.
+The coordinator returns one JSON object with `packet_sha256` and
+`decisions`. Each decision has an `id` and a `label`. A null label excludes
+the corresponding row.
+
+```bash
+python -m scopephase1.sft adjudicate --groups "$SCREENED_DIR/screened.jsonl" \
+  --labels "$SCOPE_BUNDLE" --work "$ADJUDICATION"
+python -m scopephase1.sft export --groups "$SCREENED_DIR/screened.jsonl" \
+  --adjudication "$ADJUDICATION" --decisions "$COORDINATOR_DECISIONS" \
+  --tokenizer "$PINNED_BF16_TOKENIZER" --work "$SFT_DIR"
+```
+
+Use mode-0700 output directories with mode-0600 private files and the
+product checkout pinned by `scope12.model_io`. Stage tokenizer assets from
+the BF16 revision in `scopephase1.sft`. The exporter checks that the product
+messages and JSON completion with EOS fit 512 tokens and have a stable
+prefix for masking. Export with `--provisional` to inspect the agreed subset
+while waiting for decisions. The manifest records its status and row counts.
+
+All three Phase 2 arms consume the same files. `inner-validation.jsonl`
+reserves whole training families for selecting checkpoints.
+`validation.jsonl` retains the original unseen-family split for the paired
+zero-shot comparison. At evaluation, use the product's first-turn
+reconsideration step. Start training once AC-3 selects the base.
+
 The [#12 counts-only scorer](../scope12/score-sealed.py) defines the paired
 metrics contract for coordinator evaluation in later phases.

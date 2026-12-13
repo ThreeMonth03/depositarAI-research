@@ -5,7 +5,13 @@ import unittest
 from pathlib import Path
 
 from embedding.artifacts import sha256, write_jsonl
-from scopephase1.screen import split_counts, verified_partitions
+from scopephase1.refreeze import partition_summary
+from scopephase1.screen import (
+    VALIDATION_FAMILIES,
+    split_counts,
+    verified_partitions,
+)
+from scopephase1.sft import coordinator_labels, sft_splits
 from scopephase1.sources import first_user_text
 
 
@@ -58,3 +64,67 @@ class PhaseOneDataTest(unittest.TestCase):
             write_jsonl(paths["partitioned_sha256"], [{"id": "changed"}])
             with self.assertRaisesRegex(ValueError, "artifact digest"):
                 verified_partitions(groups, work)
+
+    def test_screen_rejects_an_undersized_validation_family(self):
+        labels = ("search", "out_of_scope", "unsafe")
+        rows = [
+            {
+                "partition": partition,
+                "construction": labels[index % 3],
+                "question_family": family,
+            }
+            for partition, families in (
+                ("train", ("a", "b", "c")),
+                ("validation", sorted(VALIDATION_FAMILIES)),
+            )
+            for index, family in enumerate(families)
+        ]
+        self.assertEqual(
+            partition_summary(rows, 1)["smallest_validation_family"], 1
+        )
+        with self.assertRaisesRegex(
+            ValueError, "below the required row count"
+        ):
+            partition_summary(rows, 2)
+
+    def test_sft_selects_checkpoint_families_within_train(self):
+        labels = ("search", "out_of_scope", "unsafe")
+        rows = [
+            {"partition": partition, "question_family": family, "label": label}
+            for partition, families in (
+                ("train", ("a", "b", "c", "d")),
+                ("validation", ("e",)),
+            )
+            for family in families
+            for label in labels
+        ]
+        splits = sft_splits(rows)
+        families = {
+            name: {row["question_family"] for row in part}
+            for name, part in splits.items()
+        }
+        self.assertEqual(families["validation"], {"e"})
+        self.assertFalse(families["train"] & families["inner-validation"])
+        self.assertEqual(sum(map(len, splits.values())), len(rows))
+
+    def test_coordinator_decisions_match_the_pending_packet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            packet = Path(tmp) / "packet.json"
+            result = Path(tmp) / "decisions.json"
+            write_jsonl(packet, [{"rows": [{"id": "a"}, {"id": "b"}]}])
+            receipt = {
+                "packet_sha256": sha256(packet),
+                "decisions": [{"id": "a", "label": "search"}],
+            }
+            write_jsonl(result, [receipt])
+            with self.assertRaisesRegex(ValueError, "every pending id"):
+                coordinator_labels(result, packet, {"a", "b"})
+            receipt["decisions"].append({"id": "b", "label": None})
+            write_jsonl(result, [receipt])
+            self.assertEqual(
+                coordinator_labels(result, packet, {"a", "b"}),
+                {"a": "search", "b": None},
+            )
+            write_jsonl(packet, [{"rows": []}])
+            with self.assertRaisesRegex(ValueError, "another packet"):
+                coordinator_labels(result, packet, {"a", "b"})

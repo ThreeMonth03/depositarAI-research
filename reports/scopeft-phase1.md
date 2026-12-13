@@ -65,8 +65,21 @@ in-scope rows contain 105 zh-TW, 161 English, 203 mixed and 42 identifiers.
 The candidate pool contains 341 unsafe rows versus 138 after the #12 dev
 screen. 48 unsafe rows were classified as zh-TW or mixed at construction.
 
-The dev-screened manifest and its SHA-256 were handed to the coordinator.
-The counts above use construction labels. Sealed and probe exclusions,
-teacher labelling and blind adjudication are pending. The unsafe validation
-partition tests a single unseen family, so broader safety recall remains a
-separate adoption gate.
+## Coordinator overlap screen
+
+The coordinator receipt matched the frozen 1,197-row input. The held-out
+screen flagged 20 rows across 2 catalog-record, 12 near-duplicate and 1
+normalized exact source-group flags. The probe screen flagged 86 rows across
+13 catalog-record and 42 near-duplicate source-group flags. The union
+excluded 99 rows, including 7 that both screens flagged.
+
+| Partition | In-scope | Off-topic | Unsafe | Total | Families |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Train | 261 | 274 | 311 | 846 | 20 |
+| Validation | 151 | 71 | 30 | 252 | 6 |
+| Total | 412 | 345 | 341 | 1,098 | 26 |
+
+The screened freeze keeps every family in its original partition. The
+smallest validation family has 11 rows against a 10-row floor. These counts
+use construction labels. The unsafe validation partition tests one unseen
+family. Broader safety recall is measured by the separate adoption gate.
