@@ -22,7 +22,7 @@ def file_hashes(arm):
 TEACHER_HASH = file_hashes("teacher")["model.safetensors"]
 
 
-def use_standard_ops():
+def use_standard_ops(threads=4):
     """Use installed torch operators, including on an older Pascal GPU."""
     sys.modules["kernels"] = None
     import torch
@@ -31,7 +31,7 @@ def use_standard_ops():
         from torch._native.registry import deregister_op_overrides
 
         deregister_op_overrides(disable_dispatch_keys=("CPU", "CUDA"))
-    torch.set_num_threads(4)
+    torch.set_num_threads(threads)
     torch.set_num_interop_threads(1)
 
 

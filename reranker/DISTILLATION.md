@@ -101,7 +101,8 @@ unshare -Urn nice -n 19 "$RESEARCH_PYTHON" -B -m reranker.distil_holdout \
   --checkpoint-sha256 "$CHECKPOINT_SHA"
 ```
 
-Run outside the product CPU pause. The held-out command recomputes both arms,
+Run outside the product CPU pause. The scorers default to four CPU threads
+and accept `--threads` up to eight. The held-out command recomputes both arms,
 suppresses library output and writes one aggregate JSON object. Supply a
 private output file and keep the teacher's module cache in a private temporary
 directory. Apply the same relative margins to held-out nDCG and anchor@1 using

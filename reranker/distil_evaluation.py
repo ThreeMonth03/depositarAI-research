@@ -21,7 +21,7 @@ from reranker.distil_model import (
     load_pinned,
     use_standard_ops,
 )
-from reranker.mining import product_cpu, product_window
+from reranker.mining import product_window
 
 
 def validate_calls(row, size):
@@ -144,23 +144,26 @@ def dev_teacher(rows, path):
     return scores
 
 
-def cpu_only():
+def cpu_only(threads=4):
     if {name for _, name in socket.if_nameindex()} - {"lo"}:
         raise RuntimeError("run in the offline network namespace")
+    product_window()
+    os.nice(19)
+    cores = sorted(os.sched_getaffinity(0))[:threads]
+    os.sched_setaffinity(0, cores)
     os.environ.update(
         CUDA_VISIBLE_DEVICES="",
         HF_HUB_OFFLINE="1",
         TRANSFORMERS_OFFLINE="1",
         TOKENIZERS_PARALLELISM="false",
-        OMP_NUM_THREADS="4",
-        MKL_NUM_THREADS="4",
+        OMP_NUM_THREADS=str(len(cores)),
+        MKL_NUM_THREADS=str(len(cores)),
     )
-    product_cpu(4)
-    use_standard_ops()
+    use_standard_ops(len(cores))
 
 
 def evaluate(args):
-    cpu_only()
+    cpu_only(args.threads)
     rows = load_pools(args.pools, args.pools_sha256)
     if args.dev_teacher is None:
         tokenizer, model = load_pinned(args.teacher, "teacher")
@@ -186,3 +189,4 @@ def arguments(parser):
     for flag in ("pools-sha256", "checkpoint-sha256"):
         parser.add_argument(f"--{flag}", required=True)
     parser.add_argument("--arm", choices=("small", "base"), required=True)
+    parser.add_argument("--threads", type=int, choices=range(1, 9), default=4)
