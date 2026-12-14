@@ -23,7 +23,6 @@ BASELINES = {
     "A": "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135",
     "C1": "6d0616c670b26201d9657267222a52a4abb09bad03f2c83d7e1ee080b84431f9",
 }
-CANDIDATE = "C2-chunk"
 DEV_METRICS = ("anchor_at_1", *METRICS)
 
 
@@ -129,17 +128,21 @@ def main():
     parser.add_argument("dev", type=Path)
     parser.add_argument("corpus", type=Path)
     parser.add_argument("vectors", type=Path)
+    parser.add_argument("--refit-digest")
     parser.add_argument("--candidate-digest")
     args = parser.parse_args()
     verify_host("cpu")
+    weights = BASELINES.copy()
+    if args.refit_digest:
+        weights["C1-refit"] = args.refit_digest
+    if args.candidate_digest:
+        weights["C2-chunk"] = args.candidate_digest
     json.dump(
         compare(
             args.dev,
             args.corpus,
             private_directory(args.vectors),
-            {**BASELINES, CANDIDATE: args.candidate_digest}
-            if args.candidate_digest
-            else BASELINES,
+            weights,
         ),
         sys.stdout,
         indent=2,

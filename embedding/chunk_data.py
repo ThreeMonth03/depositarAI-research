@@ -86,17 +86,21 @@ def chunk_rows(rows, tokenizer, split, document_text):
         }
 
 
-def write_recipe(path, pairs_sha256):
+def write_recipe(path, pairs_sha256, *, pairs=None, document_tokens=CAP):
     original = RECIPE.read_text(encoding="utf-8")
     config = tomllib.loads(original)["training"]
-    updated = original.replace(
-        f'pairs_sha256 = "{config["pairs_sha256"]}"',
-        f'pairs_sha256 = "{pairs_sha256}"',
-    ).replace(
-        f"document_tokens = {config['document_tokens']}",
-        f"document_tokens = {CAP}",
-    )
-    expected = {**config, "pairs_sha256": pairs_sha256, "document_tokens": CAP}
+    changes = {
+        "pairs": config["pairs"] if pairs is None else pairs,
+        "pairs_sha256": pairs_sha256,
+        "document_tokens": document_tokens,
+    }
+    updated = original
+    for key, value in changes.items():
+        updated = updated.replace(
+            f"{key} = {json.dumps(config[key])}",
+            f"{key} = {json.dumps(value)}",
+        )
+    expected = {**config, **changes}
     if tomllib.loads(updated)["training"] != expected:
         raise ValueError("generated recipe differs from the planned settings")
     with path.open("x", encoding="utf-8") as stream:
