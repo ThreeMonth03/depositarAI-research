@@ -49,23 +49,26 @@ CPU embedding request with pretokenized input. Unjudged top-ten pairs
 are counted per arm and in the union so that the limits of the fixed
 judgment pool are visible.
 
-The CPU scoring check used the published Phase 2b setup's archived GPU
-catalog vectors and CPU query vectors for A and C1. It verified the model
-checksums, catalog offsets and query alignment across 109 turns.
-Both arms had zero unjudged top-ten pairs. Scores are percentages and
-paired changes are percentage points.
+The control check reproduced the published Phase 2b scores from the
+archived vectors. A second check re-encoded all 109 dev queries on CPU
+using batch size one and reused the Phase 2b GPU catalog vectors.
+Its A and C1 top-ten rankings had 3 and 5 unjudged pairs respectively.
+Warm query p50 was 77.6 ms for A and 79.7 ms for C1. The table gives
+this second check's scores in percent and paired changes in percentage
+points.
 
 | Metric | Turns | A | C1 | C1 − A [95% CI] |
 | --- | ---: | ---: | ---: | ---: |
-| nDCG@10 | 103 | 75.81 | 81.45 | +5.65 [+1.33, +10.28] |
+| nDCG@10 | 103 | 76.09 | 81.42 | +5.33 [+1.11, +9.76] |
 | Anchor@1 | 91 | 71.43 | 75.82 | +4.40 [−4.40, +13.19] |
-| Anchor@10 | 91 | 90.11 | 93.41 | +3.30 [0.00, +7.69] |
-| Recall@20 | 103 | 88.51 | 92.25 | +3.74 [+1.10, +6.90] |
-| Recall@50 | 103 | 93.11 | 94.71 | +1.61 [−1.85, +5.22] |
+| Anchor@10 | 91 | 91.21 | 93.41 | +2.20 [0.00, +5.49] |
+| Recall@20 | 103 | 88.18 | 92.11 | +3.93 [+1.20, +7.15] |
+| Recall@50 | 103 | 93.11 | 95.04 | +1.93 [−1.54, +5.60] |
 
-The lab training connection timed out during the SSH handshake. Candidate
-fitting, peak memory, runtime, the full CPU comparison and the checkpoint
-handoff are pending.
+The lab GTX 1080 Ti responded to a check under the research GPU lock after
+intermittent connection timeouts. Fitting awaits probe-screening evidence.
+Peak training memory, runtime, the full CPU comparison and the conditional
+checkpoint handoff are pending.
 
 ## Reproduction
 
