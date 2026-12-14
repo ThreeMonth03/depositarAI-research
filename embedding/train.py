@@ -26,26 +26,36 @@ def batches(rows, size):
         yield rows[start : start + size]
 
 
+def training_document_key(doc):
+    return doc["id"], doc.get("prompt")
+
+
 def batch_inputs(rows):
     queries = [row["query"] for row in rows]
     positives = [row["document"] for row in rows]
-    documents = {doc["id"]: doc for doc in positives}
+    documents = {training_document_key(doc): doc for doc in positives}
     for row in rows:
         for doc in row["negatives"]:
-            documents.setdefault(doc["id"], doc)
+            documents.setdefault(training_document_key(doc), doc)
     indices = {key: index for index, key in enumerate(documents)}
-    labels = [indices[doc["id"]] for doc in positives]
+    labels = [indices[training_document_key(doc)] for doc in positives]
     # Identical queries can have several known positives. Keep the paired
-    # target, but exclude the other known positives from the denominator.
+    # target and mask alternate chunks of each known positive document.
+    known = {}
+    for query, doc in zip(queries, positives, strict=True):
+        known.setdefault(query, set()).add(doc["id"])
     blocked = [
-        (i, label)
+        (i, index)
         for i, query in enumerate(queries)
-        for j, label in enumerate(labels)
-        if query == queries[j] and labels[i] != label
+        for index, (doc_id, _) in enumerate(documents)
+        if index != labels[i] and doc_id in known[query]
     ]
     return (
         [query_prompt(query) for query in queries],
-        [document_prompt(doc) for doc in documents.values()],
+        [
+            doc.get("prompt") or document_prompt(doc)
+            for doc in documents.values()
+        ],
         labels,
         blocked,
     )
