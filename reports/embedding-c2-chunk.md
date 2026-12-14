@@ -30,9 +30,10 @@ The pinned tokenizer truncated 659 of 9,692 prompted chunk occurrences.
 The longest input after truncation was 384 tokens. Two preparations
 produced the same data digest. The private pre-fit receipt records the
 selection rule and the input, output, tokenizer and recipe digests.
-B-v4 inherits the public-source licenses and dev and held-out
-screening in the [Phase 1 ledger](phase-1-arm-b.md). Probe-screening evidence is
-pending.
+B-v4 inherits the public-source licenses and dev and held-out screening
+in the [Phase 1 ledger](phase-1-arm-b.md). A fresh local lexical and
+semantic check of the prepared data against 140 dev questions found
+zero overlaps among the 9,030 pairs. Probe-screening evidence is pending.
 
 The generated recipe keeps FP32 AdamW, peak learning rate 0.00002,
 weight decay 0.01, 5% warmup with linear decay, batch 64, microbatch 4,
