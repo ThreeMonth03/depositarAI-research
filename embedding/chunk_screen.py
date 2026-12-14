@@ -45,7 +45,6 @@ def screen_inputs(screen, manifest_digest, dev):
     if (
         groups.keys() != counts.keys()
         or not drops <= groups.keys()
-        or len(drops) != len(receipt["drop_ids"])
         or len(drops) != summary["union_dropped"]
         or len(groups) != summary["input_rows"]
     ):

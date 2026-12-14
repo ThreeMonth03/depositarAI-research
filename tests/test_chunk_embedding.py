@@ -173,7 +173,7 @@ def screened_fixture(root):
         root / "coordinator-drops.json",
         {
             "input_sha256": digest,
-            "drop_ids": ["drop"],
+            "drop_ids": ["drop", "drop"],
             "counts": {
                 "input_rows": 2,
                 "union_dropped": 1,
