@@ -26,9 +26,11 @@ positive and negative document assignments.
 | Positives | 9,030 | 27 |
 | Explicit negatives | 662 | 2 |
 
-Two preparations produced the same data digest. The private pre-fit receipt
-records the selection rule and the input, output, tokenizer and recipe
-digests. B-v4 inherits the public-source licenses and dev and held-out
+The pinned tokenizer truncated 659 of 9,692 prompted chunk occurrences.
+The longest input after truncation was 384 tokens. Two preparations
+produced the same data digest. The private pre-fit receipt records the
+selection rule and the input, output, tokenizer and recipe digests.
+B-v4 inherits the public-source licenses and dev and held-out
 screening in the [Phase 1 ledger](phase-1-arm-b.md). Probe-screening evidence is
 pending.
 
