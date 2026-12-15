@@ -18,7 +18,7 @@ REVIEW_MODELS = {
 }
 
 
-def verify_product():
+def verify_product(expected_revision=PRODUCT_REVISION):
     import search
 
     root = Path(search.__file__).resolve().parents[1]
@@ -30,7 +30,7 @@ def verify_product():
         ["git", "-C", root, "status", "--porcelain", "--", "search"],
         text=True,
     )
-    if revision != PRODUCT_REVISION or changes:
+    if revision != expected_revision or changes:
         raise ValueError("the experiment requires its pinned product checkout")
 
 
