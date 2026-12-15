@@ -158,13 +158,16 @@ Transformers 5.27.0 with PEFT. It uses the NF4 double-quantized base with
 cached FP32 dequantization for CPU inference. Install bitsandbytes, PEFT,
 Accelerate and lm-format-enforcer in the reference environment. Keep the
 development inputs and all three replay checkpoints on the evaluation
-host.
+host. The reference can batch independent greedy requests and share the
+cached system prefix. Measure served latency with sequential Ollama
+requests.
 
 ```bash
 HF_HUB_OFFLINE=1 taskset -c "$REPLAY_CPUS" nice -n 19 \
   "$ML_ENV_PYTHON" -m scopeft.hf_reference --origin "$SCOPE_ORIGIN" \
   --snapshot "$MINISTRAL_8B" --adapter "$PEFT_CHECKPOINT" \
-  --dev "$DEV" --controls "$DEV_CONTROLS" --checkpoint "$HF_CHECKPOINT"
+  --dev "$DEV" --controls "$DEV_CONTROLS" --checkpoint "$HF_CHECKPOINT" \
+  --batch-size 8
 "$RESEARCH_PYTHON" -m scopeft.served_agreement \
   --dev "$DEV" --controls "$DEV_CONTROLS" --hf "$HF_CHECKPOINT" \
   --prior-base "$PRIOR_BASE_CHECKPOINT" --base "$SERVED_BASE_CHECKPOINT" \

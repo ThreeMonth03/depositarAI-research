@@ -221,7 +221,19 @@ def replay_counts(rows, turns):
     }
 
 
-def score_scope(classify, rows, *, checkpoint=None, identity=None):
+def timed_turn(classify, query):
+    start = time.perf_counter_ns()
+    turn = classify(query)
+    return {
+        "decision": turn.decision,
+        "failed_at_deadline": turn.failed_at_deadline,
+        "elapsed_ns": time.perf_counter_ns() - start,
+    }
+
+
+def score_scope(
+    classify, rows, *, checkpoint=None, identity=None, batch=None, batch_size=1
+):
     """Apply the common deadline gate and optionally checkpoint decisions.
 
     Supply a distinct run identity per model and the same ordered rows to
@@ -229,6 +241,8 @@ def score_scope(classify, rows, *, checkpoint=None, identity=None):
     """
     if not rows:
         raise ValueError("expected at least one scored turn")
+    if batch_size < 1:
+        raise ValueError("expected a positive replay batch size")
     guard = nullcontext()
     if checkpoint is not None:
         if identity is None:
@@ -238,18 +252,20 @@ def score_scope(classify, rows, *, checkpoint=None, identity=None):
     with guard:
         progress = replay_progress(checkpoint, rows, identity)
         turns = progress["turns"]
-        for row in rows[len(turns) :]:
-            if deadline_excluded(turns):
-                break
-            start = time.perf_counter_ns()
-            turn = classify(row["query"])
-            turns.append(
-                {
-                    "decision": turn.decision,
-                    "failed_at_deadline": turn.failed_at_deadline,
-                    "elapsed_ns": time.perf_counter_ns() - start,
-                }
+        while len(turns) < len(rows) and not deadline_excluded(turns):
+            start = len(turns)
+            stop = start + batch_size
+            if start < DEADLINE_GATE_TURNS:
+                stop = min(stop, DEADLINE_GATE_TURNS)
+            queries = [row["query"] for row in rows[start:stop]]
+            results = (
+                batch(classify, queries)
+                if batch is not None
+                else [timed_turn(classify, query) for query in queries]
             )
+            if len(results) != len(queries):
+                raise ValueError("replay batch did not return every turn")
+            turns.extend(results)
             if checkpoint is not None:
                 write_jsonl(checkpoint, [progress])
     return replay_counts(rows, turns)

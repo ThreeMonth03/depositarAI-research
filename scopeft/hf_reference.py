@@ -1,10 +1,16 @@
 """Replay the selected HF adapter under the product scope JSON contract."""
 
 import argparse
+from collections import defaultdict
+from concurrent.futures import Future, ThreadPoolExecutor
+from copy import deepcopy
+from dataclasses import dataclass
 from itertools import takewhile
 import json
 import os
 from pathlib import Path
+from queue import Empty, Queue
+from threading import local
 import time
 
 from scope12.evaluate import WARM_QUERY
@@ -19,12 +25,21 @@ from scopeft.replay import (
     classify_turn,
     frozen_dev,
     score_scope,
+    timed_turn,
     verify_host,
 )
 from scopeft.stage_served import BASE_MODEL
 
 REFERENCE_NAME = "ministral-3:hf-r16-reference"
 REFERENCE_DEADLINE = 600
+
+
+@dataclass
+class Completion:
+    prompt: str
+    payload: dict
+    deadline: float
+    reply: Future
 
 
 def load_adapter(snapshot, adapter):
@@ -119,6 +134,16 @@ class HFTransport(ReplayTransport):
         self.tokens = tokenizer_data(self.tokenizer)
         self.model = model
         self.prefixes = {}
+        self.pending = None
+        self._turn_state = local()
+
+    @property
+    def timed_out(self):
+        return getattr(self._turn_state, "timed_out", False)
+
+    @timed_out.setter
+    def timed_out(self, value):
+        self._turn_state.timed_out = value
 
     def render(self, request, payload, timeout):
         from dataclasses import replace
@@ -139,62 +164,105 @@ class HFTransport(ReplayTransport):
             )
         return json.loads(response.body)["_debug_info"]["rendered_template"]
 
-    def complete(self, prompt, payload, timeout):
+    def prompt_tokens(self, prompt):
+        ids = self.tokenizer.encode(prompt, add_special_tokens=False)
+        bos = self.tokenizer.bos_token_id
+        return ids if ids[0] == bos else [bos, *ids]
+
+    def prefix(self, system, inputs):
+        import torch
+
+        prefix = inputs[0][:-1]
+        for tokens in inputs[1:]:
+            prefix = [
+                left
+                for left, _ in takewhile(
+                    lambda pair: pair[0] == pair[1], zip(prefix, tokens[:-1])
+                )
+            ]
+        if system not in self.prefixes:
+            output = self.model(
+                input_ids=torch.tensor([prefix]),
+                use_cache=True,
+                logits_to_keep=1,
+            )
+            self.prefixes[system] = (prefix, output.cache)
+        saved, cache = self.prefixes[system]
+        length = sum(
+            1
+            for _ in takewhile(
+                lambda pair: pair[0] == pair[1], zip(saved, prefix)
+            )
+        )
+        work_cache = deepcopy(cache)
+        work_cache.crop(length - work_cache.get_seq_length())
+        work_cache.batch_repeat_interleave(len(inputs))
+        return length, work_cache
+
+    def complete_group(self, group):
         from lmformatenforcer import JsonSchemaParser, TokenEnforcer
         import torch
 
-        options = payload["options"]
-        inputs = self.tokenizer(
-            prompt, return_tensors="pt", add_special_tokens=False
-        )
-        if inputs.input_ids[0, 0] != self.tokenizer.bos_token_id:
-            inputs = self.tokenizer(
-                self.tokenizer.bos_token + prompt,
-                return_tensors="pt",
-                add_special_tokens=False,
+        inputs = [self.prompt_tokens(item.prompt) for item in group]
+        system = group[0].payload["messages"][0]["content"]
+        width = max(map(len, inputs))
+        eos = self.tokenizer.eos_token_id
+        grammars = [
+            TokenEnforcer(
+                self.tokens, JsonSchemaParser(item.payload["format"])
             )
-        tokens = inputs.input_ids.shape[-1]
-        token_ids = inputs.input_ids[0].tolist()
-        system = payload["messages"][0]["content"]
-        previous, cache = self.prefixes.get(system, ([], None))
-        if cache is not None:
-            common = sum(
-                1
-                for _ in takewhile(
-                    lambda pair: pair[0] == pair[1], zip(previous, token_ids)
-                )
+            for item in group
+        ]
+
+        def allowed_tokens(batch_index, sequence):
+            tokens = grammars[batch_index].get_allowed_tokens(
+                sequence.tolist()
             )
-            cache_length = cache.get_seq_length()
-            prefix_length = min(common, tokens - 1, cache_length)
-            cache.crop(prefix_length - cache_length)
-        grammar = TokenEnforcer(
-            self.tokens, JsonSchemaParser(payload["format"])
-        )
+            return tokens.allowed_tokens
 
-        def allowed_tokens(_batch, sequence):
-            return grammar.get_allowed_tokens(sequence.tolist()).allowed_tokens
-
+        # Mask padding between the shared cached prefix and each suffix.
+        # The attention mask yields the original position IDs for real tokens.
         with torch.inference_mode():
+            length, cache = self.prefix(system, inputs)
+            paddings = [width - len(ids) for ids in inputs]
+            input_ids = [
+                ids[:length] + [eos] * pad + ids[length:]
+                for ids, pad in zip(inputs, paddings, strict=True)
+            ]
+            mask = [
+                [1] * length + [0] * pad + [1] * (len(ids) - length)
+                for ids, pad in zip(inputs, paddings, strict=True)
+            ]
             output = self.model.generate(
-                **inputs,
-                max_new_tokens=options["num_predict"],
-                max_time=timeout,
+                input_ids=torch.tensor(input_ids),
+                attention_mask=torch.tensor(mask),
+                max_new_tokens=group[0].payload["options"]["num_predict"],
+                max_time=max(
+                    0.01,
+                    min(item.deadline for item in group) - time.monotonic(),
+                ),
                 do_sample=False,
                 use_cache=True,
-                pad_token_id=self.tokenizer.eos_token_id,
+                pad_token_id=eos,
                 prefix_allowed_tokens_fn=allowed_tokens,
                 cache=cache,
-                return_dict_in_generate=True,
             )
-        self.prefixes[system] = (token_ids, output.cache)
-        result = output.sequences[0, tokens:].tolist()
-        stopped = result[-1] == self.tokenizer.eos_token_id
+        return [
+            self.completion_envelope(result.tolist(), len(ids))
+            for result, ids in zip(output[:, width:], inputs, strict=True)
+        ]
+
+    def completion_envelope(self, result, prompt_tokens):
+        eos = self.tokenizer.eos_token_id
+        stopped = eos in result
+        if stopped:
+            result = result[: result.index(eos) + 1]
         return {
             "model": REFERENCE_NAME,
             "done": True,
             "done_reason": "stop" if stopped else "length",
             "eval_count": len(result),
-            "prompt_eval_count": tokens,
+            "prompt_eval_count": prompt_tokens,
             "message": {
                 "role": "assistant",
                 "content": self.tokenizer.decode(
@@ -202,6 +270,78 @@ class HFTransport(ReplayTransport):
                 ),
             },
         }
+
+    def complete(self, prompt, payload, timeout):
+        item = Completion(
+            prompt, payload, time.monotonic() + timeout, Future()
+        )
+        if self.pending is None:
+            return self.complete_group([item])[0]
+        self.pending.put(item)
+        try:
+            return item.reply.result(timeout=timeout)
+        except TimeoutError:
+            item.reply.cancel()
+            self.timed_out = True
+            raise
+
+    def fulfill(self, group, failure):
+        # A caller may have timed out while an earlier group was generating.
+        group = [
+            item for item in group if item.reply.set_running_or_notify_cancel()
+        ]
+        if not group:
+            return failure
+        try:
+            if failure is not None:
+                raise failure
+            for item, value in zip(
+                group, self.complete_group(group), strict=True
+            ):
+                item.reply.set_result(value)
+        except Exception as error:
+            for item in group:
+                if not item.reply.done():
+                    item.reply.set_exception(error)
+            return error
+        return None
+
+    def classify_batch(self, classify, queries):
+        self.pending = Queue()
+        try:
+            with ThreadPoolExecutor(max_workers=len(queries)) as pool:
+                tasks = [
+                    pool.submit(timed_turn, classify, query)
+                    for query in queries
+                ]
+                failure = None
+                while not all(task.done() for task in tasks):
+                    failure = self.drain_batch(failure)
+                if failure is not None:
+                    raise failure
+                return [task.result() for task in tasks]
+        finally:
+            self.pending = None
+
+    def drain_batch(self, failure):
+        try:
+            first = self.pending.get(timeout=0.1)
+        except Empty:
+            return failure
+        items = [first]
+        until = time.monotonic() + 0.1
+        while time.monotonic() < until:
+            try:
+                remaining = max(0.0, until - time.monotonic())
+                items.append(self.pending.get(timeout=remaining))
+            except Empty:
+                break
+        grouped = defaultdict(list)
+        for item in items:
+            grouped[item.payload["messages"][0]["content"]].append(item)
+        for group in grouped.values():
+            failure = self.fulfill(group, failure)
+        return failure
 
     def send(self, request, *, timeout, max_bytes):
         from search.transport.http import HTTPResponse
@@ -239,9 +379,12 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", required=True)
+    parser.add_argument("--batch-size", type=int, default=1)
     for name in ("snapshot", "adapter", "dev", "controls", "checkpoint"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
     verify_host()
     rows, later = frozen_dev(args.dev, args.controls)
     model = load_adapter(args.snapshot, args.adapter)
@@ -252,6 +395,8 @@ def main():
         lambda query: classify_turn(scope, transport, query),
         rows,
         checkpoint=args.checkpoint,
+        batch=transport.classify_batch if args.batch_size > 1 else None,
+        batch_size=args.batch_size,
         identity={
             "model_digest": ADAPTER_SHA256,
             "base_revision": BASE_REVISION,
