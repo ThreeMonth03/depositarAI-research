@@ -34,6 +34,23 @@ def read_json(path):
         return json.load(stream)
 
 
+def load_qrels(path: Path) -> dict[str, dict[str, int]]:
+    """Read the validation format of four-column TREC graded qrels."""
+    qrels: dict[str, dict[str, int]] = {}
+    with private_file(path).open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            turn, iteration, dataset, grade = line.split()
+            if iteration not in {"0", "Q0"} or grade not in {"0", "1", "2"}:
+                raise ValueError("invalid qrels row")
+            grades = qrels.setdefault(turn, {})
+            if dataset in grades:
+                raise ValueError("duplicate qrels pair")
+            grades[dataset] = int(grade)
+    return qrels
+
+
 def corpus_inputs(corpus):
     """Apply the same prompts and first-occurrence order as #688's harness."""
     documents = {}
