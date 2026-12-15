@@ -279,10 +279,12 @@ def replay(args, *, rows=None, trial=None):
     """Run AC-3 unchanged or replay another frozen set of first turns."""
     from search.scope import OllamaScopeClassifier
 
+    deadline = getattr(args, "deadline_seconds", DEADLINE_SECONDS)
+
     class PinnedCandidate(OllamaScopeClassifier):
         model = args.model
         model_digest = args.digest
-        deadline_seconds = DEADLINE_SECONDS
+        deadline_seconds = deadline
 
     transport = ReplayTransport(args.origin)
     scope = PinnedCandidate(transport=transport)
@@ -310,7 +312,7 @@ def replay(args, *, rows=None, trial=None):
         identity = {
             **metadata,
             "cpus": sorted(os.sched_getaffinity(0)),
-            "deadline_seconds": DEADLINE_SECONDS,
+            "deadline_seconds": deadline,
             "gate_turns": DEADLINE_GATE_TURNS,
             "gate_max_failures": DEADLINE_GATE_MAX_FAILURES,
         }
@@ -339,6 +341,12 @@ def main():
     parser.add_argument("--controls", type=Path)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument(
+        "--deadline-seconds",
+        type=int,
+        default=DEADLINE_SECONDS,
+        help="CPU transport deadline per completion",
+    )
+    parser.add_argument(
         "--shared-server",
         action="store_true",
         help="allow another CPU arm to stay warm",
@@ -349,6 +357,8 @@ def main():
         help="inspect completion metadata for a capped synthetic request",
     )
     args = parser.parse_args()
+    if args.deadline_seconds <= 0:
+        parser.error("--deadline-seconds must be positive")
     if args.diagnose:
         if args.dev or args.controls or args.checkpoint:
             parser.error("--diagnose only uses a built-in synthetic request")

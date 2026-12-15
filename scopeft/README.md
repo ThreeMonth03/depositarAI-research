@@ -148,6 +148,8 @@ both GGUF digests and the Modelfile digest. Serve the store through an
 isolated CPU-only Ollama with the live scope context length. Use the
 zero-shot replay command above once per model, with separate checkpoints
 and `--shared-server` if both models stay loaded.
+Set the same `--deadline-seconds` for both arms if the CPU runner needs
+more time per completion than the AC-3 default.
 
 The HF reference also uses the product adapter's prompt, schema and
 reconsideration rules. It takes the rendered first-turn prompt from the

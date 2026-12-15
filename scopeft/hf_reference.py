@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import time
 
-from scope12.evaluate import warm_scope
+from scope12.evaluate import WARM_QUERY
 from scope12.model_io import ScopeTransport
 from scopeft.fit import BASE_REVISION
 from scopeft.merge_served import ADAPTER_SHA256, check_adapter
@@ -228,6 +228,7 @@ class HFTransport(ReplayTransport):
 
 
 def main():
+    from search.api.conversation.engine import _scope_text
     from search.scope import OllamaScopeClassifier
 
     class HFReference(OllamaScopeClassifier):
@@ -246,7 +247,7 @@ def main():
     model = load_adapter(args.snapshot, args.adapter)
     transport = HFTransport(args.origin, args.snapshot, model)
     scope = HFReference(transport=transport)
-    warm_scope(scope)
+    scope.classify(_scope_text(WARM_QUERY), initial_turn=True)
     metrics = score_scope(
         lambda query: classify_turn(scope, transport, query),
         rows,
