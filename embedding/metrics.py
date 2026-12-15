@@ -80,22 +80,22 @@ def dcg(grades):
 def turn_metrics(ranking, anchors, grades):
     relevant = {dataset for dataset, grade in grades.items() if grade > 0}
     ideal = dcg(sorted(grades.values(), reverse=True)[:10])
-    return {
-        "anchor_at_10": int(bool(set(anchors).intersection(ranking[:10])))
+    top_10 = ranking[:10]
+    scores = {
+        "anchor_at_10": int(bool(set(anchors).intersection(top_10)))
         if anchors
         else None,
-        "ndcg_at_10": dcg(grades.get(key, 0) for key in ranking[:10]) / ideal
+        "ndcg_at_10": dcg(grades.get(key, 0) for key in top_10) / ideal
         if ideal
         else None,
-        "recall_at_20": len(relevant.intersection(ranking[:20]))
-        / len(relevant)
-        if relevant
-        else None,
-        "recall_at_50": len(relevant.intersection(ranking[:50]))
-        / len(relevant)
-        if relevant
-        else None,
     }
+    for k in (10, 20, 50):
+        scores[f"recall_at_{k}"] = (
+            len(relevant.intersection(ranking[:k])) / len(relevant)
+            if relevant
+            else None
+        )
+    return scores
 
 
 def by_turn(queries, rankings, newest=None):
@@ -147,6 +147,15 @@ def mean_scores(scores, selected, *, metrics=METRICS):
     return output
 
 
+def percentile_interval(means):
+    ordered = sorted(means)
+    samples = len(ordered)
+    return [
+        ordered[math.floor(0.025 * samples)],
+        ordered[math.ceil(0.975 * samples) - 1],
+    ]
+
+
 def bootstrap(a, b, selected, samples=10_000, seed=499, *, metrics=METRICS):
     """Resample paired turn differences with replacement for each metric."""
     output = {}
@@ -162,18 +171,45 @@ def bootstrap(a, b, selected, samples=10_000, seed=499, *, metrics=METRICS):
             continue
         count = len(delta)
         rng = random.Random(seed)
-        means = sorted(
-            sum(rng.choices(delta, k=count)) / count for _ in range(samples)
-        )
         output[metric] = {
             "n": count,
             "delta": sum(delta) / count,
-            "interval_95": [
-                means[math.floor(0.025 * samples)],
-                means[math.ceil(0.975 * samples) - 1],
-            ],
+            "interval_95": percentile_interval(
+                sum(rng.choices(delta, k=count)) / count
+                for _ in range(samples)
+            ),
         }
     return output
+
+
+def paired_question_bootstrap(base, candidate, selected):
+    """Resample questions and average the paired nDCG deltas over turns."""
+    by_question: dict[str, list[float]] = {}
+    for key in sorted(selected):
+        left = base[key]["ndcg_at_10"]
+        right = candidate[key]["ndcg_at_10"]
+        if left is not None and right is not None:
+            question = key.rsplit("/", 1)[0]
+            by_question.setdefault(question, []).append(right - left)
+    if not by_question:
+        return {"n": 0, "delta": None, "interval_95": None}
+
+    # Questions contribute all their scored turns each time they are drawn.
+    clusters = [(sum(turns), len(turns)) for turns in by_question.values()]
+    count = sum(turns for _, turns in clusters)
+    rng = random.Random(20261215)
+    means = []
+    for _ in range(10_000):
+        sample = rng.choices(clusters, k=len(clusters))
+        means.append(
+            sum(delta for delta, _ in sample)
+            / sum(turns for _, turns in sample)
+        )
+    return {
+        "n": count,
+        "delta": sum(delta for delta, _ in clusters) / count,
+        "interval_95": percentile_interval(means),
+    }
 
 
 def clears_stop_rule(deltas):

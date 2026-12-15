@@ -146,4 +146,23 @@ nice -n 19 taskset -c 0-7 unshare -Urn sh -c \
 配對差值與 95% 區間使用同一尺度。三項指標均以有 anchor 的查詢輪次
 計分。保留集使用題組內的全部 anchor，開發集重現則依 Phase 2
 原先裁定過的 anchor 計分。逐輪 key 與排名存於 0600 的
-`rankings.jsonl`。執行失敗時以狀態 2 結束，標準錯誤僅輸出固定錯誤碼。
+`rankings.jsonl`。這個模式執行失敗時以狀態 2 結束，標準錯誤輸出固定錯誤碼。
+
+#### 加入逐筆評分
+
+使用 `--qrels` 指定 0600 的 TREC 評分檔。每列依序是 turn key、`Q0` 或
+`0`、dataset ID，以及 0／1／2 的評分。使用 `--arms A C1` 或
+`--arms A C2` 比較原版與一個候選。採用評估須使用 `--end-to-end-rankings`
+提供同一組回合與 arm 的產品最終排名。向量排名可當場產生，也可用
+`--vector-rankings` 指定已凍結的排名，此時保留集不需要
+`--work`、`--baseline-work` 或 `--bakeoff`。
+兩個排名輸入都是 0600 的逐回合 JSONL，欄位為 `key` 和 `ranks`。
+`ranks` 以 arm 為索引，每個值是依名次排列的 dataset ID 清單，無結果時用空清單。
+
+兩個階段各輸出 nDCG@10、正分資料集的 recall@10、已知目標的
+success@10，以及候選減原版的配對差值。nDCG@10 的區間以題為單位重抽樣，
+每次保留該題全部有分數的回合，success@10 差值以回合數表示。
+前十名若有未評分配對，程式以狀態 2 結束，標準輸出為空，標準錯誤只列各 arm
+的未評分配對數。同一 arm 的同一配對即使出現在兩階段也只計一次。
+`--allow-unjudged-as-zero` 會將未評分結果視為零分，並標記
+`not for adoption decisions`。只跑向量階段或同時評多個候選也會標記。
