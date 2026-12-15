@@ -1,0 +1,101 @@
+{
+  "qlora_fit": {
+    "run_revision": "09296e3c58884112502ec75806ffe6a7e9ecbfaa",
+    "snapshot_revision": "fb3313d27dd71163eb24636a1845883489b542f2",
+    "hardware_class": "NVIDIA GTX 1080 Ti (Pascal sm_61, 11 GiB)",
+    "settings": {
+      "software": {
+        "python": "3.12.3",
+        "pytorch": "2.14.1+cu126",
+        "bitsandbytes": "0.49.2",
+        "transformers": "5.27.0",
+        "peft": "0.19.1",
+        "accelerate": "1.13.0"
+      },
+      "quantization": "NF4 with double quantization",
+      "compute_dtype": "FP32",
+      "lora_rank": 16,
+      "lora_alpha": 32,
+      "target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ],
+      "gradient_checkpointing": "non-reentrant",
+      "attention": "eager with bundled rotary implementation",
+      "synthetic_sequence_tokens": 512,
+      "completion_target_tokens": 16,
+      "optimizer": "AdamW",
+      "learning_rate": 0.0001,
+      "seed": 42,
+      "warmup_steps": 1,
+      "timed_steps_per_completed_batch": 3
+    },
+    "results": [
+      {
+        "batch": 1,
+        "peak_allocated_gib": 8.81,
+        "peak_reserved_gib": 9.3,
+        "median_step_s": 4.12,
+        "status": "ok"
+      },
+      {
+        "batch": 2,
+        "peak_allocated_gib": 9.3,
+        "peak_reserved_gib": 9.8,
+        "median_step_s": 7.84,
+        "status": "ok"
+      },
+      {
+        "batch": 3,
+        "peak_allocated_gib": 9.8,
+        "peak_reserved_gib": 10.66,
+        "median_step_s": 10.99,
+        "status": "ok"
+      },
+      {
+        "batch": 4,
+        "status": "oom",
+        "peak_reserved_gib": 10.71
+      }
+    ]
+  },
+  "warm_cpu_replays": {
+    "product_adapter_revision": "25e59b43d7da6f5f753ffd85e38074a9375a1c85",
+    "hardware_class": "Intel Xeon E5-2620 v4 at 2.10 GHz",
+    "settings": {
+      "ollama": "0.40.22",
+      "quantization": "Q4_K_M",
+      "cpu_cores": 4,
+      "decode_threads": 4,
+      "context_tokens": 4096,
+      "maximum_output_tokens": 64,
+      "seed": 42,
+      "temperature": 0,
+      "thinking": false,
+      "adapter_deadline_s": 90,
+      "warmup": "synthetic generation",
+      "latency_statistic": "nearest-rank end-to-end percentiles over warmed scored turns"
+    },
+    "results": [
+      {
+        "model": "Ministral 3 8B",
+        "run_revision": "a324b1943e8a9e637deaef3888b2ed719ae0b8a7",
+        "scored_turns": 120,
+        "warm_p50_s": 14.53,
+        "warm_p95_s": 32.49
+      },
+      {
+        "model": "Granite 4 H-Tiny",
+        "run_revision": "18ddd39d64e726b9bbff6a5996c840e0a000bebe",
+        "scored_turns": 120,
+        "warm_p50_s": 37.42,
+        "warm_p95_s": 78.77
+      }
+    ]
+  }
+}
