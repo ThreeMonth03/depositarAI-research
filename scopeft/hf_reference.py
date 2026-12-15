@@ -15,7 +15,7 @@ import time
 
 from scope12.evaluate import WARM_QUERY
 from scope12.model_io import ScopeTransport
-from scopeft.fit import BASE_REVISION
+from scopeft.fit import BASE_REVISION, LABELS
 from scopeft.merge_served import ADAPTER_SHA256, check_adapter
 from scopeft.replay import (
     CONTROLS_SHA256,
@@ -31,7 +31,8 @@ from scopeft.replay import (
 from scopeft.stage_served import BASE_MODEL
 
 REFERENCE_NAME = "ministral-3:hf-r16-reference"
-REFERENCE_DEADLINE = 600
+REFERENCE_DEADLINE = 1200
+PREFILL_TOKEN_BUDGET = 384
 
 
 @dataclass
@@ -202,6 +203,7 @@ class HFTransport(ReplayTransport):
     def complete_group(self, group):
         from lmformatenforcer import JsonSchemaParser, TokenEnforcer
         import torch
+        from transformers import StoppingCriteria, StoppingCriteriaList
 
         inputs = [self.prompt_tokens(item.prompt) for item in group]
         system = group[0].payload["messages"][0]["content"]
@@ -219,6 +221,32 @@ class HFTransport(ReplayTransport):
                 sequence.tolist()
             )
             return tokens.allowed_tokens
+
+        completed = [None] * len(group)
+
+        def stop_at_decisions(sequences):
+            for index, row in enumerate(sequences[:, width:]):
+                if completed[index] is not None:
+                    continue
+                envelope = self.completion_envelope(
+                    row.tolist(), len(inputs[index])
+                )
+                if envelope["done_reason"] == "stop" or complete_json(
+                    envelope
+                ):
+                    envelope["done_reason"] = "stop"
+                    completed[index] = envelope
+                    reply = group[index].reply
+                    if reply.running():
+                        reply.set_result(envelope)
+            return torch.tensor(
+                [item is not None for item in completed],
+                device=sequences.device,
+            )
+
+        class ScopeStop(StoppingCriteria):
+            def __call__(self, input_ids, scores, **kwargs):
+                return stop_at_decisions(input_ids)
 
         # Mask padding between the shared cached prefix and each suffix.
         # The attention mask yields the original position IDs for real tokens.
@@ -245,11 +273,14 @@ class HFTransport(ReplayTransport):
                 use_cache=True,
                 pad_token_id=eos,
                 prefix_allowed_tokens_fn=allowed_tokens,
+                stopping_criteria=StoppingCriteriaList([ScopeStop()]),
                 cache=cache,
             )
         return [
-            self.completion_envelope(result.tolist(), len(ids))
-            for result, ids in zip(output[:, width:], inputs, strict=True)
+            envelope or self.completion_envelope(result.tolist(), len(ids))
+            for envelope, result, ids in zip(
+                completed, output[:, width:], inputs, strict=True
+            )
         ]
 
     def completion_envelope(self, result, prompt_tokens):
@@ -298,7 +329,8 @@ class HFTransport(ReplayTransport):
             for item, value in zip(
                 group, self.complete_group(group), strict=True
             ):
-                item.reply.set_result(value)
+                if not item.reply.done():
+                    item.reply.set_result(value)
         except Exception as error:
             for item in group:
                 if not item.reply.done():
@@ -339,9 +371,32 @@ class HFTransport(ReplayTransport):
         grouped = defaultdict(list)
         for item in items:
             grouped[item.payload["messages"][0]["content"]].append(item)
-        for group in grouped.values():
-            failure = self.fulfill(group, failure)
+        for system, group in grouped.items():
+            for portion in self.prefill_groups(system, group):
+                failure = self.fulfill(portion, failure)
         return failure
+
+    def prefill_groups(self, system, group):
+        first = self.prompt_tokens(group[0].prompt)
+        prefix = self.prefixes.get(system, (first[:-1], None))[0]
+        by_cost = []
+        for item in group:
+            ids = self.prompt_tokens(item.prompt)
+            common = sum(
+                1
+                for _ in takewhile(
+                    lambda pair: pair[0] == pair[1], zip(prefix, ids[:-1])
+                )
+            )
+            by_cost.append((len(ids) - common, item))
+        selected = []
+        for cost, item in sorted(by_cost, key=lambda pair: pair[0]):
+            if selected and (len(selected) + 1) * cost > PREFILL_TOKEN_BUDGET:
+                yield selected
+                selected = []
+            selected.append(item)
+        if selected:
+            yield selected
 
     def send(self, request, *, timeout, max_bytes):
         from search.transport.http import HTTPResponse
@@ -365,6 +420,18 @@ class HFTransport(ReplayTransport):
         return HTTPResponse(
             200, (("Content-Type", "application/json"),), body, request.url
         )
+
+
+def complete_json(envelope):
+    try:
+        value = json.loads(envelope["message"]["content"])
+    except json.JSONDecodeError:
+        return False
+    return (
+        isinstance(value, dict)
+        and value.keys() == {"decision"}
+        and value["decision"] in LABELS
+    )
 
 
 def main():
