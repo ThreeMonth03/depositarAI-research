@@ -275,7 +275,8 @@ def frozen_dev(dev, controls):
     return rows, later
 
 
-def replay(args):
+def replay(args, *, rows=None, trial=None):
+    """Run AC-3 unchanged or replay another frozen set of first turns."""
     from search.scope import OllamaScopeClassifier
 
     class PinnedCandidate(OllamaScopeClassifier):
@@ -291,7 +292,9 @@ def replay(args):
         "ollama_version": json_request(args.origin, "api/version")["version"],
         "product_revision": PRODUCT_REVISION,
     }
-    if not args.diagnose:
+    if rows is not None:
+        metadata.update(trial)
+    elif not args.diagnose:
         rows, later = frozen_dev(args.dev, args.controls)
         metadata.update(
             dev_digest=DEV_SHA256,
@@ -320,6 +323,12 @@ def replay(args):
     return {**metrics, **metadata}
 
 
+def verify_host():
+    if len(os.sched_getaffinity(0)) != 4 or os.nice(0) != 19:
+        raise ValueError("run with four CPU cores and nice level 19")
+    verify_product(PRODUCT_REVISION)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", required=True)
@@ -344,9 +353,7 @@ def main():
     else:
         args.checkpoint = private_checkpoint(args.checkpoint)
 
-    if len(os.sched_getaffinity(0)) != 4 or os.nice(0) != 19:
-        raise ValueError("run with four CPU cores and nice level 19")
-    verify_product(PRODUCT_REVISION)
+    verify_host()
     print(json.dumps(replay(args), sort_keys=True))
 
 
