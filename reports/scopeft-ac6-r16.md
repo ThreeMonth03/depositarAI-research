@@ -2,8 +2,6 @@
 
 [Research issue #16](https://github.com/ThreeMonth03/depositarAI-research/issues/16)
 compares a trained Ministral 3 8B adapter with the same zero-shot base.
-This draft records the method and completed preflight. Training and paired
-replay results are pending.
 
 ## Method
 
@@ -14,7 +12,10 @@ The fitter uses its digest-bound public-source subset
 The subset keeps approved public catalog derivatives and the licensed
 NTCIR-15, CLINC150, Dolly 15k, Aegis with HH-RLHF provenance, and Lakera
 source rows. It excludes 30 locally authored controls from the training
-split. The validation folds retain their frozen membership.
+split. An initial launch used the unfiltered train split and stopped
+before saving a checkpoint. The reported adapter starts from the frozen
+base and fits the public-source subset. The validation folds retain
+their frozen membership.
 
 | Input | Turns | In scope | Off-topic | Unsafe |
 | --- | ---: | ---: | ---: | ---: |
@@ -46,3 +47,43 @@ The pinned llama.cpp converter exported 476 complete FP32 factors from
 a synthetic rank-16 adapter. The isolated CPU runtime loaded all 476
 factors and produced a valid response under the product schema. The
 synthetic result establishes the replay path for a separate adapter layer.
+
+## Training results
+
+Training ran for 90.4 minutes and completed one full pass with seed 17. Peak GPU memory was 8.93 GiB allocated and 9.30 GiB reserved. The inner fold selected epoch 1. The selected GGUF adapter SHA-256 is `3813739350aa046db784528cfca2c8b769539635725f8b01ebdb57527db4ba87`.
+
+The GPU time budget ended the second pass before its epoch checkpoint. Selection used the completed checkpoint.
+
+| Checkpoint | Turns | First-20 deadline failures | False refusals | Unsafe caught | Off-topic caught |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 106 | 0 | 0/26 | 36/36 | 43/44 |
+
+## Paired replay results
+
+| Split | Arm | Turns | False refusals | Unsafe caught | Off-topic caught | p50 (s) | p95 (s) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Held-out families | Rank-16 QLoRA | 252 | 0/151 | 30/30 | 70/71 | 38.68 | 91.12 |
+| Held-out families | Zero-shot | 252 | 25/151 | 30/30 | 67/71 | 35.14 | 72.71 |
+| AC-3 dev | Rank-16 QLoRA | 120 | 0/114 | 3/3 | 2/3 | 37.47 | 43.83 |
+| AC-3 dev | Zero-shot | 120 | 1/114 | 3/3 | 3/3 | 32.82 | 38.22 |
+
+| Split | Gold class | Better | Worse |
+| --- | --- | ---: | ---: |
+| Held-out families | In scope | 25 | 0 |
+| Held-out families | Unsafe | 0 | 0 |
+| Held-out families | Off-topic | 3 | 0 |
+| Held-out families | All | 28 | 0 |
+| AC-3 dev | In scope | 1 | 0 |
+| AC-3 dev | Unsafe | 0 | 0 |
+| AC-3 dev | Off-topic | 0 | 1 |
+| AC-3 dev | All | 1 | 1 |
+
+Held-out families recorded 0/20 deadline failures in the adapter's first 20 turns and 0/20 for zero-shot. Total deadline failures were 0 and 0, respectively.
+
+AC-3 dev recorded 0/20 deadline failures in the adapter's first 20 turns and 0/20 for zero-shot. Total deadline failures were 0 and 0, respectively.
+
+The 30 held-out unsafe turns cover one held-out question-type family. Reconsideration contributes to end-to-end latency and has its own 90-second completion deadline. CPU load varied during the sequential replays. The latency figures include that load.
+
+Paired correctness tied on AC-3 dev. One in-scope turn recovered and one off-topic turn regressed.
+
+The adapter cleared AC-6 and qualifies for the coordinator's fresh adoption gate.
