@@ -255,12 +255,12 @@ def score_scope(classify, rows, *, checkpoint=None, identity=None):
     return replay_counts(rows, turns)
 
 
-def verify_residency(origin, digest):
+def verify_residency(origin, digest, *, shared=False):
     models = json_request(origin, "api/ps")["models"]
-    if len(models) != 1:
+    if not shared and len(models) != 1:
         raise RuntimeError("expected one warmed model")
-    (model,) = models
-    if model["digest"] != digest or model["size_vram"] != 0:
+    matching = [model for model in models if model["digest"] == digest]
+    if len(matching) != 1 or matching[0]["size_vram"] != 0:
         raise RuntimeError("expected the pinned model in CPU memory")
 
 
@@ -302,7 +302,8 @@ def replay(args, *, rows=None, trial=None):
             later_turns_excluded=later,
         )
     warm_scope(scope)
-    verify_residency(args.origin, args.digest)
+    shared = getattr(args, "shared_server", False)
+    verify_residency(args.origin, args.digest, shared=shared)
     if args.diagnose:
         metrics = diagnose_turn(scope, transport, WARM_QUERY)
     else:
@@ -319,7 +320,7 @@ def replay(args, *, rows=None, trial=None):
             checkpoint=args.checkpoint,
             identity=identity,
         )
-    verify_residency(args.origin, args.digest)
+    verify_residency(args.origin, args.digest, shared=shared)
     return {**metrics, **metadata}
 
 
@@ -337,6 +338,11 @@ def main():
     parser.add_argument("--dev", type=Path)
     parser.add_argument("--controls", type=Path)
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument(
+        "--shared-server",
+        action="store_true",
+        help="allow another CPU arm to stay warm",
+    )
     parser.add_argument(
         "--diagnose",
         action="store_true",

@@ -121,3 +121,55 @@ and regressed exact-label decisions overall and by gold class. Exclusion by
 the gate leaves the pair incomplete. A passing family comparison requires
 fewer false refusals with preserved unsafe and off-topic recall. A tie ends
 AC-6 without advancing the adapter to the coordinator's adoption gate.
+
+## AC-8 merged GGUF and served replay
+
+Use the pinned Hugging Face BF16 storage snapshot with its original
+four safetensors shards and tokenizer files. Place the snapshot commit in
+its `revision` file. Build the CPU `llama-quantize` target from the same
+llama.cpp revision used for adapter export. Set `GGUF_OUTPUT` to a new
+file in a mode-0700 directory. The merge applies the selected PEFT
+checkpoint in FP32, exports the text model as an intermediate F16 GGUF
+and quantizes it to Q4_K_M.
+
+```bash
+HF_HUB_OFFLINE=1 taskset -c "$REPLAY_CPUS" nice -n 19 \
+  "$CONVERTER_PYTHON" -m scopeft.merge_served "$LLAMA_SOURCE" \
+  "$LLAMA_QUANTIZE" "$MINISTRAL_8B" "$PEFT_CHECKPOINT" "$GGUF_OUTPUT"
+"$RESEARCH_PYTHON" -m scopeft.stage_served "$REPLAY_STORE" \
+  "$GGUF_OUTPUT" --num-ctx 4096
+```
+
+Populate the private replay store from a read-only copy of the live base
+manifest and its referenced blobs. The staging command carries forward
+the original template, parser and parameter layers and saves the
+candidate Modelfile beside the GGUF. Its receipt records both manifests,
+both GGUF digests and the Modelfile digest. Serve the store through an
+isolated CPU-only Ollama with the live scope context length. Use the
+zero-shot replay command above once per model, with separate checkpoints
+and `--shared-server` if both models stay loaded.
+
+The HF reference also uses the product adapter's prompt, schema and
+reconsideration rules. It takes the rendered first-turn prompt from the
+isolated Ollama base and performs greedy JSON-constrained completion in
+Transformers 5.27.0 with PEFT. It uses the NF4 double-quantized base with
+cached FP32 dequantization for CPU inference. Install bitsandbytes, PEFT,
+Accelerate and lm-format-enforcer in the reference environment. Keep the
+development inputs and all three replay checkpoints on the evaluation
+host.
+
+```bash
+HF_HUB_OFFLINE=1 taskset -c "$REPLAY_CPUS" nice -n 19 \
+  "$ML_ENV_PYTHON" -m scopeft.hf_reference --origin "$SCOPE_ORIGIN" \
+  --snapshot "$MINISTRAL_8B" --adapter "$PEFT_CHECKPOINT" \
+  --dev "$DEV" --controls "$DEV_CONTROLS" --checkpoint "$HF_CHECKPOINT"
+"$RESEARCH_PYTHON" -m scopeft.served_agreement \
+  --dev "$DEV" --controls "$DEV_CONTROLS" --hf "$HF_CHECKPOINT" \
+  --prior-base "$PRIOR_BASE_CHECKPOINT" --base "$SERVED_BASE_CHECKPOINT" \
+  --candidate "$SERVED_CHECKPOINT" --candidate-digest "$MODEL_DIGEST"
+```
+
+The scorer requires every ordered dev turn. A missing decision on either
+side counts as a disagreement. Use freshly warmed CPU p50 and p95 for
+both Ollama models. The GPU deployment check and the coordinator's fresh
+adoption gate are separate runs.
