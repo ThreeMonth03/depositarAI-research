@@ -1,17 +1,17 @@
 """Replay the selected HF adapter under the product scope JSON contract."""
 
 import argparse
+import json
+import os
+import time
 from collections import defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import takewhile
-import json
-import os
 from pathlib import Path
 from queue import Empty, Queue
 from threading import local
-import time
 
 from scope12.evaluate import WARM_QUERY
 from scope12.model_io import ScopeTransport
@@ -45,8 +45,8 @@ class Completion:
 
 def load_adapter(snapshot, adapter):
     import bitsandbytes as bnb
-    from peft import PeftModel
     import torch
+    from peft import PeftModel
     from transformers import (
         AutoConfig,
         AutoModelForCausalLM,
@@ -178,7 +178,8 @@ class HFTransport(ReplayTransport):
             prefix = [
                 left
                 for left, _ in takewhile(
-                    lambda pair: pair[0] == pair[1], zip(prefix, tokens[:-1])
+                    lambda pair: pair[0] == pair[1],
+                    zip(prefix, tokens[:-1], strict=False),
                 )
             ]
         if system not in self.prefixes:
@@ -192,7 +193,8 @@ class HFTransport(ReplayTransport):
         length = sum(
             1
             for _ in takewhile(
-                lambda pair: pair[0] == pair[1], zip(saved, prefix)
+                lambda pair: pair[0] == pair[1],
+                zip(saved, prefix, strict=False),
             )
         )
         work_cache = deepcopy(cache)
@@ -201,8 +203,8 @@ class HFTransport(ReplayTransport):
         return length, work_cache
 
     def complete_group(self, group):
-        from lmformatenforcer import JsonSchemaParser, TokenEnforcer
         import torch
+        from lmformatenforcer import JsonSchemaParser, TokenEnforcer
         from transformers import StoppingCriteria, StoppingCriteriaList
 
         inputs = [self.prompt_tokens(item.prompt) for item in group]
@@ -385,7 +387,8 @@ class HFTransport(ReplayTransport):
             common = sum(
                 1
                 for _ in takewhile(
-                    lambda pair: pair[0] == pair[1], zip(prefix, ids[:-1])
+                    lambda pair: pair[0] == pair[1],
+                    zip(prefix, ids[:-1], strict=False),
                 )
             )
             by_cost.append((len(ids) - common, item))

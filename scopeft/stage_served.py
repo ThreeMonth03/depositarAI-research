@@ -4,9 +4,9 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import tempfile
+from pathlib import Path
 
 from embedding.artifacts import private_directory, sha256
 from scopeft.stage_adapter import BASE_DIGEST, BASE_MANIFEST

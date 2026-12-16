@@ -3,9 +3,9 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 import shutil
+from pathlib import Path
 
 from embedding.artifacts import sha256
 

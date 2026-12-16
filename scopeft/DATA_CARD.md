@@ -23,7 +23,7 @@ DataFinder contributed zero rows. Locally authored controls (CC0 1.0) were
 eligible for the bundle, but the fit dropped all 30 such rows in the train
 split. The selected fit has no documented Qwen-generated rows or Qwen
 licence dependency. The base-selection report mentions Qwen-derived data
-for a different zero-shot model. [Fit subset and provenance checks](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/scopeft/public_train.py)
+for a different zero-shot model. [Fit subset and provenance checks](public_train.py)
 · [Zero-shot model ledger](../reports/scopeft.md#model-ledger)
 
 ## Composition
@@ -65,7 +65,7 @@ chat export preserves the exact JSON completion and EOS within the
 fit uses the source-allowlisted bytes and digests checked by the training
 entry point, with unchanged validation membership.
 [Phase 1 builder](../scopephase1/sources.py)
-· [Fit input checks](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/scopeft/fit.py)
+· [Fit input checks](fit.py)
 
 ## Deduplication and contamination results
 

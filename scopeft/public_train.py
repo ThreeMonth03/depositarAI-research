@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 
 from embedding.artifacts import jsonl, private_directory, private_file, sha256
-from scopeft.fit import frozen_manifest, PUBLIC_TRAIN_SHA256
+from scopeft.fit import PUBLIC_TRAIN_SHA256, frozen_manifest
 
 PUBLIC_SOURCES = {"catalog", "ntcir", "clinc", "dolly", "aegis", "lakera"}
 

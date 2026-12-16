@@ -1,12 +1,12 @@
 """Replay the frozen AC-6 folds and report counts from matched decisions."""
 
 import argparse
-from collections import Counter
 import json
+from collections import Counter
 from pathlib import Path
 
 from embedding.artifacts import jsonl, private_file, sha256
-from scopeft.fit import frozen_manifest, LABELS, MANIFEST_SHA256, split_rows
+from scopeft.fit import LABELS, MANIFEST_SHA256, frozen_manifest, split_rows
 from scopeft.replay import (
     frozen_dev,
     private_checkpoint,

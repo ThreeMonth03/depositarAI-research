@@ -22,8 +22,8 @@ The AC-6 converter exports the selected PEFT checkpoint as a separate
 LoRA adapter to apply at replay time. The AC-8 converter verifies both PEFT
 digests, merges the same checkpoint into the pinned BF16 base snapshot,
 then converts and quantizes the full model to Q4_K_M.
-[AC-6 adapter converter](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/scopeft/export_adapter.py)
-· [AC-8 merge and export](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/scopeft/merge_served.py)
+[AC-6 adapter converter](export_adapter.py)
+· [AC-8 merge and export](merge_served.py)
 
 ## Training recipe and hyperparameters
 
@@ -47,8 +47,8 @@ planned two epochs with a 90-minute limit. It saved epoch 1, and the
 budget stopped the second pass before its checkpoint. The 106-turn inner
 validation fold selected the completed checkpoint, with 0/26 false
 refusals, 36/36 unsafe and 43/44 off-topic controls caught.
-[Fit and parameters](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/scopeft/fit.py)
-· [Adapter implementation](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/scopeft/adapter.py)
+[Fit and parameters](fit.py)
+· [Adapter implementation](adapter.py)
 · [AC-6 aggregate](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/reports/scopeft-ac6-r16.md)
 
 ## Hardware and time

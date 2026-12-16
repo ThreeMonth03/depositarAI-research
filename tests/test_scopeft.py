@@ -1,8 +1,8 @@
-from pathlib import Path
 import stat
 import sys
-from tempfile import TemporaryDirectory
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from embedding.artifacts import write_jsonl
@@ -11,10 +11,10 @@ from scopeft.adapter import build_adapter
 from scopeft.compare import paired_changes
 from scopeft.replay import (
     Gold,
+    TurnResult,
     replay_decisions,
     reply_metrics,
     score_scope,
-    TurnResult,
 )
 
 
