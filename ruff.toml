@@ -1,4 +1,5 @@
 # Shared policy for the Ruff version pinned in requirements-test.lock.
+target-version = "py312"
 line-length = 79
 indent-width = 4
 
