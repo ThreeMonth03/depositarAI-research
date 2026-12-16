@@ -16,6 +16,7 @@ the full merged Q4_K_M export.
 | Epoch-1 PEFT configuration (`adapter_config.json`) | `3ccb6ec660c76197d6f63b2892c4f813d10b74f3b58ed8a329c59702212f99be` |
 | Epoch-1 LoRA adapter exported as GGUF for AC-6 | `3813739350aa046db784528cfca2c8b769539635725f8b01ebdb57527db4ba87` |
 | AC-8 served merged Q4_K_M GGUF | `d98cbb86f1f4de79201085a29dbd1ffd80d3eeb8e455dbc6d29c8a6098c01c5e` |
+| AC-8 served Ollama manifest | `2bd1edd5e3312f8f7de0bba1ab4ddf5ca60e90b8e9c5122c45f31f1f82fd252d` |
 
 The AC-6 converter exports the selected PEFT checkpoint as a separate
 LoRA adapter to apply at replay time. The AC-8 converter verifies both PEFT
@@ -68,13 +69,17 @@ the exact Q4_K_M base with and without the adapter on paired validation
 families and #499 dev first turns. AC-6 qualified the candidate for
 the fresh and served checks. The merged Q4_K_M export matched the HF
 adapter on all 120 AC-8 dev decisions, clearing the 98% agreement gate.
-AC-7 remains pending.
+The coordinator passed AC-7 and approved adoption of the merged Q4_K_M
+export. Deploy after the [k3s cutover](https://github.com/ThreeMonth03/depositarAI/issues/710)
+and measure warm GPU latency and serving VRAM at deployment.
 [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)
 
 ## Limits and failure cases
 
 The tuned arm regressed on one off-topic dev turn and recovered one
-in-scope turn. The dev suite had only three unsafe controls. Validation
+in-scope turn. In AC-7, off-topic catches fell from 72/72 to 69/72.
+The three additional off-topic misses proceed as normal searches. The
+candidate caught every unsafe turn caught by the base. The dev suite had only three unsafe controls. Validation
 covered one unseen unsafe family. AC-6 replay used the original base
 plus a separate adapter. AC-8 measured the merged export on CPU on the
 same 120-turn dev scope task. Production GPU latency requires a deployment
