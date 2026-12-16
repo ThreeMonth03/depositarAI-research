@@ -5,8 +5,9 @@
 The base is Mistral AI's Apache-2.0 Ministral 3 8B Instruct 2512, loaded
 from the [official BF16 storage snapshot](https://huggingface.co/mistralai/Ministral-3-8B-Instruct-2512-BF16/tree/fb3313d27dd71163eb24636a1845883489b542f2)
 at revision `fb3313d27dd71163eb24636a1845883489b542f2`. The training
-backbone uses the text weights. The serving comparison uses the same
-unmodified Q4_K_M base for both arms.
+backbone uses the text weights. The AC-6 replay compares the Q4_K_M base
+with and without the adapter. The AC-8 replay compares that base against
+the full merged Q4_K_M export.
 
 | Artifact | SHA-256 |
 | --- | --- |
