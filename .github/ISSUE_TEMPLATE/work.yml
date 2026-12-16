@@ -63,6 +63,20 @@ body:
     validations:
       required: true
   - type: textarea
+    id: data-method
+    attributes:
+      label: Data and method
+      description: Document the proposed data and method for model training. For other work, state whether the change affects data or training.
+      placeholder: |
+        Sources, versions and licences
+        Construction, preprocessing and filtering steps
+        Method paper and link, what is followed, changes and reasons, or in-house method
+        Contamination screening against dev, held-out and probe
+        Training-data SHA-256 digests or when they will be frozen
+        Data and method acceptance criteria
+    validations:
+      required: true
+  - type: textarea
     id: acceptance
     attributes:
       label: Acceptance criteria

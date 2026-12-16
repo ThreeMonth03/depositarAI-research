@@ -24,7 +24,8 @@ review, label, comment on, execute or merge them, even when they reference an
 existing Issue.
 
 Every Issue needs motivation, a concrete example or bug reproduction, expected
-behavior, scope and acceptance criteria. A sub-issue also links its parent.
+behavior, scope, data and method, and acceptance criteria. A sub-issue also
+links its parent.
 Prefer short code blocks, diffs, diagrams and sanitized screenshots to long prose.
 Use the visual that explains the behavior; screenshots are optional for CLI work.
 
@@ -62,6 +63,9 @@ Interface: preserve dataset keys in the selected rows
 Depends on: None
 Resources: CPU tests using synthetic catalog entries
 
+### Data and method
+The regression test uses synthetic fixtures. This change does not train a model.
+
 ### Acceptance criteria
 - [ ] AC-1: The language filter retains the key for each selected dataset.
 - [ ] AC-2: Rows in other languages are excluded.
@@ -81,6 +85,72 @@ Sub-issue
 ### Parent issue
 #123
 ```
+
+## Data and method
+
+For work that trains a model, record the following in the Issue before the
+run. Update the record with the actual inputs and settings when they freeze.
+
+- Sources, pinned versions, licences and attribution for inputs and derivatives.
+- Construction steps, including generation, labelling, preprocessing, filtering
+  and split assignment.
+- The referenced method paper with a link, the steps actually followed, and
+  each material change and its reason. Cite a paper only when the
+  implementation follows the cited method. Use **in-house method** for
+  steps without a source method and describe how they work.
+- Contamination screening against dev, held-out and probe, including the
+  checks performed and aggregate exclusions. The coordinator handles
+  sealed inputs and reports counts only.
+- SHA-256 digests for the frozen training inputs and any manifests used to
+  identify them.
+- Acceptance criteria for data quality, validation and the decision to proceed.
+
+## Proposing a trained model for adoption
+
+Every model version proposed for product adoption needs a complete
+[model card](docs/templates/MODEL_CARD.md), [data card](docs/templates/DATA_CARD.md)
+and evaluation report under `reports/`. Link the three documents from the
+proposal and bind them to the exact checkpoint SHA-256. Include the base or
+incumbent artifact and the serving artifact digest when the export differs
+from the training checkpoint.
+
+Use a table with columns for metric and split, base or incumbent, candidate,
+paired candidate-minus-base difference with a 95% bootstrap confidence
+interval, and sample size (`n`). Record the pairing and resampling unit,
+resample count and seed. For comparisons of percentiles, bootstrap the
+difference in arm percentiles using paired samples. Specify the units and
+the subset or denominator for each metric.
+
+Keep every required row and fill every cell. Use `not measured — <reason>`
+for unavailable evidence and `pending (#issue)` for an active gate. If
+part of a cell is known, give that value and mark the missing part. Publish
+sealed results as counts only, with paired count differences and intervals
+in count units when available. Keep questions, keys and per-item evidence
+private. Explicit gaps document coverage. The adoption criteria still apply.
+
+### Embedding or retrieval
+
+- nDCG@10, MRR@10, anchor@1, anchor@10, recall@20 and recall@50.
+- Per-language breakdown with the applicable retrieval metrics and denominators.
+- Query latency p50 and p95, and index size.
+- End-to-end anchor@10 on #499 dev.
+- Sealed held-out results as counts only.
+
+### Classifier or scope
+
+- Confusion matrix with named gold and predicted classes and failure handling.
+- Per-class precision, recall and F1.
+- False-refusal rate on in-scope turns and recall on unsafe and out-of-scope turns.
+- Decision threshold or rule and calibration.
+- Per-language breakdown with the applicable class metrics and denominators.
+- Latency p50 and p95, and VRAM.
+- End-to-end behaviour on #499 dev.
+- Sealed held-out results as counts only.
+
+### All model types
+
+- Run-to-run spread across seeds or repeats for stochastic training or
+  inference. State what was varied, what was fixed and the number of runs.
 
 ## Resolve overlap without losing intent
 
