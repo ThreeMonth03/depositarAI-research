@@ -143,6 +143,11 @@ checkpoint and source hashes before calibration.
 | Cascade CPU p50 | 4,539.56 ms | 109.83 ms |
 | Cascade CPU p95 | 14,054.87 ms | 12,816.10 ms |
 
+## Reproduction
+
+The original classifier code, configuration and runbook are in
+[`archive/12`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/12/scope12).
+
 ## Decision
 
 Stop the classifier pilot. All three candidates missed AC-2. Both encoder

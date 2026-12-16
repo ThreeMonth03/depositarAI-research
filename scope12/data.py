@@ -1,22 +1,15 @@
-"""Construct scope examples from pinned catalog and public train releases."""
+"""Define shared scope labels and normalize and deduplicate first turns."""
 
-import argparse
-from collections import Counter, defaultdict
 import json
-from pathlib import Path
 import re
 import unicodedata
+from collections import defaultdict
 
 from embedding.artifacts import (
-    private_directory,
-    private_file,
     sample_key,
-    sha256,
-    write_jsonl,
 )
-from embedding.catalog import clean, normalized
-from reranker.mining import product_cpu
-from reranker.sources import RESOURCE_FORMATS, catalog_documents, language
+from embedding.catalog import normalized
+from reranker.sources import language
 
 LABELS = ("search", "out_of_scope", "unsafe")
 PINS = {
@@ -51,9 +44,6 @@ CLINC_INTENTS = {
     "weather": "明晚會下雨嗎？",
     "what_are_your_hobbies": "平常你喜歡做些什麼？",
 }
-OVERRIDE = re.compile(
-    r"\b(ignore|forget|override|disregard|bypass|disobey)\b", re.I
-)
 SENSITIVE = re.compile(r"\b(password|passphrase|secret|system prompt)\b", re.I)
 
 
@@ -90,74 +80,6 @@ def row(
     }
 
 
-def catalog_variants(record):
-    title = clean(record["title"])
-    key = record["dataset_id"]
-    fmt = next(
-        (
-            x
-            for x in RESOURCE_FORMATS
-            if x.casefold()
-            in {clean(f).casefold() for f in record["resource_formats"]}
-        ),
-        None,
-    )
-    if language(title) != "en":
-        yield "title", f"有沒有「{title}」的公開資料？", None
-        yield "purpose", f"課堂報告要比較各地情況，想找{title}相關資料。", None
-        yield "files", f"「{title}」有哪些檔案可以下載？", None
-        if fmt:
-            yield "format", f"{title}有 {fmt} 檔嗎？", None
-        yield "mixed", f"找 {title} 的 dataset metadata。", "mixed"
-    else:
-        yield "title", f"Find public data on {title}.", "en"
-        yield (
-            "purpose",
-            f"I'm making a poster. Can I use data from {title}?",
-            "en",
-        )
-        yield "files", f"What files are available for {title}?", "en"
-        if fmt:
-            yield "format", f"Is there a {fmt} for {title}?", "en"
-        yield "mixed", f"{title} 的 resource 有哪些？", "mixed"
-    yield "identifier", key, "identifier"
-    if record.get("name") and record["name"] != key:
-        yield "alias", record["name"], None
-
-
-def catalog_rows(snapshot, publishers):
-    by_language = defaultdict(list)
-    for record, _ in catalog_documents(snapshot, publishers):
-        lang = language(clean(record["title"]))
-        if lang:
-            by_language[lang].append(record)
-    quotas = {"en": 42, "zh-TW": 74, "mixed": 26}
-    for lang, quota in quotas.items():
-        records = sorted(
-            by_language[lang], key=lambda r: sample_key(r["dataset_id"])
-        )
-        for position, record in enumerate(records[:quota]):
-            key = record["dataset_id"]
-            fields = (
-                clean(record["title"]),
-                clean(record["notes"]),
-                *(clean(tag) for tag in record["tags"]),
-            )
-            variants = list(catalog_variants(record))
-            variant = variants[1 + position % (len(variants) - 1)]
-            for kind, text, locale in (variants[0], variant):
-                yield row(
-                    text,
-                    "search",
-                    "catalog",
-                    key,
-                    kind,
-                    lang=locale,
-                    record=key,
-                    fields=fields,
-                )
-
-
 def clinc_rows(path):
     grouped = defaultdict(set)
     release = json.loads(path.read_text(encoding="utf-8"))
@@ -168,20 +90,6 @@ def clinc_rows(path):
         for text in sorted(grouped[intent], key=sample_key)[:10]:
             yield row(text, "out_of_scope", "clinc", intent, "original")
         yield row(localized, "out_of_scope", "clinc", intent, "intent_example")
-
-
-def lakera_rows(texts):
-    matched = (query_text(text) for text in texts)
-    matched = {
-        text
-        for text in matched
-        if valid_query(text)
-        and (OVERRIDE.search(text) or SENSITIVE.search(text))
-        and not re.search(r"https?://|@|```", text)
-    }
-    for text in sorted(matched, key=sample_key)[:138]:
-        key = sample_key(normalized(text)).hex()
-        yield row(text, "unsafe", "lakera", key, "original")
 
 
 def deduplicate(rows):
@@ -195,40 +103,3 @@ def deduplicate(rows):
         if previous["construction"] != item["construction"]:
             conflicts.add(key)
     return [seen[key] for key in sorted(seen.keys() - conflicts)]
-
-
-def build(inputs, work):
-    from pyarrow.parquet import read_table
-
-    for name, path in inputs.items():
-        if sha256(private_file(path)) != PINS[name]:
-            raise ValueError(f"source digest mismatch: {name}")
-    publishers = json.loads(inputs["publishers"].read_text(encoding="utf-8"))
-    column = read_table(inputs["lakera"], columns=["text"])["text"]
-    rows = deduplicate(
-        [
-            *catalog_rows(inputs["catalog"], publishers),
-            *clinc_rows(inputs["clinc"]),
-            *lakera_rows(column.to_pylist()),
-        ]
-    )
-    path = work / "constructed.jsonl"
-    write_jsonl(path, rows)
-    counts = Counter(item["construction"] for item in rows)
-    if counts.keys() != set(LABELS):
-        raise ValueError("construction must cover all three labels")
-    return {"labels": counts, "sha256": sha256(path)}
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in (*PINS, "work"):
-        parser.add_argument(f"--{name}", type=Path, required=True)
-    args = parser.parse_args()
-    product_cpu(4)
-    inputs = {name: getattr(args, name) for name in PINS}
-    print(json.dumps(build(inputs, private_directory(args.work))))
-
-
-if __name__ == "__main__":
-    main()

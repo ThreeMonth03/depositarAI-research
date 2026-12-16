@@ -69,6 +69,9 @@ with both model loaders and synthetic inputs.
 
 ## GPU starts and reproducibility
 
+The distillation code, recipe and runbook are in
+[`archive/13`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/13/reranker).
+
 | Start | UTC on December 13 | Job | Lock held (s) | Outcome |
 | ---: | --- | --- | ---: | --- |
 | 1 | 08:38:25 | teacher | 649 | 7,054 groups scored |

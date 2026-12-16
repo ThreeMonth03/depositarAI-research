@@ -132,12 +132,10 @@ def compare(work):
             disagreements.append(
                 dict(
                     item,
-                    **{
-                        "source": key[blind_id]["source"],
-                        "language": key[blind_id]["language"],
-                        "judge1": left,
-                        "judge2": right,
-                    },
+                    source=key[blind_id]["source"],
+                    language=key[blind_id]["language"],
+                    judge1=left,
+                    judge2=right,
                 )
             )
     write_jsonl(work / "disagreements.jsonl", disagreements)

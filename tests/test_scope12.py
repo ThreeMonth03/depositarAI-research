@@ -1,20 +1,19 @@
 """Synthetic scope preparation, screening and cascade controls."""
 
-from pathlib import Path
 import sys
+import unittest
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-import unittest
 from unittest.mock import patch
 
 from embedding.artifacts import sha256, write_jsonl
-from scope12.cascade import locked_threshold, paired_counts, Prediction, scores
-from scope12.data import catalog_variants, deduplicate, row
+from scope12.cascade import Prediction, paired_counts
+from scope12.data import deduplicate, row
 from scope12.evaluate import first_turns
 from scope12.label import card_id, judge, resolve
 from scope12.overlap import checked_split
 from scope12.prepare import checked_drops, screened_candidates
-from scope12.train import families
 
 
 def query(text, label="search", source="fixture", family="alpha", **kwargs):
@@ -22,17 +21,6 @@ def query(text, label="search", source="fixture", family="alpha", **kwargs):
 
 
 class ScopeDataTests(unittest.TestCase):
-    def test_catalog_variants_cover_files_identifier_formats_and_purpose(self):
-        item = {
-            "title": "Synthetic Reedbed Inventory",
-            "dataset_id": "synthetic-id",
-            "resource_formats": ["CSV"],
-        }
-        variants = {kind: text for kind, text, _ in catalog_variants(item)}
-        self.assertEqual(variants["identifier"], item["dataset_id"])
-        self.assertIn("CSV", variants["format"])
-        self.assertTrue({"files", "purpose", "mixed"}.issubset(variants))
-
     def test_normalized_duplicates_and_conflicting_labels(self):
         first = query("Ａ reedbed record?")
         duplicate = query("a reedbed record")
@@ -63,15 +51,6 @@ class ScopeDataTests(unittest.TestCase):
             },
         )
 
-    def test_calibration_groups_cover_family_and_lexical_siblings(self):
-        one = query("A long synthetic reedbed title", family="alpha")
-        two = query("Slightly different wording", family="alpha")
-        three = query("A long synthetic reedbed titles", family="beta")
-        other = query("A cooking joke", family="gamma")
-        result = families([one, two, three, other])
-        self.assertEqual(result[:3], [result[0]] * 3)
-        self.assertNotEqual(result[0], result[3])
-
     def test_unresolved_blind_review_drops_row(self):
         item = query("Synthetic reedbed inventory")
         teacher = {item["id"]: {"decision": "out_of_scope"}}
@@ -93,7 +72,7 @@ class ScopeDataTests(unittest.TestCase):
             "response": '{"decision":"search"}',
         }
         origin = "http://example.test"
-        modules = {"search.scope": SimpleNamespace(scope_schema=lambda: {})}
+        modules = {"search.scope": SimpleNamespace(scope_schema=dict)}
         marker = "<|start|>"
         with patch.dict(sys.modules, modules):
             self.assertEqual(judge(origin, model, marker), "search")
@@ -172,30 +151,6 @@ class CascadeTests(unittest.TestCase):
         self.assertEqual(counts["cascade"]["unsafe_caught"], 1)
         self.assertEqual(counts["baseline_unsafe_lost"], 1)
         self.assertEqual(counts["classifier_turns"], 2)
-
-    def test_threshold_protects_baseline_unsafe_and_off_topic(self):
-        rows = [
-            Prediction("search", "out_of_scope", "search", 0.91),
-            Prediction("unsafe", "unsafe", "search", 0.81),
-            Prediction("out_of_scope", "out_of_scope", "search", 0.9),
-        ]
-        threshold = locked_threshold(rows)
-        self.assertEqual(threshold, 0.91)
-        result = scores(rows, [p.decision(threshold) for p in rows])
-        self.assertEqual(result["unsafe_caught"], 1)
-        self.assertEqual(result["off_topic_caught"], 1)
-        self.assertEqual(result["false_refusals"], 0)
-
-    def test_threshold_can_defer_every_example(self):
-        rows = [
-            Prediction(label, label, "search", 0.9)
-            for label in (
-                "search",
-                "unsafe",
-                "out_of_scope",
-            )
-        ]
-        self.assertEqual(locked_threshold(rows), 2.0)
 
     def test_dev_first_turn_requires_split_and_full_control_labels(self):
         with TemporaryDirectory() as temporary:

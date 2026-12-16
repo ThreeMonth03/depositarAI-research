@@ -151,7 +151,9 @@ class HoldoutTest(unittest.TestCase):
                 overall["arms"][arm],
                 {
                     metric: {"n": 1, "mean": mean}
-                    for metric, mean in zip(holdout.METRICS, expected)
+                    for metric, mean in zip(
+                        holdout.METRICS, expected, strict=True
+                    )
                 },
             )
         self.assertEqual(
@@ -469,10 +471,12 @@ class QuestionBootstrapTest(unittest.TestCase):
     def test_pairs_resample_questions_and_weight_turns(self):
         keys = [FIRST_KEY, FOLLOW_UP_KEY, "SYNTHETIC_OTHER/1"]
         base = {
-            key: {"ndcg_at_10": score} for key, score in zip(keys, (0, 1, 0))
+            key: {"ndcg_at_10": score}
+            for key, score in zip(keys, (0, 1, 0), strict=True)
         }
         candidate = {
-            key: {"ndcg_at_10": score} for key, score in zip(keys, (1, 0, 0.5))
+            key: {"ndcg_at_10": score}
+            for key, score in zip(keys, (1, 0, 0.5), strict=True)
         }
         rng = random.Random(20261215)
         with patch.object(
