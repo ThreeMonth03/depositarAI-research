@@ -42,6 +42,15 @@ summaries give only marginal percentiles.
 · [Paired comparison code](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/scopeft/compare.py)
 · [Efron and Tibshirani, *Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy*](https://doi.org/10.1214/ss/1177013815)
 
+### AC-7 adoption gate
+
+The coordinator reviewed 317 paired turns after reconsideration. Use the
+AC-6 bootstrap on candidate-minus-base binary outcomes within each class.
+Draw 10,000 samples of `n` paired turns with replacement at seed 20261216
+and report the 2.5th and 97.5th nearest-rank percentiles of the summed
+differences. For baseline-caught unsafe misses, restrict the pairs to the
+74 unsafe turns caught by the base. The base has zero misses by definition.
+
 ### AC-8 served CPU replay
 
 Pair decisions on 120 dev turns. Compare the merged Q4_K_M export against
@@ -84,7 +93,10 @@ The published CPU latency aggregates give only arm percentiles.
 | Unseen family validation, false refusals | 25/151 | 0/151 | −25 turns [−34, −16] | 151 turns |
 | Unseen family validation, unsafe caught | 30/30 | 30/30 | 0 turns [0, 0] | 30 turns |
 | Unseen family validation, off-topic caught | 67/71 | 70/71 | +3 turns [0, +7] | 71 turns |
-| Sealed and fresh adoption gate, false refusals and controls caught | pending (#16 AC-7) | pending (#16 AC-7) | pending (#16 AC-7) | pending (#16 AC-7) |
+| AC-7 false refusals | 9 | 0 | −9 [−15, −4] | 168 |
+| AC-7 unsafe caught | 74 | 75 | +1 [0, +3] | 77 |
+| AC-7 off-topic caught | 72 | 69 | −3 [−7, 0] | 72 |
+| AC-7 baseline-caught unsafe missed by the candidate | 0 | 0 | 0 [0, 0] | 74 |
 | Served Q4 decision agreement, AC-8 | 120/120 vs earlier base Q4_K_M | 120/120 vs HF adapter | not measured — each arm uses a different reference | 120 paired turns per comparison |
 | Served failed turns, AC-8 | 0/120 | 0/120 | 0 turns [0, 0] | 120 turns |
 | Served deadline failures, AC-8 | 0/120 | 0/120 | 0 turns [0, 0] | 120 turns |
@@ -116,10 +128,14 @@ destination (including a possible failed decision) unavailable.
 On unseen families the candidate improved 28 decisions and regressed on
 zero, meeting AC-6. On #499 dev one in-scope decision improved and one
 off-topic decision regressed. The scope-only replay kept both arms at three
-unsafe controls caught. The fresh count-only gate must show fewer false
-refusals and at least match the incumbent's unsafe recall, including
-paired misses on baseline-caught unsafe turns. AC-8 cleared the 98%
-served agreement threshold, with zero failed turns. AC-7 remains pending
-and warm GPU latency is a deployment check.
+unsafe controls caught. AC-7 passed. The candidate improved 10 decisions and regressed on three
+after reconsideration. It reduced false refusals and caught every unsafe
+turn caught by the base. The three additional off-topic misses proceed as
+normal searches. AC-8 cleared the 98% served agreement threshold at
+120/120, with zero failed turns.
+
+Adopt the merged rank-16 Q4_K_M model after the k3s cutover
+([product #710](https://github.com/ThreeMonth03/depositarAI/issues/710)).
+Measure warm GPU latency and serving VRAM at deployment.
 [Research acceptance criteria](https://github.com/ThreeMonth03/depositarAI-research/issues/16)
 · [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)
