@@ -64,7 +64,7 @@ chat export preserves the exact JSON completion and EOS within the
 512-token training limit. The export removed one screened row. The final
 fit uses the source-allowlisted bytes and digests checked by the training
 entry point, with unchanged validation membership.
-[Phase 1 builder](https://github.com/ThreeMonth03/depositarAI-research/blob/14c58839329f2b0c698bf3d1049b3aabbea7b060/scopephase1/sources.py)
+[Phase 1 builder](../scopephase1/sources.py)
 · [Fit input checks](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/scopeft/fit.py)
 
 ## Deduplication and contamination results

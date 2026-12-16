@@ -1,10 +1,10 @@
 """Prepare reviewed scope chat data and record the proposed Phase 2 arms."""
 
 import argparse
-from collections import Counter, defaultdict
-from itertools import combinations
 import json
 import os
+from collections import Counter, defaultdict
+from itertools import combinations
 from pathlib import Path
 
 from embedding.artifacts import (
@@ -305,8 +305,8 @@ def sft_splits(rows):
 
 
 def export(groups, adjudication, assets, work, decisions, provisional):
-    from transformers import AutoTokenizer
     from search.scope import scope_schema
+    from transformers import AutoTokenizer
 
     by_id, pending = resolved_labels(
         groups, adjudication, decisions, provisional

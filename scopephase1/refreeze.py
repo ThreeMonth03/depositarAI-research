@@ -1,9 +1,9 @@
 """Apply the digest-bound coordinator receipt and freeze the screened rows."""
 
 import argparse
-from collections import Counter
 import json
 import os
+from collections import Counter
 from pathlib import Path
 
 from embedding.artifacts import (

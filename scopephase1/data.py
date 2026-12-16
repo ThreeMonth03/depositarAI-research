@@ -1,9 +1,9 @@
 """Build and freeze the scope fine-tuning input manifest."""
 
 import argparse
-from collections import Counter
 import json
 import os
+from collections import Counter
 from pathlib import Path
 
 from embedding.artifacts import private_directory, sha256, write_jsonl

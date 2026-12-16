@@ -1,19 +1,19 @@
 """Construct private first turns from verified public training sources."""
 
-from collections import Counter, defaultdict
 import json
-from pathlib import Path
 import re
+from collections import Counter, defaultdict
+from pathlib import Path
 
 from embedding.artifacts import jsonl, private_file, sample_key, sha256
 from embedding.catalog import clean, normalized
 from reranker.sources import RESOURCE_FORMATS, catalog_documents, language
 from scope12.data import (
     PINS,
+    SENSITIVE,
     clinc_rows,
     deduplicate,
     query_text,
-    SENSITIVE,
     row,
     valid_query,
 )
