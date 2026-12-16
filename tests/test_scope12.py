@@ -93,7 +93,7 @@ class ScopeDataTests(unittest.TestCase):
             "response": '{"decision":"search"}',
         }
         origin = "http://example.test"
-        modules = {"search.scope": SimpleNamespace(scope_schema=lambda: {})}
+        modules = {"search.scope": SimpleNamespace(scope_schema=dict)}
         marker = "<|start|>"
         with patch.dict(sys.modules, modules):
             self.assertEqual(judge(origin, model, marker), "search")

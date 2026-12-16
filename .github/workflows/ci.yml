@@ -23,13 +23,26 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Install locked Python lint tools
         run: |
           python3 -m venv "$RUNNER_TEMP/research-lint"
           "$RUNNER_TEMP/research-lint/bin/python3" -m pip install \
-            --no-deps --require-hashes -r requirements-test.lock
-      - name: Check Python style and unused code
-        run: PATH="$RUNNER_TEMP/research-lint/bin:$PATH" make lint
+            --no-deps --require-hashes --only-binary=:all: \
+            -r requirements-test.lock
+          "$RUNNER_TEMP/research-lint/bin/python3" -m pip check
+          echo "$RUNNER_TEMP/research-lint/bin" >> "$GITHUB_PATH"
+      - name: Install checksum-verified static tools
+        run: bash scripts/ci/install-static-tools.sh "$RUNNER_TEMP/research-lint/bin"
+      - name: Check Python, shell, YAML and workflow style
+        run: make lint
+      - name: Check import sorting on added lines
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: make lint-import-order
+      - name: Scan pinned Python dependencies
+        run: make audit-dependencies
       - name: Check Markdown whitespace
         run: git diff --check "$(git mktree </dev/null)" HEAD -- '*.md'
 

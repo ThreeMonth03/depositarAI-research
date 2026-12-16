@@ -1,0 +1,23 @@
+[importlinter]
+root_packages =
+    embedding
+    reranker
+    scope12
+    scopeft
+
+[importlinter:contract:embedding]
+name = Embedding is independent of reranker and scope experiments
+type = forbidden
+source_modules = embedding
+forbidden_modules =
+    reranker
+    scope12
+    scopeft
+
+[importlinter:contract:scope-support]
+name = Shared scope dependencies cannot depend on scope fine-tuning
+type = forbidden
+source_modules =
+    reranker
+    scope12
+forbidden_modules = scopeft

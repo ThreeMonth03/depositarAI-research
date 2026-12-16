@@ -27,7 +27,7 @@ for epoch in 1 2; do
     done
     ln -s "../run/epoch-$epoch.safetensors" "$model/model.safetensors"
     weights="$arm/$arm$epoch-q8.gguf"
-    CUDA_VISIBLE_DEVICES= "$python" -B -m embedding.export convert-source "$model" "$model/text-f32.gguf" > "$model/conversion.log" 2>&1
-    CUDA_VISIBLE_DEVICES= "$llama/llama-quantize" "$model/text-f32.gguf" "$weights" Q8_0 4 > "$model/quantize.log" 2>&1
+    CUDA_VISIBLE_DEVICES='' "$python" -B -m embedding.export convert-source "$model" "$model/text-f32.gguf" > "$model/conversion.log" 2>&1
+    CUDA_VISIBLE_DEVICES='' "$llama/llama-quantize" "$model/text-f32.gguf" "$weights" Q8_0 4 > "$model/quantize.log" 2>&1
     "$python" -B -m embedding.retrieve gpu public-documents.json.gz "$weights" "$base/tokenizer.json" "$arm/$arm$epoch-docs.npy" --batch 16 --port 38868 --server "$llama/llama-server"
 done
