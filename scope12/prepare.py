@@ -1,16 +1,9 @@
-"""Apply the coordinator's digest-bound drop list before model labelling."""
-
-import argparse
-import json
-import os
-from pathlib import Path
+"""Apply digest-bound coordinator exclusions to scope candidates."""
 
 from embedding.artifacts import (
     jsonl,
-    private_directory,
     private_file,
     sha256,
-    write_jsonl,
 )
 from scope12.overlap import load_rows
 
@@ -45,32 +38,3 @@ def screened_candidates(groups, drop_path):
     if not kept:
         raise ValueError("the coordinator screen kept no candidates")
     return kept, counts
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("groups", "drops", "output"):
-        parser.add_argument(f"--{name}", type=Path, required=True)
-    args = parser.parse_args()
-    os.umask(0o077)
-    directory = private_directory(args.output.parent)
-    output = directory / args.output.name
-    if output.resolve() in {args.groups.resolve(), args.drops.resolve()}:
-        raise ValueError("use a separate destination for screened candidates")
-    rows, counts = screened_candidates(args.groups, args.drops)
-    write_jsonl(output, rows)
-    print(
-        json.dumps(
-            {
-                **counts,
-                "kept": len(rows),
-                "groups_sha256": sha256(args.groups),
-                "screened_sha256": sha256(output),
-            },
-            sort_keys=True,
-        )
-    )
-
-
-if __name__ == "__main__":
-    main()

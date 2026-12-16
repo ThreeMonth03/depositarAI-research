@@ -1,22 +1,13 @@
-"""Apply the B-v4 lexical, semantic and catalog-record overlap checks."""
-
-import argparse
-from collections import Counter
-import json
-from pathlib import Path
+"""Screen scope candidates for family-level overlap."""
 
 from embedding.artifacts import (
     jsonl,
-    private_directory,
     private_file,
     settings,
-    sha256,
-    write_jsonl,
 )
 from embedding.catalog import normalized
-from embedding.dedup import cpu_encoder, overlaps
-from reranker.mining import product_cpu, product_window
-from reranker.screen import overlap_model, references
+from embedding.dedup import overlaps
+from reranker.mining import product_window
 
 CHECKS = ("normalized_exact", "near_duplicate", "catalog_record")
 
@@ -69,38 +60,3 @@ def checked_split(rows, questions, records, encode):
     if not kept or any(match(kept, questions, records, encode).values()):
         raise ValueError("overlap recheck failed")
     return kept, {key: len(families) for key, families in flags.items()}
-
-
-def screen_dev(groups, questions, model, output):
-    rows = load_rows(groups)
-    encode = cpu_encoder(model, 4)
-    kept, counts = checked_split(rows, *references(questions, "dev"), encode)
-    write_jsonl(output, kept)
-    receipt = {
-        "stage": "dev",
-        "input_sha256": sha256(groups),
-        "output_sha256": sha256(output),
-        "dev_sha256": sha256(questions),
-        "model": overlap_model(model),
-        "removed": len(rows) - len(kept),
-        "kept": len(kept),
-        "kept_labels": Counter(row["construction"] for row in kept),
-        **counts,
-    }
-    write_jsonl(output.with_name("dev-receipt.json"), [receipt])
-    return receipt
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("groups", "questions", "cpu-model", "work"):
-        parser.add_argument(f"--{name}", type=Path, required=True)
-    args = parser.parse_args()
-    product_cpu(4)
-    output = private_directory(args.work) / "after-dev.jsonl"
-    receipt = screen_dev(args.groups, args.questions, args.cpu_model, output)
-    print(json.dumps(receipt, sort_keys=True))
-
-
-if __name__ == "__main__":
-    main()

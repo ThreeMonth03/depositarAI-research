@@ -28,3 +28,8 @@ The original data ledger covers approved catalog metadata (record-level CC BY
 versions, credits, SHA-256 hashes, counts and the published-data restrictions.
 The group bytes and manifest digest are pinned in the recipe.
 [Data preparation and licence ledger](https://github.com/ThreeMonth03/depositarAI-research/pull/11)
+
+## Reproduction
+
+The source preparation and provenance tools are in
+[`archive/13`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/13/reranker).
