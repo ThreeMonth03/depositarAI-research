@@ -9,13 +9,25 @@ Its training data is described in the [B-v4 data card](../embedding/DATA_CARD.md
 ## Evaluation method
 
 - **#499 dev vector retrieval.** Search the same 3,699-dataset catalog with
-  each encoder. Rank each dataset by its highest chunk cosine. Pool top-10
-  results and have two blinded reviewers apply shared 0/1/2 relevance grades,
-  with coordinator adjudication. Score both arms with the same enlarged pool.
-  Anchor@10 is a binary hit against adjudicated anchors. Recall is the
-  fraction of judged positive datasets retrieved, averaged over eligible
-  turns. Each bracketed interval uses 10,000 paired turn bootstrap resamples
-  with seed 499. [Phase 2b evaluation](phase-2b.md) · [Scorer](../embedding/metrics.py)
+  each encoder. Rank each dataset by its highest chunk cosine. Two
+  independent blinded model judging sessions applied the shared 0/1/2 grades
+  to new top-10 pairs, with coordinator adjudication. Both arms use the
+  enlarged judgment pool. nDCG uses exponential gain `2^grade − 1` and
+  log-base-2 rank discount at cutoff 10, with missing grades scored as zero
+  and turns without positive judgments excluded. Anchor@10 is a binary hit
+  against adjudicated anchors. Recall averages the retrieved fraction of
+  judged positives over eligible turns. The percentile bootstrap resamples
+  paired eligible turn differences with replacement 10,000 times at seed 499
+  and takes the 2.5th and 97.5th percentiles.
+  [Phase 2b evaluation](phase-2b.md) · [Scorer](../embedding/metrics.py)
+  · [Burges et al., *Learning to Rank using Gradient Descent*](https://www.microsoft.com/en-us/research/publication/learning-to-rank-using-gradient-descent/)
+  · [Efron and Tibshirani, *Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy*](https://doi.org/10.1214/ss/1177013815)
+- **Matched A/C1 CPU re-encode control.** #19 re-encoded the same 109 frozen
+  dev queries on CPU at batch size one, reused the Phase 2b GPU catalog
+  vectors and kept the judgment pool fixed. A and C1 had 3 and 5 unjudged
+  top-ten pairs, respectively. The control uses the same paired resampling
+  count and seed as Phase 2b.
+  [CPU control report](https://github.com/ThreeMonth03/depositarAI-research/blob/8c24cad/reports/embedding-c2-chunk.md#L63-L85)
 - **CPU query latency.** Warm the common eight-thread llama.cpp Q8_0 runtime
   and replay 109 queries in the same order. Nearest-rank percentiles include
   tokenization and request overhead. The public summary contains arm
@@ -23,9 +35,9 @@ Its training data is described in the [B-v4 data card](../embedding/DATA_CARD.md
 - **Historical sealed evaluation.** The coordinator ranked vectors and
   checked pre-registered anchor@10 parity. The binary anchor interval
   below expresses the published paired bootstrap interval in units of
-  turns (75 observations). The historical recall aggregates are means of
-  per-turn anchor fractions, so they cannot be converted to raw recall
-  counts from the published results. [Coordinator aggregate](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7637047921)
+  turns (75 observations). Historical Recall@20 and Recall@50 were
+  measured as macro recall (means of per-turn anchor fractions). A count-based
+  statistic is unavailable from those aggregates. [Coordinator aggregate](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7637047921)
   · [Held-out scoring code](../embedding/holdout.py)
 
 ## Required metrics
@@ -38,25 +50,31 @@ arm percentiles. The historical sealed section uses counts only.
 | --- | --- | --- | --- | --- |
 | nDCG@10, dev vectors | 75.81% | 81.45% | +5.65 pp [+1.33, +10.28] | 103 turns |
 | MRR@10, dev vectors | not measured — absent from final dev scoring | not measured — absent from final dev scoring | not measured — absent from final dev scoring | not measured — no MRR denominator reported |
-| Anchor@1, dev vectors | not measured — final dev evaluation used cutoff 10 | not measured — final dev evaluation used cutoff 10 | not measured — final dev evaluation used cutoff 10 | 91 eligible anchored turns |
+| Anchor@1, Phase 2b dev vectors | not measured — Phase 2b scored Anchor@10 | not measured — Phase 2b scored Anchor@10 | not measured — Phase 2b scored Anchor@10 | 91 eligible anchored turns |
+| Anchor@1, matched CPU query re-encode with fixed judgment pool | 71.43% | 75.82% | +4.40 pp [−4.40, +13.19] | 91 turns |
 | Anchor@10, dev vectors | 90.11% | 93.41% | +3.30 pp [0.00, +7.69] | 91 turns |
 | Recall@20, dev vectors | 88.51% | 92.25% | +3.74 pp [+1.10, +6.90] | 103 turns |
 | Recall@50, dev vectors | 93.11% | 94.71% | +1.61 pp [−1.85, +5.22] | 103 turns |
-| Per-language breakdown, dev vectors | not measured — final report only pools cross-language turns | not measured — final report only pools cross-language turns | not measured — per-language pairs unavailable | not measured — per-language denominators unavailable |
+| Per-language breakdown, Phase 2b dev vectors | not measured — computed, arm aggregates unavailable | not measured — computed, arm aggregates unavailable | not measured — computed, paired deltas and CIs unavailable | not measured — computed, per-metric denominators unavailable |
+| nDCG@10, pooled cross-language dev | 66.31% | 91.31% | +25.00 pp (CI not measured — interval unavailable) | 2 turns |
+| Anchor@10, pooled cross-language dev | 100% | 100% | 0.00 pp (CI not measured — interval unavailable) | 2 turns |
+| Recall@20, pooled cross-language dev | 100% | 100% | 0.00 pp (CI not measured — interval unavailable) | 2 turns |
+| Recall@50, pooled cross-language dev | 100% | 100% | 0.00 pp (CI not measured — interval unavailable) | 2 turns |
 | Query latency p50 | 72.5 ms | 73.5 ms | +1.0 ms (CI not measured — paired timings not published) | 109 queries |
 | Query latency p95 | 111.1 ms | 106.1 ms | −5.0 ms (CI not measured — paired timings not published) | 109 queries |
 | Index size | not measured — matched index bytes not reported | not measured — matched index bytes not reported | not measured — no paired index sizes | not measured — no index-size comparison |
 | #499 dev end-to-end anchor@10 | not measured — no matched #698 API result published | not measured — no matched #698 API result published | not measured — no matched #698 API result published | not measured — no matched #698 API result published |
 | Sealed historical anchor@10, vectors | 67/75 | 67/75 | 0 turns [−4, +4] | 75 turns |
-| Sealed historical recall@20, vectors | not measured — public aggregate is macro recall without raw counts | not measured — public aggregate is macro recall without raw counts | not measured — no recall counts to compare | 75 turns |
-| Sealed historical recall@50, vectors | not measured — public aggregate is macro recall without raw counts | not measured — public aggregate is macro recall without raw counts | not measured — no recall counts to compare | 75 turns |
+| Sealed historical recall@20, vectors | not measured — count-based statistic unavailable, macro recall measured | not measured — count-based statistic unavailable, macro recall measured | not measured — count-based difference and interval unavailable | 75 turns |
+| Sealed historical recall@50, vectors | not measured — count-based statistic unavailable, macro recall measured | not measured — count-based statistic unavailable, macro recall measured | not measured — count-based difference and interval unavailable | 75 turns |
 | Sealed graded test, vectors and end to end | pending (#821) | pending (#821) | pending (#821) | 75 planned search turns |
 | Run-to-run variance | not measured — one frozen base | not measured — one training seed | not measured — no repeat comparison | not measured — no repeat set |
 
-The pooled cross-language dev slice had 2 turns. Its nDCG@10 was 66.31%
-for A and 91.31% for C1. Anchor@10, recall@20 and recall@50 were 100%
-for both arms. The report gives no per-language intervals.
-[Phase 2b slice results](phase-2b.md#訓練擬合與開發集表現)
+The scorer computed per-language arm means and denominators for Anchor@10,
+nDCG@10, Recall@20 and Recall@50, plus paired differences and intervals.
+The published Phase 2b report gives the pooled cross-language point estimates.
+[Per-language scorer](../embedding/pool.py)
+· [Phase 2b slice results](phase-2b.md#訓練擬合與開發集表現)
 
 ## Acceptance and adoption
 

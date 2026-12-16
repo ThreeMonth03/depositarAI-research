@@ -43,10 +43,14 @@ Those are v1 counts before the final 37 exclusions.
 The in-house construction method derives catalog queries from titles and
 same-record tags or field terms, keeping the corresponding metadata as the
 positive. Ready-made QA and retrieval sources supply their own linked
-positives. Candidate negatives come from the same portal using character
-trigram BM25 and base-encoder cosine, with eligibility rules such as
-differences in place, year or publisher. This gives near matches for
-catalog-specific constraints. [Builder](build.py) · [Mining code](mine.py)
+positives. Candidate negatives come from the same portal. The lexical
+component uses BM25 term-frequency saturation and length normalization
+with `k1 = 1.2` and `b = 0.75`. It indexes normalized character trigrams
+from the title and document text, and uses the smoothed IDF
+`ln((N + 1) / (df + 0.5))` for each distinct query term. The miner combines
+this score with base-encoder cosine and eligibility rules such as differences
+in place, year or publisher. [Robertson and Zaragoza, *BM25 and Beyond*](https://doi.org/10.1561/1500000019)
+· [Builder](build.py) · [Mining code](mine.py)
 
 ## Preprocessing and filtering
 
@@ -69,9 +73,19 @@ sealed screen removed 0 pairs. The newest-100 mirror recheck found 0 of the
 888 v3 negatives, and the Phase 2 dataset-ID check found zero positive or
 negative overlaps with that subset.
 
-Dedicated project probe contamination screening for B-v4 was not reported.
-The public-split probe studied possible base-model overlap with Arm R sources
-and was inconclusive. [Coordinator screen summary](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7622446687)
+Research #19 retrospectively screened the B-v4 query population using
+the digest-verified original whole-document arm. The coordinator flagged
+100 probe near-duplicate query rows out of 8,150 and reported zero held-out
+drops. Applying the exclusions removed 111 positive pairs and 9 explicit
+negatives from each refit arm, leaving 8,919 pairs and 653 explicit negatives
+across 8,050 query rows per arm. The archived C1 checkpoint was trained on the
+original 9,030 pairs before this screen.
+[#19 coordinator aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/19#issuecomment-7692009809)
+· [Refit input verification](https://github.com/ThreeMonth03/depositarAI-research/blob/8c24cad/embedding/chunk_screen.py#L98-L104)
+
+The earlier public-split probe studied possible base-model overlap with
+Arm R sources and was inconclusive.
+[Historical deduplication aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7622446687)
 · [Dedup code](dedup.py) · [Public-split study](../reports/phase-2b.md)
 
 ## Digests

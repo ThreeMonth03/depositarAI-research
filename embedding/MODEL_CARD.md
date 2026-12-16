@@ -34,10 +34,14 @@ candidate matrix. The effective batch is 64 with micro-batches of 4 to fit
 the GPU while retaining cross-micro-batch negatives.
 [Loss and loop](train.py) · [Gradient cache](grad_cache.py)
 
-Update the FP32 text weights on B-v4 using AdamW, peak learning rate
-0.00002, weight decay 0.01, linear decay after 15 warmup steps, and seed
-499. The run used 48 query tokens and 192 document tokens, with 284 steps
-over two epochs. C1 is the first epoch. The fixed training-loss probe used
+PyTorch AdamW applies decoupled weight decay to the FP32 text weights
+on B-v4. The training loop disables foreach updates and uses a peak learning
+rate of 0.00002, weight decay 0.01, linear decay after 15 warmup steps, and
+seed 499. [Loshchilov and Hutter, *Decoupled Weight Decay Regularization*](https://arxiv.org/abs/1711.05101)
+· [Optimizer and schedule](train.py)
+
+The run used 48 query tokens and 192 document tokens, with 284 steps over
+two epochs. C1 is the first epoch. The fixed training-loss probe used
 64 four-pair batches sampled from B-v4 and scored before training and
 after each epoch. The probe loss went from 0.16003 to 0.01004 at C1. The
 epoch-1 checkpoint was selected on dev before the sealed run because it

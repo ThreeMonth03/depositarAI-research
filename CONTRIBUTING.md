@@ -119,7 +119,10 @@ paired candidate-minus-base difference with a 95% bootstrap confidence
 interval, and sample size (`n`). Record the pairing and resampling unit,
 resample count and seed. For comparisons of percentiles, bootstrap the
 difference in arm percentiles using paired samples. Specify the units and
-the subset or denominator for each metric.
+the subset or denominator for each metric. For a starting layout, copy the
+[embedding evaluation table](reports/c1-evaluation.md#required-metrics) or
+the [scope evaluation table](reports/scopeft-r16-evaluation.md#required-metrics)
+and replace the results with those for your own comparison.
 
 Keep every required row and fill every cell. Use `not measured — <reason>`
 for unavailable evidence and `pending (#issue)` for an active gate. If
