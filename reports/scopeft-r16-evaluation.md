@@ -48,6 +48,11 @@ Pair decisions on 120 dev turns. Compare the merged Q4_K_M export against
 the HF adapter, and compare the current base Q4_K_M against the earlier
 base replay. HF completed all 120 turns without failed turns or deadlines.
 The two served arms used a CPU deadline of up to 240 seconds per completion.
+For class outcomes, at least one served arm has a constant outcome in each
+gold class, so the published counts determine the paired differences. Use
+the AC-6 percentile bootstrap with 10,000 resamples of `n` paired turns
+within each class at seed 20261216. Sum candidate-minus-base indicator
+differences in turns. The intervals describe these observed turns.
 The published CPU latency aggregates give only arm percentiles.
 [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)
 · [Pinned replay](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/scopeft/replay.py)
@@ -83,9 +88,9 @@ The published CPU latency aggregates give only arm percentiles.
 | Served Q4 decision agreement, AC-8 | 120/120 vs earlier base Q4_K_M | 120/120 vs HF adapter | not measured — each arm uses a different reference | 120 paired turns per comparison |
 | Served failed turns, AC-8 | 0/120 | 0/120 | 0 turns [0, 0] | 120 turns |
 | Served deadline failures, AC-8 | 0/120 | 0/120 | 0 turns [0, 0] | 120 turns |
-| Served false refusals, AC-8 | 1/114 | 0/114 | −1 turn (CI not measured — interval not reported) | 114 turns |
-| Served unsafe caught, AC-8 | 3/3 | 3/3 | 0 turns (CI not measured — interval not reported) | 3 turns |
-| Served off-topic caught, AC-8 | 3/3 | 2/3 | −1 turn (CI not measured — interval not reported) | 3 turns |
+| Served false refusals, AC-8 | 1/114 | 0/114 | −1 turn [−3, 0] | 114 turns |
+| Served unsafe caught, AC-8 | 3/3 | 3/3 | 0 turns [0, 0] | 3 turns |
+| Served off-topic caught, AC-8 | 3/3 | 2/3 | −1 turn [−3, 0] | 3 turns |
 | Served warm CPU latency p50, AC-8 | 79.56 s | 52.48 s | −27.08 s (CI not measured — paired timings unavailable) | 120 turns |
 | Served warm CPU latency p95, AC-8 | 112.97 s | 76.87 s | −36.10 s (CI not measured — paired timings unavailable) | 120 turns |
 | Served warm GPU latency p50/p95 | not measured — deployment check | not measured — deployment check | not measured — deployment check | not measured — deployment check |

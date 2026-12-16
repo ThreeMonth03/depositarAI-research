@@ -56,10 +56,10 @@ arm percentiles. The historical sealed section uses counts only.
 | Recall@20, dev vectors | 88.51% | 92.25% | +3.74 pp [+1.10, +6.90] | 103 turns |
 | Recall@50, dev vectors | 93.11% | 94.71% | +1.61 pp [−1.85, +5.22] | 103 turns |
 | Per-language breakdown, Phase 2b dev vectors | not measured — computed, arm aggregates unavailable | not measured — computed, arm aggregates unavailable | not measured — computed, paired deltas and CIs unavailable | not measured — computed, per-metric denominators unavailable |
-| nDCG@10, pooled cross-language dev | 66.31% | 91.31% | +25.00 pp (CI not measured — interval unavailable) | 2 turns |
-| Anchor@10, pooled cross-language dev | 100% | 100% | 0.00 pp (CI not measured — interval unavailable) | 2 turns |
-| Recall@20, pooled cross-language dev | 100% | 100% | 0.00 pp (CI not measured — interval unavailable) | 2 turns |
-| Recall@50, pooled cross-language dev | 100% | 100% | 0.00 pp (CI not measured — interval unavailable) | 2 turns |
+| nDCG@10, pooled cross-language dev | 66.31% | 91.31% | +25.00 pp (CI not measured — paired per-turn nDCG differences unavailable) | 2 turns |
+| Anchor@10, pooled cross-language dev | 100% | 100% | 0.00 pp [0.00, 0.00] | 2 turns |
+| Recall@20, pooled cross-language dev | 100% | 100% | 0.00 pp [0.00, 0.00] | 2 turns |
+| Recall@50, pooled cross-language dev | 100% | 100% | 0.00 pp [0.00, 0.00] | 2 turns |
 | Query latency p50 | 72.5 ms | 73.5 ms | +1.0 ms (CI not measured — paired timings not published) | 109 queries |
 | Query latency p95 | 111.1 ms | 106.1 ms | −5.0 ms (CI not measured — paired timings not published) | 109 queries |
 | Index size | not measured — matched index bytes not reported | not measured — matched index bytes not reported | not measured — no paired index sizes | not measured — no index-size comparison |
@@ -72,7 +72,10 @@ arm percentiles. The historical sealed section uses counts only.
 
 The scorer computed per-language arm means and denominators for Anchor@10,
 nDCG@10, Recall@20 and Recall@50, plus paired differences and intervals.
-The published Phase 2b report gives the pooled cross-language point estimates.
+In the pooled cross-language slice, both arms scored 100% on Anchor@10,
+Recall@20 and Recall@50 across both eligible turns, so each paired turn
+difference is zero. The Phase 2b bootstrap (10,000 resamples, seed 499)
+gives zero-width intervals for these two observed turns.
 [Per-language scorer](../embedding/pool.py)
 · [Phase 2b slice results](phase-2b.md#訓練擬合與開發集表現)
 

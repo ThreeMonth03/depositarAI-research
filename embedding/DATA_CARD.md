@@ -47,9 +47,10 @@ positives. Candidate negatives come from the same portal. The lexical
 component uses BM25 term-frequency saturation and length normalization
 with `k1 = 1.2` and `b = 0.75`. It indexes normalized character trigrams
 from the title and document text, and uses the smoothed IDF
-`ln((N + 1) / (df + 0.5))` for each distinct query term. The miner combines
-this score with base-encoder cosine and eligibility rules such as differences
-in place, year or publisher. [Robertson and Zaragoza, *BM25 and Beyond*](https://doi.org/10.1561/1500000019)
+`ln((N + 1) / (df + 0.5))` for each distinct query term. The miner selects
+eligible candidates from separate BM25 and base-encoder cosine rankings.
+Eligibility considers differences such as place, year or publisher.
+[Robertson and Zaragoza, *BM25 and Beyond*](https://doi.org/10.1561/1500000019)
 · [Builder](build.py) · [Mining code](mine.py)
 
 ## Preprocessing and filtering
