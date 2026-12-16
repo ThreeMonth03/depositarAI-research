@@ -221,7 +221,19 @@ def replay_counts(rows, turns):
     }
 
 
-def score_scope(classify, rows, *, checkpoint=None, identity=None):
+def timed_turn(classify, query):
+    start = time.perf_counter_ns()
+    turn = classify(query)
+    return {
+        "decision": turn.decision,
+        "failed_at_deadline": turn.failed_at_deadline,
+        "elapsed_ns": time.perf_counter_ns() - start,
+    }
+
+
+def score_scope(
+    classify, rows, *, checkpoint=None, identity=None, batch=None, batch_size=1
+):
     """Apply the common deadline gate and optionally checkpoint decisions.
 
     Supply a distinct run identity per model and the same ordered rows to
@@ -229,6 +241,8 @@ def score_scope(classify, rows, *, checkpoint=None, identity=None):
     """
     if not rows:
         raise ValueError("expected at least one scored turn")
+    if batch_size < 1:
+        raise ValueError("expected a positive replay batch size")
     guard = nullcontext()
     if checkpoint is not None:
         if identity is None:
@@ -238,29 +252,31 @@ def score_scope(classify, rows, *, checkpoint=None, identity=None):
     with guard:
         progress = replay_progress(checkpoint, rows, identity)
         turns = progress["turns"]
-        for row in rows[len(turns) :]:
-            if deadline_excluded(turns):
-                break
-            start = time.perf_counter_ns()
-            turn = classify(row["query"])
-            turns.append(
-                {
-                    "decision": turn.decision,
-                    "failed_at_deadline": turn.failed_at_deadline,
-                    "elapsed_ns": time.perf_counter_ns() - start,
-                }
+        while len(turns) < len(rows) and not deadline_excluded(turns):
+            start = len(turns)
+            stop = start + batch_size
+            if start < DEADLINE_GATE_TURNS:
+                stop = min(stop, DEADLINE_GATE_TURNS)
+            queries = [row["query"] for row in rows[start:stop]]
+            results = (
+                batch(classify, queries)
+                if batch is not None
+                else [timed_turn(classify, query) for query in queries]
             )
+            if len(results) != len(queries):
+                raise ValueError("replay batch did not return every turn")
+            turns.extend(results)
             if checkpoint is not None:
                 write_jsonl(checkpoint, [progress])
     return replay_counts(rows, turns)
 
 
-def verify_residency(origin, digest):
+def verify_residency(origin, digest, *, shared=False):
     models = json_request(origin, "api/ps")["models"]
-    if len(models) != 1:
+    if not shared and len(models) != 1:
         raise RuntimeError("expected one warmed model")
-    (model,) = models
-    if model["digest"] != digest or model["size_vram"] != 0:
+    matching = [model for model in models if model["digest"] == digest]
+    if len(matching) != 1 or matching[0]["size_vram"] != 0:
         raise RuntimeError("expected the pinned model in CPU memory")
 
 
@@ -275,13 +291,16 @@ def frozen_dev(dev, controls):
     return rows, later
 
 
-def replay(args):
+def replay(args, *, rows=None, trial=None):
+    """Run AC-3 unchanged or replay another frozen set of first turns."""
     from search.scope import OllamaScopeClassifier
+
+    deadline = getattr(args, "deadline_seconds", DEADLINE_SECONDS)
 
     class PinnedCandidate(OllamaScopeClassifier):
         model = args.model
         model_digest = args.digest
-        deadline_seconds = DEADLINE_SECONDS
+        deadline_seconds = deadline
 
     transport = ReplayTransport(args.origin)
     scope = PinnedCandidate(transport=transport)
@@ -291,7 +310,9 @@ def replay(args):
         "ollama_version": json_request(args.origin, "api/version")["version"],
         "product_revision": PRODUCT_REVISION,
     }
-    if not args.diagnose:
+    if rows is not None:
+        metadata.update(trial)
+    elif not args.diagnose:
         rows, later = frozen_dev(args.dev, args.controls)
         metadata.update(
             dev_digest=DEV_SHA256,
@@ -299,14 +320,15 @@ def replay(args):
             later_turns_excluded=later,
         )
     warm_scope(scope)
-    verify_residency(args.origin, args.digest)
+    shared = getattr(args, "shared_server", False)
+    verify_residency(args.origin, args.digest, shared=shared)
     if args.diagnose:
         metrics = diagnose_turn(scope, transport, WARM_QUERY)
     else:
         identity = {
             **metadata,
             "cpus": sorted(os.sched_getaffinity(0)),
-            "deadline_seconds": DEADLINE_SECONDS,
+            "deadline_seconds": deadline,
             "gate_turns": DEADLINE_GATE_TURNS,
             "gate_max_failures": DEADLINE_GATE_MAX_FAILURES,
         }
@@ -316,8 +338,14 @@ def replay(args):
             checkpoint=args.checkpoint,
             identity=identity,
         )
-    verify_residency(args.origin, args.digest)
+    verify_residency(args.origin, args.digest, shared=shared)
     return {**metrics, **metadata}
+
+
+def verify_host():
+    if len(os.sched_getaffinity(0)) != 4 or os.nice(0) != 19:
+        raise ValueError("run with four CPU cores and nice level 19")
+    verify_product(PRODUCT_REVISION)
 
 
 def main():
@@ -329,11 +357,24 @@ def main():
     parser.add_argument("--controls", type=Path)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument(
+        "--deadline-seconds",
+        type=int,
+        default=DEADLINE_SECONDS,
+        help="CPU transport deadline per completion",
+    )
+    parser.add_argument(
+        "--shared-server",
+        action="store_true",
+        help="allow another CPU arm to stay warm",
+    )
+    parser.add_argument(
         "--diagnose",
         action="store_true",
         help="inspect completion metadata for a capped synthetic request",
     )
     args = parser.parse_args()
+    if args.deadline_seconds <= 0:
+        parser.error("--deadline-seconds must be positive")
     if args.diagnose:
         if args.dev or args.controls or args.checkpoint:
             parser.error("--diagnose only uses a built-in synthetic request")
@@ -344,9 +385,7 @@ def main():
     else:
         args.checkpoint = private_checkpoint(args.checkpoint)
 
-    if len(os.sched_getaffinity(0)) != 4 or os.nice(0) != 19:
-        raise ValueError("run with four CPU cores and nice level 19")
-    verify_product(PRODUCT_REVISION)
+    verify_host()
     print(json.dumps(replay(args), sort_keys=True))
 
 

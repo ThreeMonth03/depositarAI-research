@@ -46,7 +46,7 @@ def load_text_model(snapshot, *, nf4):
     return model
 
 
-def build_adapter(snapshot, *, nf4=True):
+def build_adapter(snapshot, *, nf4=True, alpha=32, dropout=0.0):
     """Load the text backbone and return a trainable, saveable PEFT model."""
     from peft import (
         get_peft_model,
@@ -69,7 +69,8 @@ def build_adapter(snapshot, *, nf4=True):
         LoraConfig(
             task_type="CAUSAL_LM",
             r=16,
-            lora_alpha=32,
+            lora_alpha=alpha,
+            lora_dropout=dropout,
             target_modules=list(PROJECTIONS),
         ),
     )

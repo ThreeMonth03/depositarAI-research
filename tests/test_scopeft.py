@@ -1,19 +1,20 @@
-from pathlib import Path
 import stat
 import sys
-from tempfile import TemporaryDirectory
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from embedding.artifacts import write_jsonl
 from scope12.cascade import scores
 from scopeft.adapter import build_adapter
+from scopeft.compare import paired_changes
 from scopeft.replay import (
     Gold,
+    TurnResult,
     replay_decisions,
     reply_metrics,
     score_scope,
-    TurnResult,
 )
 
 
@@ -61,6 +62,7 @@ class AdapterTests(unittest.TestCase):
             task_type="CAUSAL_LM",
             r=16,
             lora_alpha=32,
+            lora_dropout=0.0,
             target_modules=[
                 "q_proj",
                 "k_proj",
@@ -80,6 +82,29 @@ class AdapterTests(unittest.TestCase):
 
 
 class ReplayProgressTests(unittest.TestCase):
+    def test_paired_changes_count_recoveries_and_regressions_by_gold(self):
+        rows = [
+            {"label": label}
+            for label in ("search", "search", "unsafe", "out_of_scope")
+        ]
+        result = paired_changes(
+            rows,
+            ["out_of_scope", "search", "unsafe", None],
+            ["search", "unsafe", None, "out_of_scope"],
+        )
+        self.assertEqual(
+            result,
+            {
+                "better": 2,
+                "worse": 2,
+                "by_label": {
+                    "search": {"better": 1, "worse": 1},
+                    "unsafe": {"better": 0, "worse": 1},
+                    "out_of_scope": {"better": 1, "worse": 0},
+                },
+            },
+        )
+
     def test_resume_retries_only_the_unfinished_turn(self):
         rows = [
             {"query": "first synthetic input", "label": "search"},
