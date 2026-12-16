@@ -30,33 +30,31 @@
 - 型別優先補在 資料契約、跨模組介面與重要狀態。舊型別寫法在相關修改時整理，
   不為形式一致而一次要求整個專案通過 strict type checking。
 
-Python lint 使用 `requirements-test.lock` 固定的 Ruff 與 Vulture。
-`ruff.toml` 啟用 `E4`、`E7`、`E9`、`F`、`E501` 與 bugbear（`B`）。
-`B023` 檢查閉包對迴圈變數的使用，沿用產品庫目前的例外。
-新增規則須另提變更，說明實際收益。
+## Lint 與 CI
 
-先在 repository 外建立並啟用 Python virtual environment，再安裝 lock 中的 lint 工具：
+在 repository 外建立 Python 3.12 或 3.13 的 virtual environment。Linux x86-64
+使用與 CI 相同的固定版本和雜湊。
 
 ```sh
 python3 -m venv "$RESEARCH_LINT_ENV"
 . "$RESEARCH_LINT_ENV/bin/activate"
-python3 -m pip install --no-deps --require-hashes -r requirements-test.lock
+python3 -m pip install --no-deps --require-hashes --only-binary=:all: -r requirements-test.lock
+bash scripts/ci/install-static-tools.sh "$RESEARCH_LINT_ENV/bin"
 make lint
+BASE_SHA="$(git merge-base HEAD origin/main)" make lint-import-order
+make audit-dependencies
 ```
 
-`make lint` 執行 Ruff check、formatter check、Vulture 與 McCabe 複雜度檢查，
-不修改來源或安裝套件。需要明確套用格式時執行 `python3 -m ruff format .`，
-再檢查 diff。CI 使用同一個入口及根目錄設定。
-
-所有 Python 函式強制通過 McCabe 複雜度 10（Ruff `C901`），新檔案不需登記
-即納入。超過時依責任拆分，例如把可獨立說明的檢查或請求抽成函式，
-或改用依事件分派的小函式，不加 `noqa`、分數基準或整批忽略規則。
-
-未使用的 import 與區域變數由 Ruff 的 `F401`、`F841` 檢查。
-Vulture 阻擋信心為 100 的未使用參數與無法執行的程式。標準函式庫要求保留的
-override／callback 參數如需個別例外，須說明對應介面，不能全域略過。
-低信心結果可供人工整理，不能直接作為刪除依據。工具只看靜態名稱引用，
-整個功能是否仍被使用，須另查入口與動態載入。
+- `make lint` 執行 Ruff formatter check、Vulture（100% 信心）、Import Linter、
+  ShellCheck、actionlint 和 yamllint。YAML 檢查語法與重複鍵。
+- Ruff 使用 `E4`、`E7`、`E9`、`F`、`E501`、`B`（沿用 `B023` 例外）、
+  `PIE` 和 `C90`。McCabe 上限為 10，所有 Python 函式均適用。
+  需要套用格式時執行 `python3 -m ruff format .`，再檢查 diff。
+- Import Linter 維持 embedding、reranker 與 scope 程式的依賴方向。
+- Ruff `I` 以 Git 的比較版本為基準，只對新增或修改的行阻擋未排序的 import。
+  修改 import 時一併排序。PR 以目標分支版本為基準，push 以前一版為基準。
+- OSV-Scanner 檢查兩個需求檔中固定的 Python 套件版本。
+  Vulture 的低信心結果可供人工複查；刪除模組前仍須查入口與動態載入。
 
 ## 註解與 docstring
 
