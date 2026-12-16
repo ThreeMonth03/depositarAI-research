@@ -6,7 +6,7 @@
 
 ## 發布前必查
 
-- 不提交評測題目、qrels、保留集內容、逐題輸出或從它們推導出的文字。報告只放彙總數字與 turn key。
+- 不提交評測題目、qrels、保留集內容、逐題輸出或從它們推導出的文字。報告只放彙總數字，保留集只公布計數。
 - 不提交訓練資料、向量、模型權重、MLflow runs、壓縮檔或大型資料檔。`.gitignore` 不是唯一防線：提交前看 `git status` 與 diff。
 - 不寫主機名稱、內部 IP、帳號、絕對路徑、憑證、token 或 SSH 設定。路徑用環境變數（例如 `RESEARCH_DATA_DIR`）或未提交的本機設定。
 - 不寫個人動機或與研究無關的個人資訊。
@@ -23,7 +23,9 @@
 - 一個 Issue 對應一個可驗證的研究成果：假設、資料、指標、停止規則與驗收條件先寫清楚。
 - 每次實驗記錄程式版本、設定、資料與權重的 SHA-256，以及結果。MLflow 使用本機檔案後端。
 - 報告寫在 `reports/`，說明實際跑了哪些驗證、哪些仍未知。
-- 訓練出的模型要進產品時，在產品 repository 開 Issue，連回報告與可重現的 commit。
+- 訓練出的模型版本需要完整的模型卡、資料卡與評估報告，才能提出產品採用；
+  在產品 repository 的 Issue 連回三份文件、確切 checkpoint SHA-256 與可重現的 commit。
+  指標表依 [採用規則](CONTRIBUTING.md#proposing-a-trained-model-for-adoption) 填寫。
 - Commit 保持小而有邏輯；PR 使用 squash merge。
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for Issue, sub-issue and PR examples,
