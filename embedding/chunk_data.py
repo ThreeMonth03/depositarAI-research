@@ -108,10 +108,9 @@ def write_recipe(path, pairs_sha256, *, pairs=None, document_tokens=CAP):
 
 
 def prepare(pairs, model, output):
-    from transformers import AutoTokenizer
-
     from search.catalog.embedding import document_text
     from search.operations.catalog.chunks import split
+    from transformers import AutoTokenizer
 
     original = tomllib.loads(RECIPE.read_text(encoding="utf-8"))["training"]
     source_hash = sha256(private_file(pairs))

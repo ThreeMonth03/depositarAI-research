@@ -60,6 +60,9 @@ contrastive denominator.
 
 ## Training
 
+The training and dev comparison used the
+[experiment source at `8c24cad`](https://github.com/ThreeMonth03/depositarAI-research/commit/8c24cad65d6c858216eb13aaa176a1eb992898fb).
+
 Both arms completed the two-epoch fits on a GTX 1080 Ti. Wall time includes model loading, training loss probes and checkpoint serialization. Peak memory is the maximum recorded by the PyTorch CUDA allocator across both epochs. The evaluation used the epoch-one Q8_0 exports.
 
 | Arm | Wall time (min) | Peak reserved (GiB) | Peak allocated (GiB) |
