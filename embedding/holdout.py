@@ -1,4 +1,4 @@
-"""Run the coordinator's anchor-only evaluation against the Phase 2 catalog."""
+"""Score private held-out retrieval rankings and emit aggregate results."""
 
 import argparse
 import hashlib
@@ -19,16 +19,23 @@ from contextlib import (
 from pathlib import Path
 from types import SimpleNamespace
 
-from embedding.artifacts import private_file, product_window, sha256
+from embedding.artifacts import jsonl, private_file, product_window, sha256
 from embedding.evaluate import (
     CONFIG,
     corpus_inputs,
+    load_qrels,
     one_record,
     query_prompts,
     read_json,
     vector_artifact,
 )
-from embedding.metrics import bootstrap, mean_scores, rank
+from embedding.metrics import (
+    bootstrap,
+    by_turn,
+    mean_scores,
+    paired_question_bootstrap,
+    rank,
+)
 from embedding.retrieve import (
     DIMENSIONS,
     LlamaEncoder,
@@ -40,9 +47,16 @@ from embedding.retrieve import (
 ARMS = ("A", "C1", "C2")
 LEVELS = ("easy", "medium", "hard", "no_answer", "off_topic")
 METRICS = ("anchor_at_10", "recall_at_20", "recall_at_50")
+GRADED_METRICS = ("ndcg_at_10", "recall_at_10", "anchor_at_10")
 PINS = CONFIG["holdout"]
 BATCH = 8
 PORT = 38867
+
+
+class UnjudgedPairs(ValueError):
+    def __init__(self, counts: dict[str, int]):
+        super().__init__()
+        self.counts = counts
 
 
 def normalize_query(value):
@@ -127,6 +141,8 @@ def load_queries(args):
     queries = queries_from_deck(deck)
     prompts = query_prompts(queries)
     if deck["split"] == "dev":
+        if args.work is None:
+            raise ValueError
         match_dev_freeze(
             queries,
             prompts,
@@ -226,7 +242,7 @@ def encode(prompts, options):
 def rank_arms(args, options, queries, prompts):
     corpus, offsets = load_catalog(args.bakeoff)
     rankings = {}
-    for arm in ARMS:
+    for arm in args.arms:
         product_window()
         docs, options.weights = load_documents(
             args, arm, options.tokenizer_sha256
@@ -283,6 +299,100 @@ def aggregate(queries, rankings):
     }
 
 
+def read_rankings(path, queries, arms):
+    """Read private per-turn JSONL in the format written by write_rankings."""
+    keys = {query["key"] for query in queries}
+    rankings = {arm: {} for arm in arms}
+    seen = set()
+    for row in jsonl(private_file(path)):
+        key, ranks = row["key"], row["ranks"]
+        if key not in keys or key in seen or rankings.keys() - ranks.keys():
+            raise ValueError
+        seen.add(key)
+        for arm in arms:
+            datasets = ranks[arm]
+            if (
+                not isinstance(datasets, list)
+                or any(
+                    not isinstance(item, str) or not item for item in datasets
+                )
+                or len(datasets) != len(set(datasets))
+            ):
+                raise ValueError
+            rankings[arm][key] = datasets
+    if seen != keys:
+        raise ValueError
+    return rankings
+
+
+def unjudged_counts(queries, stages, arms):
+    # Count a pair once per arm even if it appears in both stages.
+    return {
+        arm: len(
+            {
+                (query["key"], dataset)
+                for rankings in stages.values()
+                for query in queries
+                for dataset in rankings[arm][query["key"]][:10]
+                if dataset not in query["grades"]
+            }
+        )
+        for arm in arms
+    }
+
+
+def graded_stage(queries, rankings):
+    keys = [query["key"] for query in queries]
+    scores = {arm: by_turn(queries, items) for arm, items in rankings.items()}
+    means = {
+        arm: mean_scores(values, keys, metrics=GRADED_METRICS)
+        for arm, values in scores.items()
+    }
+    for metrics in means.values():
+        metrics["success_at_10"] = metrics.pop("anchor_at_10")
+    base = scores["A"]
+    comparisons = {}
+    for arm, candidate in scores.items():
+        if arm != "A":
+            comparisons[f"{arm}-A"] = {
+                "ndcg_at_10": paired_question_bootstrap(base, candidate, keys),
+                "success_at_10_delta_turns": sum(
+                    (candidate[key]["anchor_at_10"] or 0)
+                    - (base[key]["anchor_at_10"] or 0)
+                    for key in keys
+                ),
+            }
+    return {"turns": len(keys), "arms": means, "paired_bootstrap": comparisons}
+
+
+def graded_report(args, queries, vectors, qrels):
+    queries = [
+        {**query, "grades": qrels.get(query["key"], {})} for query in queries
+    ]
+    stages = {"vector_stage": vectors}
+    if args.end_to_end_rankings:
+        stages["end_to_end"] = read_rankings(
+            args.end_to_end_rankings, queries, args.arms
+        )
+    counts = unjudged_counts(queries, stages, args.arms)
+    if any(counts.values()) and not args.allow_unjudged_as_zero:
+        raise UnjudgedPairs(counts)
+
+    report = {
+        stage: graded_stage(queries, rankings)
+        for stage, rankings in stages.items()
+    }
+    if (
+        args.allow_unjudged_as_zero
+        or "end_to_end" not in stages
+        or len(args.arms) != 2
+    ):
+        report["decision_use"] = "not for adoption decisions"
+    if args.allow_unjudged_as_zero:
+        report["unjudged_pairs"] = counts
+    return report
+
+
 @contextmanager
 def open_output(path):
     path = path.expanduser().absolute()
@@ -315,7 +425,9 @@ def write_rankings(directory, queries, rankings):
                 key = query["key"]
                 row = {
                     "key": key,
-                    "ranks": {a: rankings[a][key] for a in ARMS},
+                    "ranks": {
+                        arm: items[key] for arm, items in rankings.items()
+                    },
                 }
                 print(json.dumps(row, ensure_ascii=False), file=stream)
         os.replace(
@@ -348,17 +460,28 @@ def quiet():
 
 def arguments(argv):
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    for name in (
-        "questions",
-        "work",
-        "baseline-work",
-        "bakeoff",
-        "private-output",
-    ):
+    for name in ("questions", "private-output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    parser.add_argument("--arms", nargs=3, choices=ARMS, required=True)
+    for name in ("work", "baseline-work", "bakeoff", "qrels"):
+        parser.add_argument(f"--{name}", type=Path)
+    parser.add_argument("--vector-rankings", type=Path)
+    parser.add_argument("--end-to-end-rankings", type=Path)
+    parser.add_argument("--allow-unjudged-as-zero", action="store_true")
+    parser.add_argument("--arms", nargs="+", choices=ARMS, required=True)
     args = parser.parse_args(argv)
-    if set(args.arms) != set(ARMS):
+    arms = set(args.arms)
+    if "A" not in arms or len(arms) < 2 or len(arms) != len(args.arms):
+        raise ValueError
+    if args.qrels is None and (
+        arms != set(ARMS)
+        or args.allow_unjudged_as_zero
+        or args.vector_rankings
+        or args.end_to_end_rankings
+    ):
+        raise ValueError
+    if args.vector_rankings is None and not all(
+        (args.work, args.baseline_work, args.bakeoff)
+    ):
         raise ValueError
     return args
 
@@ -372,15 +495,29 @@ def main(argv=None):
             code = "E_OUTPUT"
             with open_output(args.private_output) as directory:
                 code = "E_RUNTIME"
-                options = encoder_options(args)
+                options = (
+                    None if args.vector_rankings else encoder_options(args)
+                )
                 code = "E_INPUT"
                 queries, prompts = load_queries(args)
+                qrels = load_qrels(args.qrels) if args.qrels else None
                 code = "E_EVALUATION"
-                rankings = rank_arms(args, options, queries, prompts)
-                report = json.dumps(aggregate(queries, rankings))
+                rankings = (
+                    read_rankings(args.vector_rankings, queries, args.arms)
+                    if args.vector_rankings
+                    else rank_arms(args, options, queries, prompts)
+                )
+                report = (
+                    graded_report(args, queries, rankings, qrels)
+                    if qrels is not None
+                    else aggregate(queries, rankings)
+                )
                 code = "E_OUTPUT"
                 write_rankings(directory, queries, rankings)
-        print(report)
+        print(json.dumps(report))
+    except UnjudgedPairs as error:
+        print(json.dumps(error.counts), file=sys.stderr)
+        return 2
     except (Exception, SystemExit, KeyboardInterrupt):
         print(code, file=sys.stderr)
         return 2

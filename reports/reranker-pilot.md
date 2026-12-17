@@ -50,6 +50,10 @@ in 8 primary pools with a judged positive and in the supplemental pool. Across
 both snapshots, zero pools had judgments for every candidate. Coverage leaves
 small effects uncertain and is insufficient for the AC-2 gate.
 
+## Reproduction
+
+The pilot code, configuration and runbook are in [`archive/10`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/10/reranker).
+
 ## Stop decision
 
 Two starts ended before the first optimizer step. The third completed the

@@ -1,5 +1,0 @@
-[loss]
-ranking = "pairwise"
-hard_negative_use = "ordering_only"
-hard_negative_pair = "group_positive"
-hard_negative_binary_weight = 0.0
