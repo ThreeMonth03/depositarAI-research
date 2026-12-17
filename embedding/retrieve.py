@@ -5,6 +5,7 @@ import gzip
 import json
 import os
 import socket
+import statistics
 import subprocess
 import time
 import urllib.request
@@ -177,6 +178,10 @@ def vectorize(model, texts, args):
     import numpy as np
 
     sequences, order = token_order(model, texts)
+    durations = []
+    if args.query_latency:
+        for index in order[:5]:
+            model.batch([sequences[index]])
     temporary = args.output.with_suffix(".tmp")
     start = time.monotonic()
     vectors = np.lib.format.open_memmap(
@@ -186,7 +191,10 @@ def vectorize(model, texts, args):
         if args.device == "cpu":
             wait_for_cpu_window()
         indices = order[begin : begin + args.batch]
+        batch_start = time.perf_counter()
         vectors[indices] = model.batch([sequences[index] for index in indices])
+        if args.query_latency:
+            durations.append((time.perf_counter() - batch_start) * 1000)
         if begin % (args.batch * 50) == 0:
             print(f"{begin + len(indices)}/{len(texts)}", flush=True)
     vectors.flush()
@@ -194,6 +202,11 @@ def vectorize(model, texts, args):
     temporary.replace(args.output)
     print(
         f"{len(texts)} vectors in {time.monotonic() - start:.1f}s", flush=True
+    )
+    return (
+        {"query_p50_ms": statistics.median(durations)}
+        if args.query_latency
+        else {}
     )
 
 
@@ -206,9 +219,16 @@ def main():
     parser.add_argument("tokenizer", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--batch", type=int, default=8)
+    parser.add_argument(
+        "--query-latency",
+        action="store_true",
+        help="record warm single-query p50 for pretokenized CPU requests",
+    )
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--server", nargs="+", required=True)
     args = parser.parse_args()
+    if args.query_latency and (args.device != "cpu" or args.batch != 1):
+        parser.error("query latency requires CPU and batch size 1")
     verify_host(args.device)
     private_directory(args.output.parent)
     if not (1 <= args.batch <= 32) or args.output.exists():
@@ -217,7 +237,7 @@ def main():
     with args.output.with_suffix(".log").open("w", encoding="utf-8") as log:
         model = LlamaEncoder(args, log)
         try:
-            vectorize(model, texts, args)
+            timing = vectorize(model, texts, args)
         finally:
             model.close()
     write_jsonl(
@@ -230,6 +250,7 @@ def main():
                 "tokenizer_sha256": sha256(args.tokenizer),
                 "vectors_sha256": sha256(args.output),
                 "rows": len(texts),
+                **timing,
             }
         ],
     )
