@@ -1,0 +1,314 @@
+"""Parsers and filters of the training set B-v5, on small made-up records."""
+
+import bz2
+import gzip
+import json
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+from unittest.mock import patch
+
+from embedding.bv5 import (
+    candidates,
+    documents,
+    fetch,
+    human,
+    mkqa,
+    pairs,
+    questions,
+    sampling,
+    sources,
+    wikipedia,
+)
+
+
+def zipped(path, rows):
+    text = "".join(json.dumps(row) + "\n" for row in rows)
+    path.write_bytes(gzip.compress(text.encode()))
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+
+class SourceTests(Folder):
+    def test_taiwan_keeps_columns_as_file_text_and_no_contact(self):
+        path = self.root / "export.csv"
+        path.write_text(
+            "資料集識別碼,資料集名稱,資料集描述,提供機關,授權方式,服務分類,"
+            "檔案格式,主要欄位說明,提供機關聯絡人姓名\n"
+            "7,雨量,每日雨量,氣象署,第1版,天氣,CSV;JSON;CSV,站名;雨量,王小明\n",
+            encoding="utf-8-sig",
+        )
+        (row,) = sources.taiwan(path)
+        self.assertEqual((row["id"], row["tags"]), ("7", ["天氣"]))
+        self.assertEqual(
+            [(file["format"], file["description"]) for file in row["files"]],
+            [("CSV", "站名 雨量"), ("JSON", "")],
+        )
+        self.assertNotIn("王小明", json.dumps(row, ensure_ascii=False))
+
+    def test_ckan_takes_the_license_of_the_files_if_the_record_has_none(self):
+        file = {
+            "name": "a",
+            "format": "PDF",
+            "description": None,
+            "license_id": "cc-by",
+            "author_email": "x@example.org",
+        }
+        row = {
+            "id": "1",
+            "name": "slug",
+            "title": "川",
+            "notes": "水位",
+            "organization": None,
+            "resources": [file, file],
+            "tags": [{"display_name": "水"}],
+        }
+        path = self.root / "page.json"
+        path.write_text(json.dumps({"result": {"results": [row]}}))
+        (found,) = sources.ckan(path)
+        self.assertEqual(found["license"], "cc-by")
+        self.assertEqual(found["name"], "slug")
+        self.assertNotIn("example.org", json.dumps(found))
+
+    def test_datacite_uses_only_abstracts(self):
+        item = {
+            "doi": "10.1/x",
+            "titles": [{"title": "Tides"}],
+            "descriptions": [
+                {"description": "Heights.", "descriptionType": "Abstract"},
+                {"description": "Ask Ann.", "descriptionType": "Other"},
+            ],
+            "publisher": "Zenodo",
+            "subjects": [{"subject": "sea"}],
+            "formats": ["nc"],
+        }
+        path = self.root / "page.json"
+        path.write_text(json.dumps({"data": [{"attributes": item}]}))
+        (row,) = sources.datacite(path)
+        self.assertEqual(row["notes"], "Heights.")
+
+    def test_datagov_keeps_only_text_with_an_open_license(self):
+        rows = [
+            {
+                "id": key,
+                "title": "T",
+                "description": "D",
+                "attribution": text,
+                "data_fields": {"tags": [], "Publisher": "P"},
+                "data": [{"data_format": "csv"}],
+            }
+            for key, text in (
+                ("a", '"T" licensed under U.S. Government Work'),
+                ("b", '"T" licensed under Other'),
+                ("c", None),
+            )
+        ]
+        path = self.root / "e.bz2"
+        path.write_bytes(
+            bz2.compress("\n".join(map(json.dumps, rows)).encode())
+        )
+        self.assertEqual([r["id"] for r in sources.datagov(path)], ["a"])
+        self.assertEqual(len(list(sources.datagov(path, licensed=False))), 3)
+
+    def test_topics_join_the_text_with_the_grades(self):
+        (self.root / "ntcir-e-test-topics.tsv").write_text("T1\train data\n")
+        (self.root / "ntcir-e-test-qrels.txt").write_text("T1 a L2\nT1 b L0\n")
+        self.assertEqual(
+            sources.topics(self.root, "e", "test"),
+            {"rain data": [("a", 2), ("b", 0)]},
+        )
+
+    def test_a_snapshot_has_the_same_bytes_each_time(self):
+        digests = set()
+        for name in ("a", "b"):
+            path = self.root / f"{name}.jsonl"
+            path.write_text('{"id": 1}\n')
+            digests.add(fetch.sha256(fetch.compress(path)))
+        self.assertEqual(len(digests), 1)
+
+    def test_a_pinned_file_with_another_hash_is_refused(self):
+        name = next(iter(fetch.CONFIG["files"]))
+        (self.root / name).write_text("changed")
+        with self.assertRaisesRegex(ValueError, "another hash"):
+            fetch.pinned(self.root, name)
+
+
+class RuleTests(unittest.TestCase):
+    def test_personal_data(self):
+        for text, kinds in (
+            ("write to a.b@example.org", ["e-mail"]),
+            ("電話 02-2345-6789", ["phone"]),
+            ("聯絡人：某某", ["contact"]),
+            ("Contact: Jane", ["contact"]),
+            ("2019-2020 rainfall, 10.5281/zenodo.0123456", []),
+            ("contact lenses in 2020", []),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(documents.personal(text), kinds)
+
+    def test_family_ignores_digits(self):
+        self.assertEqual(
+            sampling.family("x", "Rain 2019"), sampling.family("x", "Rain 5")
+        )
+        self.assertNotEqual(
+            sampling.family("x", "Rain"), sampling.family("y", "Rain")
+        )
+
+    def test_language(self):
+        for text, language, style, wrong in (
+            ("台北雨量", "zh", "keywords", False),
+            ("台北の雨量", "zh", "sentence", True),
+            ("東京 降水量", "ja", "keywords", False),
+            ("東京降水量", "ja", "sentence", True),
+            ("rain for the city", "en", "sentence", False),
+            ("regen in het westen van de stad", "nl", "sentence", False),
+            ("rain for the city", "nl", "sentence", True),
+        ):
+            with self.subTest(text=text, language=language):
+                self.assertEqual(
+                    questions.wrong_language(text, language, style), wrong
+                )
+        self.assertTrue(questions.foreign_characters("气温数据", "zh"))
+
+    def test_questions(self):
+        row = {
+            "title": "Water quality of the northern lakes",
+            "language": "en",
+            "style": "sentence",
+        }
+        for text, reason in (
+            ("Where can people swim without getting ill?", None),
+            ("water quality of the northern lakes", "copies the title"),
+            ("What does this dataset say of lakes?", "talks about the record"),
+            ("Is the lake clean?\nYes", "no single line"),
+            ("Ask a@example.org for the lake", "personal data"),
+            ("湖の水質は？", "wrong language"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(questions.reject(row, text), reason)
+
+    def test_near_titles(self):
+        near = candidates.NearTitles(["Annual rainfall in the north"])
+        self.assertIn("Annual rainfall in the North.", near)
+        self.assertNotIn("Annual snowfall of Norway", near)
+
+
+class HumanTests(Folder):
+    def test_names_lose_the_bracket_that_gives_them_away(self):
+        lead = (
+            "南屯區（英語：Nantun District）位於臺中市。" + "此區有農地。" * 20
+        )
+        zipped(
+            self.root / "names.jsonl.gz",
+            [
+                {
+                    "id": str(index),
+                    "title": f"南屯區{index}",
+                    "text": lead,
+                    "en": "Nantun District (Taichung)",
+                    "ja": None,
+                }
+                for index in range(5)
+            ],
+        )
+        with patch.object(human.chunks, "split", lambda text: [text]):
+            found = human.names(self.root)
+        self.assertEqual(found[0]["query"], "Nantun District Taichung")
+        self.assertNotIn("Nantun", found[0]["document"]["text"])
+        self.assertEqual(found[0]["document"]["family"][:13], "wikipedia/zh/")
+
+    def test_mkqa_needs_a_title_and_the_answer_in_the_passage(self):
+        def question(key, query, answer):
+            return {
+                "example_id": key,
+                "query": query,
+                "answers": {"en": [{"type": "entity", "text": answer}]},
+                "queries": {"zh_tw": "問", "ja": "問い", "nl": "vraag"},
+            }
+
+        zipped(
+            self.root / "q.gz",
+            [
+                question(1, "who sings", "Ann Lee"),
+                question(2, "who paints", "Bob Ray"),
+            ],
+        )
+        with gzip.open(self.root / "t.gz", "wt") as stream:
+            stream.write("Blue_Song\nBlue\n")
+        table = [
+            {"query": "Who sings", "answer": "Blue Song is sung by Ann Lee."},
+            {"query": "Who paints", "answer": "Blue Song is a painting."},
+        ]
+        with patch.object(mkqa.parquet, "read_table") as read:
+            read.return_value.to_pylist.return_value = table
+            (row,) = mkqa.rows(
+                self.root / "q.gz", self.root / "p", self.root / "t.gz"
+            )
+        self.assertEqual(
+            (row["id"], row["title"], row["text"]),
+            ("1", "Blue Song", "is sung by Ann Lee."),
+        )
+
+    def test_the_wiki_client_asks_only_once(self):
+        client = wikipedia.Client("test", self.root / "raw")
+        with patch.object(client, "ask", return_value=b'{"a": 1}') as ask:
+            for _ in range(2):
+                self.assertEqual(client.get("https://x", b=2), {"a": 1})
+        ask.assert_called_once()
+
+
+class PairTests(unittest.TestCase):
+    def pair(self, query, key="a", text="Lakes", pool="p"):
+        doc = {"id": key, "family": key, "title": "T", "text": text}
+        return human.pair("s", "en", query, doc, pool)
+
+    def test_repeated_and_unsafe_pairs_are_dropped(self):
+        counts = Counter()
+        found = list(
+            pairs.cleaned(
+                [
+                    self.pair("lake water"),
+                    self.pair("Lake  Water", "b", "Other", "q"),
+                    self.pair("river water", "c", "Lakes"),
+                    self.pair("ask me", "d", "Mail x@example.org"),
+                ],
+                counts,
+            )
+        )
+        self.assertEqual([row["query"] for row in found], ["lake water"])
+        self.assertEqual(
+            counts,
+            {
+                ("s", "kept"): 1,
+                ("s", "repeated"): 2,
+                ("s", "personal data"): 1,
+            },
+        )
+
+    def test_a_question_without_a_pass_isnt_used(self):
+        row = {
+            "source": "s",
+            "id": "1",
+            "language": "en",
+            "style": "sentence",
+            "title": "Lakes of the north",
+            "text": "Depth and size",
+        }
+        good = {"text": "How deep are lakes in the north?", "reason": None}
+        bad = {"text": "x", "reason": "failed the check"}
+        for tries, size in (([good, bad], 1), ([bad], 0)):
+            answer = {"source": "s", "id": "1", "tries": tries}
+            found = list(pairs.written([row], [answer], Counter()))
+            self.assertEqual(len(found), size)
+        with self.assertRaisesRegex(ValueError, "other records"):
+            list(pairs.written([row], [{**answer, "id": "2"}], Counter()))
+
+
+if __name__ == "__main__":
+    unittest.main()
