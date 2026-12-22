@@ -15,6 +15,12 @@ The sub-issue itself must link its parent. -->
 <!-- Explain the final change with a small diff, code block, diagram or
 sanitized screenshot where useful. Mention any agreed scope adjustment. -->
 
+## References
+
+<!-- Required for research. List every paper used: authors, exact title and
+link, what this work takes from it, and what differs. Write "in-house method"
+for anything built here. Remove this section for other work. -->
+
 ## Results
 
 <!-- Map acceptance criteria to actual checks and results for this source.

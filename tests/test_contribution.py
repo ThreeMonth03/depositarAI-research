@@ -692,6 +692,49 @@ class ContributionTests(unittest.TestCase):
                     (0, {"status": "passed", "issues": []}), (code, result)
                 )
 
+    def references_verdict(self, kind, text, label="research"):
+        build = pr_body if kind == "pull_request" else issue_body
+        changes = {} if text is None else {"References": text}
+        event = self.event(kind=kind, body=build(**changes))
+        event[kind]["labels"] = [{"name": "priority:P3"}, {"name": label}]
+        code, result, _ = self.cli(event, kind=kind)
+        return code, result["issues"]
+
+    def test_research_work_needs_a_paper_or_an_in_house_method(self):
+        for kind, code in (
+            ("pull_request", "pr_references_missing"),
+            ("issue", "issue_references_missing"),
+        ):
+            for text in (
+                "[InfoNCE](https://arxiv.org/abs/1807.03748)",
+                "https://aclanthology.org/D16-1264/",
+                "https://example.test/proceedings/overview.pdf",
+                "https://doi.org/10.1214/ss/1177013815",
+                "doi:10.1561/1500000019",
+                "The chunk choice is an In-house\nmethod.",
+            ):
+                with self.subTest(kind=kind, text=text):
+                    self.assertEqual(
+                        (0, []), self.references_verdict(kind, text)
+                    )
+            for text in (
+                None,
+                "",
+                "_No response_",
+                "InfoNCE and AdamW",
+                "https://github.com/example/project/issues/7",
+                "<!-- in-house method -->",
+                "```text\nhttps://arxiv.org/abs/1807.03748\n```",
+            ):
+                with self.subTest(kind=kind, text=text):
+                    self.assertEqual(
+                        (1, [code]), self.references_verdict(kind, text)
+                    )
+            with self.subTest(kind=kind, label="tooling"):
+                self.assertEqual(
+                    (0, []), self.references_verdict(kind, None, "area:ci")
+                )
+
     def test_invalid_metadata_and_empty_github_body_use_exit_one(self):
         for body in ("", pr_body(Method="TODO"), None):
             with self.subTest(body=body):
