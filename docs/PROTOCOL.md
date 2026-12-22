@@ -33,6 +33,7 @@ found no error in the published dev scores, but they found that:
 | Validation | 200 new questions in 100 families | Every choice: recipe, epoch, data mix |
 | Dev | The questions of #499: 31 families | One comparison for each finalist. It supports the result but doesn't decide, because the first round was designed with it |
 | Test | 300 new questions in 150 families, sealed | One run: the final recipe against the base |
+| Public check | The test topics of NTCIR-16 Data Search 2, graded by people outside this study | One run together with the test set. It is secondary and never decides |
 | Old held-out | The sealed part of #499 | Only the product decision in ThreeMonth03/depositarAI#698 |
 
 A **family** is a group of questions with the same intent or the same target dataset.
@@ -67,8 +68,16 @@ format, and at least a third share no important word with the title of the targe
 fusion, are pooled and shuffled. They are graded before a score is shown. One Claude and
 one Codex judge grade each pair (0, 1 or 2) without seeing the system or the other
 grade. A third judgment settles differences. The report gives the agreement. **No person
-has graded anything, and every report says so.** Agreement between two models shows that
-the grades are consistent, not that they are right.
+has graded the questions of this study, and every report says so.** Agreement between
+two models shows that the grades are consistent, not that they are right.
+
+**The public check** is the only part with grades from people. Three crowd workers
+graded each English pair of NTCIR-16 and five each Japanese pair. Their agreement was
+only moderate (0.44 and 0.47), and the searches are for government statistics, not for
+this catalog. Only datasets with a grade are ranked, because the grades cover the
+results of other systems. The training set contains none of these topics, no dataset
+that is relevant to them, and no dataset with nearly the same title. The base model may
+have seen this collection before; we can't check that.
 
 ## 2. Training data
 
@@ -78,6 +87,10 @@ the grades are consistent, not that they are right.
   are random, with a limit for each publisher and each family of similar titles. "The
   first 6,000 results" isn't a sample.
 - Column names of tables don't count as tags.
+- The set covers every language with at least five records of real text in the catalog,
+  if a source with a clear licence exists. The question sets only measure Chinese,
+  English and Japanese, and the report says so.
+- No text contains the name of a contact person, an e-mail address or a phone number.
 - Most queries for catalog records are whole sentences. A local open-weight model writes
   them from the record and may not copy the title. Before they are used, two blind
   judges check 200 random pairs. The set is used only if at most 11 are bad: then the
@@ -143,7 +156,8 @@ The total is about 104 hours. With two hard negatives in the final recipe it is 
 new data before stage 1. It computes no score. The training set has at most 15,000
 pairs, so that the plan fits. A run starts only if its expected time still fits. If time
 runs out, the last ablations are left out, and the report says so. Stages 1 to 4 are
-never shortened.
+never shortened. Writing the questions and choosing the hard negatives isn't part of
+this budget. It has its own limit of 16 hours, and the report gives the real time.
 
 The **ablations** change one thing in the final recipe. They compare three seeds with
 three seeds on the validation set:
@@ -164,16 +178,16 @@ the pairs and the choice of negatives. The report calls it that.
 
 1. The **winner** of the search is the recipe with the best validation score after stage
    2. After stage 3, it becomes the final recipe if the interval of its lead over the
-   C2-chunk recipe, over three seeds each, is above zero. If not, the C2-chunk recipe is
-   the final one.
+      C2-chunk recipe, over three seeds each, is above zero. If not, the C2-chunk recipe
+      is the final one.
 2. **"Fine-tuning improves vector search on new questions that language models wrote
    from catalog records and graded"** is the full sentence that the study can support.
    It needs an interval above zero for the final recipe against the base **on the test
    set**. This is the only primary test. The test scores all three seeds in one run,
    because the claim is about the recipe and not about one lucky fit.
-3. Dev, the baselines and the ablations are secondary. Holm's method corrects them in
-   two groups: comparisons with baselines, and ablations. If dev and test disagree, the
-   report says so, and the test counts.
+3. Dev, the public check, the baselines and the ablations are secondary. Holm's method
+   corrects them in two groups: comparisons with the base and other baselines, and
+   ablations. If dev and test disagree, the report says so, and the test counts.
 4. **"Fine-tuning improves the product"** needs the end-to-end comparison in
    ThreeMonth03/depositarAI#698. Vector scores never support this sentence. The product
    candidate is the seed with the median validation score, named before the test set is
@@ -220,8 +234,18 @@ seeds.
 | Holm, [A Simple Sequentially Rejective Multiple Test Procedure](https://www.jstor.org/stable/4615733) | Correction for several tests |
 | Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815) | Intervals; here whole families are resampled |
 | Cormack et al., [Reciprocal rank fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114) | Fusion with BM25 |
+| Kato et al., [A Test Collection for Ad-hoc Dataset Retrieval](https://doi.org/10.1145/3404835.3463261) | The public check (NTCIR Data Search) |
+| Bonifacio et al., [InPars: Data Augmentation for Information Retrieval using Large Language Models](https://arxiv.org/abs/2202.05144) | Training questions written by a language model |
+| Dai et al., [Promptagator: Few-shot Dense Retrieval From 8 Examples](https://arxiv.org/abs/2209.11755) | The same |
+| Qu et al., [RocketQA: An Optimized Training Approach to Dense Passage Retrieval for Open-Domain Question Answering](https://arxiv.org/abs/2010.08191) | A reranker removes hard negatives that may be relevant |
 | Gebru et al., [Datasheets for Datasets](https://arxiv.org/abs/1803.09010) | The data card |
 | Mitchell et al., [Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993) | The model card |
 
 In-house method: ranking a dataset by its best chunk, the overlap screens, and the
 grading by two model families.
+
+## Changes
+
+| Date | Change | Reason |
+| --- | --- | --- |
+| 2026-12-22 | The public check, the rule for languages, the rule for personal data and the separate limit for data work were added. | The plan for the training data showed that they were missing. No new score existed yet. |
