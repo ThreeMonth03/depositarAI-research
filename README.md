@@ -1,27 +1,111 @@
 # depositar AI research
 
-[depositar AI](https://github.com/ThreeMonth03/depositarAI) 的模型訓練。
-這裡只放需要訓練模型的研究：訓練資料流程、訓練程式、設定與彙總報告。
+This repository holds the model training for
+[depositar AI](https://github.com/ThreeMonth03/depositarAI), a search assistant for
+an open data catalog. It contains the code that builds training data, the training
+code, the settings, and the reports.
 
-不需要訓練的研究留在產品 repository，例如調整現有模型的對話流程與提示、資料清洗、排序規則，以及現成模型的評比與更換。
+Work that trains no model stays in the product repository: prompts, data cleaning,
+ranking rules, and comparisons of ready-made models.
 
-訓練出的模型要進產品時，會在產品 repository 開 Issue，附上這裡的報告連結與可重現的版本。
+## Current state
 
-## 範圍
+| Study | Result | Where to read |
+| --- | --- | --- |
+| Embedding model, second round | Open. The protocol is fixed before the first new training run. | [#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26), [protocol](docs/PROTOCOL.md) |
+| Embedding model, first round | The fine-tuned models rank better than the base model on our development questions. The product still uses the base model. The reports say what this result can't show. | [C1](reports/c1-evaluation.md), [C2-chunk](reports/embedding-c2-chunk.md), [data card](embedding/DATA_CARD.md), [model card](embedding/MODEL_CARD.md) |
+| Scope classifier for the first question of a conversation | Finished. The product uses this model since [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861). | [Report](reports/scopeft.md), [model card](scopeft/MODEL_CARD.md), [data card](scopeft/DATA_CARD.md) |
+| Small scope classifier | Stopped. The small models missed the targets. | [Report](reports/scope12.md) |
+| Reranker | Stopped. The trained models ranked worse than the one in the product. | [Pilot](reports/reranker-pilot.md), [distillation](reports/reranker-distillation.md) |
 
-- `embedding/`：catalog 領域的向量模型微調。
-- `reports/`：每次訓練實驗的彙總報告，只含彙總數字與可公開的方法說明。
-- `tools/`：共用的檢查與輔助程式。
+The code of the finished and stopped studies is no longer on `main`:
 
-## 不放在這裡的東西
+| Tag | Code |
+| --- | --- |
+| [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round) | The first embedding round and the scope classifier |
+| [`archive/12`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/12/scope12) | The small scope classifier with its training program |
+| [`archive/13`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/13/reranker) | The reranker distillation with its training program |
+| [`archive/10`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/10/reranker) | The data code and settings of the reranker pilot |
 
-- 評測題目、標準答案（qrels）、保留集（held-out）與逐題輸出。題目一旦公開，分數就不再可信。
-- 訓練資料、向量、模型權重與實驗紀錄（MLflow runs）。它們存在研究機器上，報告只記檔名與 SHA-256。
-- 主機名稱、內部位址、帳號與絕對路徑。路徑一律由環境變數或本機設定檔提供。
+## What is where
 
-## 實驗原則
+| Folder | Content |
+| --- | --- |
+| `embedding/` | The embedding study: training data, training, export, retrieval and scoring |
+| `reports/` | One report for each experiment, with totals only |
+| `docs/` | The protocol, and templates for data cards and model cards |
+| `scopeft/` | The two cards of the scope classifier |
+| `scripts/` | The training script for the GPU machine, and the checks for CI |
+| `tests/` | Tests on small made-up examples. They need no GPU and no private file. |
 
-- 只用非中國開發、且基底模型也非中國開發的模型；授權須允許公開產品使用。
-- 訓練資料不得來自任何評測題。由公開 catalog metadata 反寫的查詢，先與評測題比對去重才可使用。
-- 每個實驗先寫明假設、指標與停止規則，再開始跑；沒有明顯改善就停。
-- 指標與產品 repository 的 #499 評測集一致，最後由協調者以未公開的保留集確認。
+## Set up
+
+You need Linux on x86-64, Git, Make and
+[uv](https://docs.astral.sh/uv/getting-started/installation/). `uv.lock` fixes the
+version of every package. uv also downloads Python 3.12 if it is missing.
+
+```sh
+git clone https://github.com/ThreeMonth03/depositarAI-research
+cd depositarAI-research
+make test
+```
+
+The packages are split into groups, one for each job:
+
+| Group | Job |
+| --- | --- |
+| `cpu` | Encoding and scoring on a CPU, and the tests |
+| `train` | Training on an Nvidia card with CUDA 12.6 |
+| `data` | Building the training sets |
+| `checks` | Lint, types and coverage |
+
+`cpu` and `train` contain different builds of PyTorch, so an environment has one or
+the other. For example, `uv sync --group train` prepares a training machine.
+
+`make lint` and `make audit` also need shellcheck, actionlint and osv-scanner. These
+commands install the versions that CI uses and make them available in this shell:
+
+```sh
+bash scripts/ci/install-static-tools.sh "$HOME/.local/bin"
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+## Run a step
+
+Each step is one program. `uv run` starts it with the packages of its group:
+
+```sh
+uv run --group data python -B -m embedding.build --help
+uv run --group train python -B -m embedding.train --help
+```
+
+The [C2-chunk report](reports/embedding-c2-chunk.md#reproduction) lists all steps of
+the last experiment in order.
+
+Nobody outside can repeat the first round today:
+
+- **Training data.** It comes from live data portals. The downloaded files aren't
+  published, and no script here fetches them. The
+  [data card](embedding/DATA_CARD.md#rebuilding) gives the details.
+- **Questions and grades.** They stay private, because published questions could end
+  up in training data. A score would then mean nothing.
+- **Weights.** They aren't published. The reports give their SHA-256.
+
+The second round has to solve the first point. See
+[#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26).
+
+## Rules
+
+- **Never in this repository:** evaluation questions, grades, results for single
+  questions, training data, vectors, weights, host names, internal addresses and
+  absolute paths.
+- **Training data never comes from an evaluation question.** Every training set is
+  compared with the question sets, and matching rows are removed.
+- **The plan comes first.** Each experiment states its question, its metrics and its
+  stopping rule before it runs.
+- **Base models** come from developers outside China, and their licence allows use in a
+  public product.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains Issues and pull requests,
+[STYLE.md](STYLE.md) the code style, and [SECURITY.md](SECURITY.md) what may be
+published.
