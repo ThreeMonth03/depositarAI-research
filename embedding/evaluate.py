@@ -16,7 +16,7 @@ from embedding.artifacts import (
     write_jsonl,
 )
 from embedding.metrics import language_directions, query_language, rank
-from embedding.model import document_prompt, query_prompt
+from embedding.prompts import document_prompt, query_prompt
 from embedding.retrieve import DIMENSIONS, read_texts, verify_host
 
 CONFIG = tomllib.loads(Path(__file__).with_name("evaluation.toml").read_text())

@@ -16,7 +16,8 @@ from embedding.artifacts import (
     sha256,
     write_jsonl,
 )
-from embedding.model import Encoder, document_prompt, query_prompt
+from embedding.model import Encoder
+from embedding.prompts import document_prompt, query_prompt
 
 CONFIG = Path(__file__).with_name("phase2.toml")
 

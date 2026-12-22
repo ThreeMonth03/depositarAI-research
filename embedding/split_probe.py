@@ -21,7 +21,7 @@ from embedding.artifacts import (
 )
 from embedding.catalog import normalized
 from embedding.mine import BM25
-from embedding.model import document_prompt, query_prompt
+from embedding.prompts import document_prompt, query_prompt
 from embedding.retrieval import contains_answer
 from embedding.retrieve import LlamaEncoder, verify_host
 from embedding.train import batches

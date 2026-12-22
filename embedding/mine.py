@@ -14,7 +14,8 @@ from embedding.artifacts import (
     write_jsonl,
 )
 from embedding.catalog import grams, normalized, similar
-from embedding.model import Encoder, document_prompt, query_prompt
+from embedding.model import Encoder
+from embedding.prompts import document_prompt, query_prompt
 
 
 def terms(text):
