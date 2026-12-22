@@ -1,0 +1,227 @@
+# Protocol of the embedding study
+
+This page is fixed before the first new training run. Before any new score is computed,
+a second file, `embedding/round2.toml`, fixes what this page leaves open: the hashes of
+the data and the question sets, the exact versions of all baselines, the 16 recipes, all
+seeds, the settings of BM25 and the fusion, and the text of the grading guide.
+
+A change made after a new score is known gets a date, a reason, and the label
+"exploratory". Its result can't support a claim of section 6. A run that crashes is
+repeated once with the same settings; if it crashes again, it counts as failed.
+
+**Question.** Does fine-tuning a small multilingual encoder on public data improve
+dataset search for this catalog? If so, which part of the recipe causes it?
+
+The first round (#1, #19) can't answer this. Four independent reviews on 2026-12-22
+found no error in the published dev scores, but they found that:
+
+- the dev set both selected the checkpoints and reported the gain;
+- only two recipes were tried, and the second one followed after the first missed its
+  target;
+- the ready-made data was never trained with the second recipe, so the gain can't be
+  credited to our own data;
+- in 65% of the training pairs, the query is copied word for word from the document;
+- the gain in vector search mostly disappears in a first estimate that adds keyword
+  search;
+- nobody outside can rebuild the training set.
+
+## 1. Sets
+
+| Set | Content | What it may be used for |
+| --- | --- | --- |
+| Training | Public data, version B-v5 (section 2). Ready-made question sets, Arm R, as the control. | Fitting |
+| Validation | 200 new questions in 100 families | Every choice: recipe, epoch, data mix |
+| Dev | The questions of #499: 31 families | One comparison for each finalist. It supports the result but doesn't decide, because the first round was designed with it |
+| Test | 300 new questions in 150 families, sealed | One run: the final recipe against the base |
+| Old held-out | The sealed part of #499 | Only the product decision in ThreeMonth03/depositarAI#698 |
+
+A **family** is a group of questions with the same intent or the same target dataset.
+Datasets with nearly the same title count as one target. Families are assigned to a set
+before a question is written. No family and no target dataset is in two sets. Training
+data is screened against all question sets, by text overlap and by title. The report
+gives the number of removed rows. All questions are complete in themselves; none needs
+an earlier message. A question isn't changed or removed after any system has answered
+it. (In #499, some dev questions were rewritten because keyword search already solved
+them. That makes keyword search look worse on dev than it is.)
+
+**Why these sizes.** In the first round, the scores of a fine-tuned model and the base
+differed by a standard deviation of 24 points for each question, and two recipes by 7 to
+13. A simulation with these values gives the chance that the test finds a true gain:
+
+| True gain on nDCG@10 | 150 test questions | 300 test questions |
+| --- | --- | --- |
+| 3 points | 26% | 48% |
+| 5 points | 59% | 84% |
+| 7 points | 85% | 99% |
+
+The validation set only has to rank recipes. With 200 instead of 300 questions, the
+chosen recipe is about 0.1 points worse on average.
+
+**Who writes the questions.** Two language models, Claude and Codex, each write half of
+the new questions from real catalog records. They don't see any search result. The
+languages follow the catalog and its users: about two thirds Traditional Chinese, the
+rest English, Japanese and mixed. At least a third contain a condition on time, place or
+format, and at least a third share no important word with the title of the target.
+
+**Who grades.** The top ten results of all compared systems, by vector search and after
+fusion, are pooled and shuffled. They are graded before a score is shown. One Claude and
+one Codex judge grade each pair (0, 1 or 2) without seeing the system or the other
+grade. A third judgment settles differences. The report gives the agreement. **No person
+has graded anything, and every report says so.** Agreement between two models shows that
+the grades are consistent, not that they are right.
+
+## 2. Training data
+
+- One command downloads or reads pinned snapshots, builds the set, and prints its hash.
+  A second machine gets the same hash.
+- Each source has a licence, a version, a count, a language and a sampling rule. Samples
+  are random, with a limit for each publisher and each family of similar titles. "The
+  first 6,000 results" isn't a sample.
+- Column names of tables don't count as tags.
+- Most queries for catalog records are whole sentences. A local open-weight model writes
+  them from the record and may not copy the title. Before they are used, two blind
+  judges check 200 random pairs. The set is used only if at most 11 are bad: then the
+  upper end of the 95% interval is below 10%.
+- Hard negatives have the language of the query. A pair that may in truth be relevant is
+  dropped, and the error rate is measured on a new blind sample.
+- Queries and documents go through the same text functions as in the product.
+- The data card follows *Datasheets for Datasets*.
+
+## 3. Metrics
+
+- **Primary:** nDCG@10 of vector search. Each dataset scores as its best chunk.
+- **Always next to it:** the same after equal-weight fusion with BM25, recall of known
+  relevant datasets at 20 after fusion (the reranker sees 20 candidates), MRR@10,
+  success@10, and the primary metric for each language with its number of questions.
+- One scoring program serves all sets. During the search, a result without a grade
+  counts as zero, and the count is shown. A final comparison stops when a top-ten result
+  has no grade.
+- All arms of a comparison use the same number format: full precision during the search,
+  the served 8-bit format for the finalists.
+- **Intervals:** 95%, from 10,000 bootstrap samples of whole families. All arms and
+  seeds score the same families, so each sample draws the same families for all of them.
+  The scores of the seeds are averaged, and each seed is also shown.
+
+## 4. Baselines
+
+BM25; the unchanged base model; C1; the C2-chunk recipe on the new data; one more
+off-the-shelf encoder of similar size and one larger one; and a linear projection
+trained on the frozen vectors of the base. The last one shows how much a very cheap
+method gets.
+
+## 5. Hyperparameters
+
+| Setting | Values | Reason |
+| --- | --- | --- |
+| Learning rate | 5e-6 to 1e-4, log-uniform | 2e-5 is usual for encoders of this size |
+| Temperature | 0.01, 0.02, 0.03, 0.05 | E5 uses 0.01; the first round used 0.05 |
+| Hard negatives for each query | 0, 1, 2 | DPR: one helps much, a second hardly |
+| Effective batch | 64, 128 | More negatives; gradient caching keeps the memory constant. With 5,000 pairs, a batch of 256 leaves 20 steps for each epoch, so stage 1 would test the number of steps instead |
+| Stopping point | After epoch 1, 2 or 3 | Checkpoints of one fit. The learning rate always falls to zero over three epochs, so stopping after epoch 1 isn't the same as a one-epoch fit |
+
+Fixed: 384 tokens, AdamW with weight decay 0.01, 5% warm-up, all layers, the prompts of
+the product.
+
+**Search:** random search with successive halving. One recorded seed draws the 16
+recipes before the first run.
+
+| Stage | Runs | Data | Hours |
+| --- | --- | --- | --- |
+| 1 | 16 random recipes and the C2-chunk recipe | A random 5,000 pairs | 35 |
+| 2 | The best 4 and the C2-chunk recipe | All pairs | 22 |
+| 3 | The best 1 and the C2-chunk recipe, two more seeds each, up to the chosen epoch | All pairs | 11 |
+| 4 | Dev and test runs, baselines | | 6 |
+| 5 | Four ablations, three seeds each, in the order below | See below | 30 |
+
+The hours are for 15,000 training pairs with 300 tokens for each document, one hard
+negative on average, and a stop after epoch 2. They come from the measured speed of two
+earlier fits. Encoding the catalog takes 15 minutes for each checkpoint and is included.
+The total is about 104 hours. With two hard negatives in the final recipe it is about
+126 hours, and the last ablations don't fit.
+
+**Budget: 110 hours** on one GTX 1080 Ti. A short pilot measures the real speed on the
+new data before stage 1. It computes no score. The training set has at most 15,000
+pairs, so that the plan fits. A run starts only if its expected time still fits. If time
+runs out, the last ablations are left out, and the report says so. Stages 1 to 4 are
+never shortened.
+
+The **ablations** change one thing in the final recipe. They compare three seeds with
+three seeds on the validation set:
+
+1. **Data source:** Arm R against our data, both cut to the same 8,996 pairs and with
+   the same number of hard negatives. This needs six fits. Without equal sizes, it would
+   test the amount of data.
+2. **Hard negatives:** none. If the final recipe has none, then one.
+3. **Query style:** titles and keywords instead of written questions, for the same
+   records.
+4. **Length:** 192 tokens.
+
+They can find effects of about 2.5 to 4 points. A smaller difference is reported as "not
+measured", not as "no effect". The model has no dropout, so a seed changes the order of
+the pairs and the choice of negatives. The report calls it that.
+
+## 6. Decision
+
+1. The **winner** of the search is the recipe with the best validation score after stage
+   2. After stage 3, it becomes the final recipe if the interval of its lead over the
+   C2-chunk recipe, over three seeds each, is above zero. If not, the C2-chunk recipe is
+   the final one.
+2. **"Fine-tuning improves vector search on new questions that language models wrote
+   from catalog records and graded"** is the full sentence that the study can support.
+   It needs an interval above zero for the final recipe against the base **on the test
+   set**. This is the only primary test. The test scores all three seeds in one run,
+   because the claim is about the recipe and not about one lucky fit.
+3. Dev, the baselines and the ablations are secondary. Holm's method corrects them in
+   two groups: comparisons with baselines, and ablations. If dev and test disagree, the
+   report says so, and the test counts.
+4. **"Fine-tuning improves the product"** needs the end-to-end comparison in
+   ThreeMonth03/depositarAI#698. Vector scores never support this sentence. The product
+   candidate is the seed with the median validation score, named before the test set is
+   opened.
+
+**How often these rules are wrong.** The simulation assumes 70% agreement between the
+ranking with 5,000 pairs and with all pairs. We don't know the real value; stage 2 shows
+it for five recipes.
+
+| If in truth ... | then ... |
+| --- | --- |
+| all recipes are equally good | the search replaces the C2-chunk recipe in about 6% of studies |
+| recipes differ by 1 point (standard deviation) | the winner is truly better in 95%, and replaces the C2-chunk recipe in 37% |
+| recipes differ by 2 points | the winner is truly better in 98%, and replaces it in 78% |
+| fine-tuning doesn't help | the primary test claims a gain in about 3% |
+
+## 7. The report always contains
+
+- every run, also failed and stopped ones, with its settings and scores;
+- each seed, all ablations and all baselines;
+- the number of ungraded results, and each occasion on which dev or test was read;
+- examples of errors, described without quoting questions;
+- if nothing improves: the upper end of the interval, as "a gain above X points is
+  unlikely with this data and budget".
+
+## 8. Rebuild
+
+A lock file records the training environment. CI tests the loss, gradient caching,
+pooling, truncation and ranking on the CPU. An agent that didn't write the code rebuilds
+the data and one fit from the README alone, and its result lies within the spread of the
+seeds.
+
+## References
+
+| Paper | What this protocol takes from it |
+| --- | --- |
+| Bergstra and Bengio, [Random Search for Hyper-Parameter Optimization](https://www.jmlr.org/papers/v13/bergstra12a.html) | Random instead of grid search |
+| Jamieson and Talwalkar, [Non-stochastic Best Arm Identification and Hyperparameter Optimization](https://arxiv.org/abs/1502.07943) | Successive halving |
+| Karpukhin et al., [Dense Passage Retrieval for Open-Domain Question Answering](https://arxiv.org/abs/2004.04906) | Range for hard negatives and batch size |
+| Wang et al., [Text Embeddings by Weakly-Supervised Contrastive Pre-training](https://arxiv.org/abs/2212.03533) | Range for temperature and learning rate (E5) |
+| Gao et al., [Scaling Deep Contrastive Learning Batch Size under Memory Limited Setup](https://arxiv.org/abs/2101.06983) | Gradient caching |
+| van den Oord et al., [Representation Learning with Contrastive Predictive Coding](https://arxiv.org/abs/1807.03748) | The loss |
+| Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101) | The optimizer |
+| Holm, [A Simple Sequentially Rejective Multiple Test Procedure](https://www.jstor.org/stable/4615733) | Correction for several tests |
+| Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815) | Intervals; here whole families are resampled |
+| Cormack et al., [Reciprocal rank fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114) | Fusion with BM25 |
+| Gebru et al., [Datasheets for Datasets](https://arxiv.org/abs/1803.09010) | The data card |
+| Mitchell et al., [Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993) | The model card |
+
+In-house method: ranking a dataset by its best chunk, the overlap screens, and the
+grading by two model families.
