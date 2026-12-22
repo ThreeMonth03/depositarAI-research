@@ -140,6 +140,7 @@ def names(root):
     removed, or the pair would only teach to match strings. A name that is
     still in the lead is kept for at most one pair in five.
     """
+    convert = OpenCC("jp2t").convert
     hidden, visible = [], []
     for row in jsonl(root / "names.jsonl.gz"):
         first, stop, rest = clean(row["text"]).partition("。")
@@ -157,7 +158,9 @@ def names(root):
             clean(row["title"]),
             chunks.split(text)[0],
         )
-        found = normalized(query) in normalized(doc["title"] + doc["text"])
+        # "苓雅区" and "苓雅區" differ only in the form of a character.
+        name = normalized(convert(query))
+        found = name in normalized(doc["title"] + doc["text"])
         (visible if found else hidden).append(
             pair("names", language, query, doc, "wikipedia/zh")
         )

@@ -223,6 +223,15 @@ class HumanTests(Folder):
         self.assertNotIn("Nantun", found[0]["document"]["text"])
         self.assertEqual(found[0]["document"]["family"][:13], "wikipedia/zh/")
 
+    def test_a_name_in_other_characters_counts_as_visible(self):
+        row = {"title": "苓雅區", "text": "苓雅區位於高雄。" * 20, "en": None}
+        rows = [{**row, "id": str(i), "ja": "苓雅区"} for i in range(5)]
+        rows += [{**row, "id": "x", "ja": "リンヤー"}]
+        zipped(self.root / "names.jsonl.gz", rows)
+        with patch.object(human.chunks, "split", lambda text: [text]):
+            found = human.names(self.root)
+        self.assertEqual([pair["query"] for pair in found], ["リンヤー"])
+
     def test_mkqa_needs_a_title_and_the_answer_in_the_passage(self):
         def question(key, query, answer):
             return {
