@@ -106,6 +106,14 @@ SSH_COMMAND = re.compile(
 )
 QRELS = re.compile(rb"(?m)^[\w.-]+[ \t]+(?:Q0|0)[ \t]+[\w.-]+[ \t]+[0-9]+$")
 
+# The version of a package can look like a private address. In uv.lock, it is a
+# whole value or the second part of the file name of a public wheel.
+PACKAGE_VERSION = re.compile(
+    rb'(?m)^version = "(?P<value>[0-9.]+)"$'
+    rb"|https://(?:files\.pythonhosted\.org|download(?:-r2)?\.pytorch\.org)"
+    rb"/(?:[\w.-]+/)*\w+-(?P<file>[0-9.]+)-[\w.-]+\.whl"
+)
+
 
 def private_ipv6(value):
     for match in IPV6.finditer(value):
@@ -118,7 +126,21 @@ def private_ipv6(value):
     return False
 
 
-def private_details(value):
+def private_ipv4(value, lock):
+    versions = [
+        match.span("value" if match["value"] else "file")
+        for match in PACKAGE_VERSION.finditer(value if lock else b"")
+    ]
+    return any(
+        not any(
+            start <= match.start() and match.end() <= end
+            for start, end in versions
+        )
+        for match in PRIVATE_IPV4.finditer(value)
+    )
+
+
+def private_details(value, lock=False):
     if HOME_PATH.search(value):
         return "absolute home path"
     if any(
@@ -126,7 +148,7 @@ def private_details(value):
         for path in ABSOLUTE_PATH.finditer(value)
     ):
         return "absolute path"
-    if PRIVATE_IPV4.search(value):
+    if private_ipv4(value, lock):
         return "private IPv4 address"
     if private_ipv6(value):
         return "private IPv6 address"
@@ -164,6 +186,8 @@ def dataset_signature(payload):
                 (b'"question"', b'"answer"'),
                 (b'"query_id"', b'"doc_id"', b'"relevance"'),
                 (b'"turn_id"', b'"dataset_id"', b'"relevance"'),
+                (b'"key"', b'"ranks"'),
+                (b'"turns"', b'"undecidable"'),
                 (b'"id"', b'"title"', b'"text"'),
             )
         ):
@@ -171,7 +195,7 @@ def dataset_signature(payload):
     return None
 
 
-def content_violation(payload, fixture=False):
+def content_violation(payload, fixture=False, lock=False):
     if payload.startswith(ARCHIVE_HEADERS) or payload[257:262] == b"ustar":
         return "archive signature"
     if not fixture:
@@ -179,7 +203,7 @@ def content_violation(payload, fixture=False):
             return "binary or data signature"
         if reason := dataset_signature(payload):
             return reason
-    return private_details(payload)
+    return private_details(payload, lock)
 
 
 def git(*args):
@@ -202,10 +226,11 @@ def scan(revision, base):
             reason = path_violation(path, int(size) if kind == b"blob" else 0)
             if reason is None and kind == b"blob":
                 fixture = path.startswith(b"tests/fixtures/")
-                key = object_id, fixture
+                lock = path == b"uv.lock"
+                key = object_id, fixture, lock
                 if key not in checked:
                     payload = git("cat-file", "blob", object_id.decode())
-                    checked[key] = content_violation(payload, fixture)
+                    checked[key] = content_violation(payload, fixture, lock)
                 reason = checked[key]
             if reason:
                 failures.add((reason, object_id.decode()))
