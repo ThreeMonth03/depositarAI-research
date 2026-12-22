@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from embedding.bv5 import (
+    build,
     candidates,
     documents,
     fetch,
@@ -322,6 +323,55 @@ class PairTests(unittest.TestCase):
             self.assertEqual(len(found), size)
         with self.assertRaisesRegex(ValueError, "other records"):
             list(pairs.written([row], [{**answer, "id": "2"}], Counter()))
+
+
+class BuildTests(unittest.TestCase):
+    def test_a_dropped_pair_is_replaced_by_the_next_one(self):
+        rows = [{"id": f"egov-{i}", "source": "egov"} for i in range(6)]
+        with patch.dict(build.CONFIG["quota"], {"egov": {"pairs": 3}}):
+            before = [row["id"] for row in build.selected(rows, set())]
+            after = [row["id"] for row in build.selected(rows, {before[0]})]
+        self.assertEqual(len(after), 3)
+        self.assertEqual(after[:2], before[1:])
+
+    def test_negatives(self):
+        pool = {
+            key: {"id": key, "family": family, "title": key, "text": "t"}
+            for key, family in (
+                ("near", "n"),
+                ("answer", "a"),
+                ("lexical", "l"),
+                ("year", "l"),
+                ("gone", "g"),
+            )
+        }
+        rule = {"limit": 1.0, "keep": 4}
+        found = {
+            "candidates": [
+                {"key": key, "score": score, "bm25": bm25, "dense": not bm25}
+                for key, score, bm25 in (
+                    ("lexical", 0.1, True),
+                    ("year", 0.1, True),
+                    ("answer", 2.0, True),
+                    ("near", 0.5, False),
+                    ("gone", 0.1, False),
+                )
+            ]
+        }
+        counts = Counter()
+        with patch.dict(build.RULE, rule):
+            rows, answers = build.negatives(found, pool, {"gone"}, counts)
+        self.assertEqual([row["id"] for row in rows], ["near", "lexical"])
+        self.assertEqual(answers, ["answer"])
+        self.assertEqual(counts["removed by the reranker"], 1)
+
+    def test_plain_queries_are_the_title_or_the_tags(self):
+        record = {"id": "1", "title": "Tides", "tags": ["sea", "level"]}
+        found = {
+            build.plain_query({**record, "id": str(index)})
+            for index in range(20)
+        }
+        self.assertEqual(found, {"Tides", "sea level"})
 
 
 if __name__ == "__main__":

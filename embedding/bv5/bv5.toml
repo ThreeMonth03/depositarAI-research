@@ -152,3 +152,9 @@ drcd = 1200
 mrtydi = 500
 mkqa = 1500
 names = 800
+
+# Hard negatives. A candidate above the limit of the reranker may be a real
+# answer. The limit comes from the graded training topics of NTCIR-16.
+[negatives]
+keep = 4
+limit = 0.0

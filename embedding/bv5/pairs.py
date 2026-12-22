@@ -93,12 +93,7 @@ def main():
         return record["id"] in records or record["title"] in near
 
     candidates = list(jsonl(root / "candidates.jsonl"))
-    pool = [
-        {**chunk(row, text), "pool": row["source"]}
-        for row in candidates
-        for text in row["chunks"]
-    ]
-    graded = []
+    graded, pool = [], []
     for source in human.NTCIR:
         found, negatives = human.ntcir(root, source, blocked)
         graded += found
@@ -110,10 +105,23 @@ def main():
         *human.first_of_each(human.mrtydi(root, "en"), limit["mrtydi"]),
         *human.first_of_each(human.mrtydi(root, "ja"), limit["mrtydi"]),
     ]
-    pool += [{**pair["document"], "pool": pair["pool"]} for pair in people]
     answers = jsonl(root / "written.jsonl")
     pairs = chain(graded, people, written(candidates, answers, counts))
-    write_jsonl(root / "pairs.jsonl", list(cleaned(pairs, counts)))
+    rows = list(cleaned(pairs, counts))
+    write_jsonl(root / "pairs.jsonl", rows)
+    # Only documents that are in a pair, so that each went through all screens.
+    used = {pair["document"]["id"] for pair in rows}
+    pool += [
+        {**chunk(row, text), "pool": row["source"]}
+        for row in candidates
+        if f"{row['source']}/{row['id']}" in used
+        for text in row["chunks"]
+    ]
+    pool += [
+        {**pair["document"], "pool": pair["pool"]}
+        for pair in rows
+        if pair["pool"].startswith("wikipedia/")
+    ]
     write_jsonl(
         root / "pool.jsonl",
         [{**doc, "key": index} for index, doc in enumerate(pool)],

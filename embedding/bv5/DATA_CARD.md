@@ -33,8 +33,8 @@ documents had a layout that the product doesn't have. B-v5 fixes these three poi
 - **Documents** have the text that the product would embed. The product's own code makes
   it, at a fixed commit. TODO pairs use a later part of a long record, not its beginning.
 - **Families.** Titles that differ only in digits, such as years, are one family. Each
-  record source gives at most one record for each family. The largest family in the set
-  has TODO pairs.
+  portal gives at most one record for each family. Only the graded topics of NTCIR can
+  have more. The largest family in the set has TODO pairs.
 - **15% of the written queries are search words,** the others are sentences.
 
 ## Sources and licences
@@ -82,9 +82,9 @@ under CC BY-SA. The other rows are in a second file.
    [DPR](https://arxiv.org/abs/2004.04906). They have the language of the right document.
    A reranker removes those that may be right answers, as in
    [RocketQA](https://arxiv.org/abs/2010.08191). TODO limit and rates.
-5. **Screens.** Pairs that overlap with a question set of the study were left out. A
-   separate person or program ran this check, and gave back only IDs, mixed with random
-   ones. TODO IDs are on the exclusion list in total.
+5. **Screens.** Pairs that overlap with a question set of the study were left out. Another agent ran
+   this check and gave back only IDs, mixed with random ones. A document of a pair that
+   was left out isn't used as a wrong document either. TODO IDs are on the exclusion list in total.
 
 **Time on the GPU:** TODO hours of one GTX 1080 Ti. The limit was 16.
 
@@ -110,8 +110,8 @@ Wikipedia articles.
 
 **What the verdicts of the judges were used for.** They set four rules: the writer, the
 limit of the automatic check, the rule against copied titles, and the point above. No
-verdict selected, dropped or changed a single pair. The 180 records that the judges saw
-are not in the set. The limit of 0.1 rests on few cases: at 0.04, both judges found 1 bad
+verdict selected, dropped or changed a single pair. The 180 records that the
+judges saw are not in the set, and neither are the 60 questions of the MKQA check below. The limit of 0.1 rests on few cases: at 0.04, both judges found 1 bad
 query of 79, at 0.1 none of 64.
 
 ## Quality
@@ -120,10 +120,17 @@ query of 79, at 0.1 none of 64.
 | --- | --- |
 | 200 written queries, at most 11 bad | TODO |
 | 200 wrong documents, at most 11 that answer the query | TODO |
-| Taiwan wording of the Chinese MKQA questions | TODO |
+| 60 Chinese MKQA questions | 12 bad for both judges |
 
-[The protocol](../../docs/PROTOCOL.md) has the rules for these checks. They were fixed
-before the queries were written.
+[The protocol](../../docs/PROTOCOL.md) has the rules for the first two checks. They were
+fixed before the queries were written.
+
+**MKQA.** Claude found 13 of the 60 questions bad, Codex 16, both 12. For 9 of the 12,
+the reason was the language: clumsy grammar or a wrongly translated title, but with the
+right passage. For the others, the passage doesn't answer the question. Mainland wording
+was rare. The judges saw only the first 500 characters of a passage, so one answer was
+hidden from them. After this check, the rule for answers became stricter: the answer must
+be in the part of the passage that is used, and not in the question.
 
 ## Personal data
 

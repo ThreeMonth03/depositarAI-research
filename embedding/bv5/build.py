@@ -30,7 +30,7 @@ def selected(pairs, dropped):
         yield from rows[:size]
 
 
-def negatives(ranked, pool, counts):
+def negatives(ranked, pool, gone, counts):
     """Split the candidates into trusted negatives and possible answers.
 
     Trusted ones alternate between BM25 and the base model. A candidate that
@@ -39,6 +39,8 @@ def negatives(ranked, pool, counts):
     trusted, answers = {"bm25": [], "dense": []}, []
     for found in ranked["candidates"]:
         doc = pool[found["key"]]
+        if doc["id"] in gone:
+            continue
         counts["candidates"] += 1
         if found["score"] > RULE["limit"]:
             counts["removed by the reranker"] += 1
@@ -81,10 +83,15 @@ def main():
     }
     pool = {doc["key"]: doc for doc in jsonl(root / "pool.jsonl")}
     ranked = {row["id"]: row for row in jsonl(root / "ranked.jsonl")}
+    pairs = list(jsonl(root / "pairs.jsonl"))
+    # A document that was dropped isn't used as a negative either.
+    gone = dropped | {
+        pair["document"]["id"] for pair in pairs if pair["id"] in dropped
+    }
     ours, plain, counts = [], [], defaultdict(Counter)
-    for pair in selected(jsonl(root / "pairs.jsonl"), dropped):
+    for pair in selected(pairs, dropped):
         found = counts[f"{pair['source']} {pair['language']}"]
-        rows, answers = negatives(ranked[pair["id"]], pool, found)
+        rows, answers = negatives(ranked[pair["id"]], pool, gone, found)
         item = {
             name: pair[name]
             for name in ("id", "source", "language", "query", "document")
