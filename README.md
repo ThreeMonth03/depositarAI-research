@@ -79,8 +79,47 @@ uv run --group data python -B -m embedding.build --help
 uv run --group train python -B -m embedding.train --help
 ```
 
-The [C2-chunk report](reports/embedding-c2-chunk.md#reproduction) lists all steps of
-the last experiment in order.
+From a training set to a score, the steps are:
+
+| Program | What it does |
+| --- | --- |
+| `embedding.train` | Trains on pairs of a query and a document. A recipe file sets everything that can vary. |
+| `embedding.inputs` | Writes the texts of a catalog and a question set, with the prompts of the product or of another model |
+| `embedding.encode` | Turns texts into vectors with a full-precision model |
+| `embedding.export`, `embedding.retrieve` | Convert a model to 8 bits as in the product, and make its vectors |
+| `embedding.score` | Scores any number of models on one question set, alone and together with BM25 |
+
+`embedding.score` reads a file like this one. Its paths start at its own folder:
+
+```toml
+[set]
+name = "dev"
+questions = "questions.json"          # cases with turns, families and languages
+qrels = "qrels.txt"                   # lines with question, 0, dataset, grade
+corpus = "corpus.json.gz"             # datasets and their text chunks
+metadata = "catalog-metadata.json"    # fields for BM25
+settings = "round2.toml"              # tables [bm25] and [fusion]
+baseline = "base"
+
+[[arm]]
+name = "base"
+recipe = "base"
+documents = "base-documents.npy"
+queries = "base-queries.npy"
+
+[[arm]]
+name = "r01-e1-seed1"
+recipe = "r01-e1"                     # arms with the same recipe are averaged
+documents = "r01-e1-seed1-documents.npy"
+queries = "r01-e1-seed1-queries.npy"
+```
+
+With `--require-grades`, it stops with status 3 if a top-ten result has no grade.
+`--rankings FILE` writes the rankings that the judges need. Both files stay private.
+
+The programs of the first round that built the chunk training set and scored the
+models are only at the tag. The
+[C2-chunk report](reports/embedding-c2-chunk.md#reproduction) lists their steps.
 
 Nobody outside can repeat the first round today:
 
