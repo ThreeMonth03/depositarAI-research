@@ -160,3 +160,15 @@ vector. Computing the vector on the request path exceeded the latency budget.
 The coordinator scorer emits paired counts in a loopback-only network
 namespace. Offline synthetic runs verified the fitted embedding head and
 encoder paths. AC-4 remains unevaluated following the dev stop.
+
+## References
+
+- EmbeddingGemma 2: Schechter Vera et al., [EmbeddingGemma 2: Unified and Efficient Multimodal Representations](https://arxiv.org/abs/2610.37364)
+- mmBERT: Marone et al., [mmBERT: A Modern Multilingual Encoder with Annealed Language Learning](https://arxiv.org/abs/2509.06888)
+- EuroBERT: Boizard et al., [EuroBERT: Scaling Multilingual Encoders for European Languages](https://arxiv.org/abs/2503.05500)
+- AdamW: Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101)
+- Ministral 3: Liu et al., [Ministral 3](https://arxiv.org/abs/2601.08584)
+- GPT-OSS: OpenAI, [gpt-oss-120b & gpt-oss-20b Model Card](https://arxiv.org/abs/2508.10925)
+- Gemma 3: Gemma Team, [Gemma 3 Technical Report](https://arxiv.org/abs/2503.19786)
+- CLINC150: Larson et al., [An Evaluation Dataset for Intent Classification and Out-of-Scope Prediction](https://aclanthology.org/D19-1131/)
+- Gandalf: Pfister et al., [Gandalf the Red: Adaptive Security for LLMs](https://arxiv.org/abs/2501.07927)

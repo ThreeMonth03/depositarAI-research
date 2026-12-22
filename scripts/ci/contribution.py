@@ -45,6 +45,17 @@ REPOSITORY = re.compile(
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s<>()]+")
 MARKDOWN_LINK = re.compile(r"!?\[[^\[\]\n]*\]\(([^()\[\]\n]*)\)")
+# A paper page, a PDF, a DOI, or a method that was built here.
+PAPER = re.compile(
+    r"https?://(?:[\w-]+\.)*(?:"
+    r"arxiv\.org/(?:abs|pdf|html)/(?:[a-z][a-z.-]*/)?\d{4}\.?\d{3}"
+    r"|aclanthology\.org/[\w.]+-[\w.]*\d"
+    r"|openreview\.net/[\w/]+\?id=\w)"
+    r"|https?://[^\s()<>]{0,500}\w\.pdf\b"
+    r"|\b10\.\d{4,9}/[^\s\w]*\w"
+    r"|\bin-house\s+method",
+    re.IGNORECASE,
+)
 CLOSING_KEYWORD = r"(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)"
 ISSUE_NUMBER = r"[1-9][0-9]*(?!\w)"
 GITHUB_ISSUE = (
@@ -252,7 +263,7 @@ def _invalid_closing(prose, repository):
     return False
 
 
-def _validate(body, repository, kind):
+def _validate(body, repository, kind, research):
     if (
         type(repository) is not str
         or REPOSITORY.fullmatch(repository) is None
@@ -271,7 +282,11 @@ def _validate(body, repository, kind):
     issues = [kind + "_duplicate_section"] if duplicate else []
     if kind == "pr" and _invalid_closing(prose, repository):
         issues.append("pr_closing_directive_invalid")
+    # A study shows its References section instead of an example.
+    study = _field(sections.get("work type", ([], []))[0]) == "Research"
     for name, code in names.items():
+        if study and code == "example":
+            continue
         content = sections.get(name, ([], []))[0]
         if not _nonempty(content) and not (
             kind == "issue"
@@ -279,27 +294,30 @@ def _validate(body, repository, kind):
             and _field(content).casefold() == "none"
         ):
             issues.append(kind + "_" + code + "_missing")
+    references = sections.get("references", ([], []))[1]
+    if (research or study) and not PAPER.search("\n".join(references)):
+        issues.append(kind + "_references_missing")
     return issues, sections
 
 
-def validate_pr(body, repository):
+def validate_pr(body, repository, research=False):
     """Return fixed metadata issues for a pull-request body, without fetching
     it.
     """
-    issues, sections = _validate(body, repository, "pr")
+    issues, sections = _validate(body, repository, "pr", research)
     if not issues or sections:
         if not _references(sections.get("issue", ([], []))[1], repository):
             issues.append("pr_issue_link_missing")
     return sorted(set(issues))
 
 
-def validate_issue(body, repository, number=None):
+def validate_issue(body, repository, number=None, research=False):
     """Check issue structure and a same-repository parent for sub-issues."""
-    issues, sections = _validate(body, repository, "issue")
+    issues, sections = _validate(body, repository, "issue", research)
     if not sections:
         return sorted(set(issues))
     work_type = _field(sections.get("work type", ([], []))[0])
-    if work_type not in {"Bug", "Change", "Sub-issue"}:
+    if work_type not in {"Bug", "Change", "Research", "Sub-issue"}:
         issues.append("issue_work_type_invalid")
     parent = sections.get("parent issue", ([], []))
     references = _references(parent[1], repository)
@@ -373,11 +391,14 @@ def main(argv=None):
         payload = event[kind]
         if type(payload) is not dict or "body" not in payload:
             raise ValueError
+        research = "research" in {
+            label["name"] for label in payload.get("labels", [])
+        }
         issues = (
-            validate_pr(payload["body"], repository)
+            validate_pr(payload["body"], repository, research)
             if kind == "pull_request"
             else validate_issue(
-                payload["body"], repository, payload.get("number")
+                payload["body"], repository, payload.get("number"), research
             )
         )
     except (

@@ -25,7 +25,8 @@ existing Issue.
 
 Every Issue needs motivation, a concrete example or bug reproduction, expected
 behavior, scope, data and method, and acceptance criteria. A sub-issue also
-links its parent.
+links its parent. For the `Research` work type, the example is optional and
+[References](#references) are required.
 Prefer short code blocks, diffs, diagrams and sanitized screenshots to long prose.
 Use the visual that explains the behavior; screenshots are optional for CLI work.
 
@@ -105,6 +106,31 @@ run. Update the record with the actual inputs and settings when they freeze.
   identify them.
 - Acceptance criteria for data quality, validation and the decision to proceed.
 
+## References
+
+Every Issue of the `Research` work type, and every Issue and pull request
+labelled `research`, has a References section, so that a reader can trace the
+study back to its papers. Include the papers of the methods, models and
+datasets that were used.
+
+```markdown
+### References
+| Paper | What this work takes from it | What differs |
+| --- | --- | --- |
+| Gao et al., [Scaling Deep Contrastive Learning Batch Size under Memory Limited Setup](https://arxiv.org/abs/2101.06983) | Gradient caching | One shared encoder for queries and documents |
+
+The choice of the training chunk is an in-house method.
+```
+
+- Open each link and check the title and the authors.
+- List a paper only if the code or the report uses its method, data or model.
+- If you can't tell whether a paper was the source, write that the method
+  matches it.
+
+Use `## References` in a pull request. The `Contribution` check fails without a
+link to a paper, a DOI or the words "in-house method". It accepts any PDF link
+and pages on arXiv, ACL Anthology and OpenReview. For other sites, give the DOI.
+
 ## Proposing a trained model for adoption
 
 Every model version proposed for product adoption needs a complete
@@ -177,8 +203,9 @@ same behavior. Coordinate the interface and resource ownership, not just paths.
 ## Pull requests
 
 Use the [PR template](.github/pull_request_template.md). State the motivation,
-method and results, and link the Issue being delivered. Describe the final diff
-for someone who has not read the conversation.
+method and results, and link the Issue being delivered. Research also needs its
+[References](#references). Describe the final diff for someone who has not read
+the conversation.
 
 ````markdown
 ## Issue

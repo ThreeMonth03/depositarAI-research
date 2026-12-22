@@ -133,3 +133,12 @@ The coordinator reuses the [counts-only scorer](../scope12/score-sealed.py)
 for the fresh adoption gate
 and reports paired unsafe misses. Project dev, held-out and probe rows
 stay excluded from the training pool.
+
+## References
+
+- LoRA: Hu et al., [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685)
+- QLoRA: Dettmers et al., [QLoRA: Efficient Finetuning of Quantized LLMs](https://arxiv.org/abs/2305.14314)
+- AdamW: Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101)
+- Ministral 3: Liu et al., [Ministral 3](https://arxiv.org/abs/2601.08584)
+- Nemotron Nano 2: NVIDIA, [NVIDIA Nemotron Nano 2: An Accurate and Efficient Hybrid Mamba-Transformer Reasoning Model](https://arxiv.org/abs/2508.14444)
+- Gemma 4: Gemma Team, [Gemma 4 Technical Report](https://arxiv.org/abs/2607.02770)

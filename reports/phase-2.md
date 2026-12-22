@@ -91,3 +91,10 @@ B-v4 評測沿用 832 筆經確認的既有判定，包含 6 筆不可判定與 
 下一輪需要新的評測或訓練證據，例如更大且更難的開發集、更多跨語及新資料集題目，或有人工相關性判定的本目錄真實搜尋查詢。
 
 四個 checkpoint 均未達停止規則門檻。**停止微調，產品維持現成 EmbeddingGemma 2。** [產品 #688](https://github.com/ThreeMonth03/depositarAI/issues/688)
+
+## References
+
+- EmbeddingGemma 2: Schechter Vera et al., [EmbeddingGemma 2: Unified and Efficient Multimodal Representations](https://arxiv.org/abs/2610.37364)
+- Contrastive loss (InfoNCE): van den Oord et al., [Representation Learning with Contrastive Predictive Coding](https://arxiv.org/abs/1807.03748)
+- nDCG with exponential gain: Järvelin and Kekäläinen, [Cumulated gain-based evaluation of IR techniques](https://doi.org/10.1145/582415.582418); Burges et al., [Learning to rank using gradient descent](https://doi.org/10.1145/1102351.1102363)
+- Bootstrap interval: Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815)
