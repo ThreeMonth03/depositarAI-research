@@ -1,5 +1,10 @@
 # First-turn scope r16 data card
 
+The product serves this model since
+[product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861), so its
+cards stay here. The code is at the tag
+[`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round/scopeft).
+
 ## Motivation
 
 The dataset provides supervised first-turn scope decisions for public catalog
@@ -23,7 +28,7 @@ DataFinder contributed zero rows. Locally authored controls (CC0 1.0) were
 eligible for the bundle, but the fit dropped all 30 such rows in the train
 split. The selected fit has no documented Qwen-generated rows or Qwen
 licence dependency. The base-selection report mentions Qwen-derived data
-for a different zero-shot model. [Fit subset and provenance checks](public_train.py)
+for a different zero-shot model. [Fit subset and provenance checks](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/public_train.py)
 · [Zero-shot model ledger](../reports/scopeft.md#model-ledger)
 
 ## Composition
@@ -64,8 +69,8 @@ chat export preserves the exact JSON completion and EOS within the
 512-token training limit. The export removed one screened row. The final
 fit uses the source-allowlisted bytes and digests checked by the training
 entry point, with unchanged validation membership.
-[Phase 1 builder](../scopephase1/sources.py)
-· [Fit input checks](fit.py)
+[Phase 1 builder](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopephase1/sources.py)
+· [Fit input checks](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/fit.py)
 
 ## Deduplication and contamination results
 
@@ -98,6 +103,11 @@ decision contract. Families reserved for validation and fresh adoption
 evaluation are excluded from fitting.
 
 ## Known limits
+
+*Added on 2026-12-22 for [#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26):* models labelled all rows, and the first of them
+is the base model that was then trained. The records name no person who labelled
+anything.
+
 
 Catalog derivatives and public first-turn controls approximate live
 requests. The unseen family validation set includes only one unsafe family.

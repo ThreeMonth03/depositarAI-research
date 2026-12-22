@@ -2,13 +2,47 @@
 
 Phase 2 重啟後，以公開切分探測 Arm R 來源可能的訓練重疊，再用原本的 B-v4 檢查更大的批次與新版訓練配方。[Issue #1](https://github.com/ThreeMonth03/depositarAI-research/issues/1) · [Phase 2](phase-2.md)
 
+## Correction, 2026-12-22
+
+| Question | Answer |
+| --- | --- |
+| What chose the model? | nDCG@10 on the #499 dev set: C1 with 81.45, C2 with 81.09 |
+| What reported the gain? | The same metric on the same dev set: +5.65 points |
+| Was there a final check on other questions? | Only with another metric. See the [final report](phase-2-final.md). |
+
+What this result can't show ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)):
+
+- **The size of the gain on new questions.** The same questions chose the
+  checkpoint and reported its gain. This recipe was also the second try, after
+  the first had missed its target on these questions. Both create a risk that
+  the gain is too high. They don't prove that it is.
+- **Which part of the recipe helped.** Optimizer, learning rate, batch size and
+  schedule changed together. No setting was searched.
+- **That our own data is the reason.** The ready-made data of Arm R never got
+  this recipe.
+- **That the base model hasn't seen B.** Section A asks this only for R. But 867
+  of the 1,046 Mr. TyDi queries in B-v4 are also in the training set of MIRACL,
+  one of the suspected sources. 211 queries of B-v4 are also in R.
+- **Exact intervals.** The table resamples single turns. With whole families of
+  questions resampled (31 families), nDCG@10 changes by +5.65 [+0.35, +11.26]
+  for C1 and +5.29 [+0.39, +10.70] for C2. The lead over the base remains, but
+  only just.
+- **Recall of all relevant datasets.** Most results below rank 10 were never
+  graded, 85% to 88% of those at ranks 21 to 50. Recall at 20 and 50 is the
+  recall of the relevant results that are known.
+
+Language models wrote the questions and graded the results. No person has
+graded anything.
+
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round).
+
 ## A．公開來源的訓練重疊探測
 
 Issue 留言所引的 Gecko 資料集線索來自第一代 EmbeddingGemma。第二代報告描述 Gemini Embedding 2 蒸餾與學術問答微調，未列出 NQ、HotpotQA、FEVER、MIRACL、DRCD 或 SQuAD 的使用情形。因此，Arm R 的實驗無法單靠文獻判定哪些成對範例已出現在 A 的訓練資料中。[EmbeddingGemma 第一代](https://arxiv.org/html/2509.20354v3) · [Gecko §3.3](https://arxiv.org/html/2403.20327v1) · [EmbeddingGemma 2 §2.4](https://arxiv.org/html/2610.37364v1#S2.SS4)
 
 以本機 Granite Embedding Multilingual R2 97M 作為陽性對照。IBM 的 R1 清單列出 NQ、HotpotQA、FEVER、MIRACL 與 SQuAD 2.0。英語 R2 報告確認重用了英語 R1 資料，並將 NQ、HotpotQA 和 FEVER 列為非零樣本評估。多語 R2 沿用英語 R2 資料並使用 MIRACL 語料產製合成問答。97M 的逐題、逐語標註使用情形仍未知。[R1 清單](https://www.ibm.com/docs/en/watsonx/saas?topic=models-granite-278m-multilingual-embedding-model-card) · [英語 R2](https://arxiv.org/html/2508.21085v1) · [多語 R2](https://arxiv.org/html/2605.13521v1)
 
-每個來源以固定種子 499 從官方 train 和 dev／test 各抽 300 題，移除訓練端與 heldout 正規化後相同的題目。每題取一個可用正例，匯合兩邊所選的正例形成同一個候選語料索引。每題以同一套字元 trigram BM25 規則從此索引選 19 筆干擾文件，排除已知正例、同文章或同標題段落與重複文本。段落保留前 1,400 字元。DRCD、SQuAD 另排除含已知答案的干擾文件，並要求正例截斷後仍含答案。SQuAD 兩個切分各有一題因截斷排除。MIRACL 中文保留 Phase 1 的 OpenCC 轉換，同一規則用於兩個切分。[探測設定](../embedding/split_probe.toml)
+每個來源以固定種子 499 從官方 train 和 dev／test 各抽 300 題，移除訓練端與 heldout 正規化後相同的題目。每題取一個可用正例，匯合兩邊所選的正例形成同一個候選語料索引。每題以同一套字元 trigram BM25 規則從此索引選 19 筆干擾文件，排除已知正例、同文章或同標題段落與重複文本。段落保留前 1,400 字元。DRCD、SQuAD 另排除含已知答案的干擾文件，並要求正例截斷後仍含答案。SQuAD 兩個切分各有一題因截斷排除。MIRACL 中文保留 Phase 1 的 OpenCC 轉換，同一規則用於兩個切分。[探測設定](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/split_probe.toml)
 
 兩個模型在 CPU 使用相同的候選，依 cosine 排序。A 使用 Phase 2 釘選的 Q8_0 與產品提示，Granite 使用釘選權重、FP32、CLS pooling 及原生無提示格式。下表以百分比列 train／heldout，差值為 train − heldout 的百分點。兩邊分別以查詢為單位重抽 10,000 次，提供條件於這次候選抽樣的 95% bootstrap 區間。表中的 recall@1 只針對指定的單一正例，區間也未校正多重比較或同文章查詢的相關性。
 
@@ -44,7 +78,7 @@ A 的八個來源，兩項差值區間皆包含零。Granite 在 MIRACL 中文�
 
 ## B．B-v4 配方檢查
 
-B1／B2（Phase 2）與 C1／C2（Phase 2b）使用同一組 9,030 對 B-v4 資料及同一 FP32 基底，各訓練兩輪。B1／B2 使用 SGD、學習率 0.00001 和批次 4。C1／C2 使用 AdamW（weight decay 0.01）、峰值學習率 0.00002、15 步 warmup（284 步的 5% 向上取整）及線性衰減。GradCache 以微批次 4 運算，對同一更新的完整有效批次 64 計算對比 loss，保留跨微批次的 in-batch 負例。每輪末批為 6 對。兩組皆保留原礦採負例、48／192 tokens 限制與 logit scale 20。這個對照衡量整套配方的差異，個別超參數的效果仍未知。[SGD 設定](../embedding/phase2.toml) · [AdamW 設定](../embedding/phase2b.toml)
+B1／B2（Phase 2）與 C1／C2（Phase 2b）使用同一組 9,030 對 B-v4 資料及同一 FP32 基底，各訓練兩輪。B1／B2 使用 SGD、學習率 0.00001 和批次 4。C1／C2 使用 AdamW（weight decay 0.01）、峰值學習率 0.00002、15 步 warmup（284 步的 5% 向上取整）及線性衰減。GradCache 以微批次 4 運算，對同一更新的完整有效批次 64 計算對比 loss，保留跨微批次的 in-batch 負例。每輪末批為 6 對。兩組皆保留原礦採負例、48／192 tokens 限制與 logit scale 20。這個對照衡量整套配方的差異，個別超參數的效果仍未知。[SGD 設定](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/phase2.toml) · [AdamW 設定](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/phase2b.toml)
 
 固定 probe 從訓練資料抽取 64 個 4 對批次，兩組以相同種子取樣並在訓練前及每輪後計算。Phase 2b 兩輪的每輪訓練 loss 分別為 0.11114、0.02306，以 11 GB GTX 1080 Ti 的 FP32 跑完，每輪約 17 分鐘，峰值保留 6,674 MiB。
 
@@ -118,7 +152,7 @@ AdamW 設定 SHA-256 為 `b7b06c38fbbb7977c156f690f9ed6b716853de95369b53f2ae4a17
 
 探測使用 OpenCC 1.4.2。以 `embedding.split_probe` 的 `fetch` 取得公開切分，再以 `prepare` 讀取 Arm R 的公開輸入與標註，最後以 `baseline` 和 `granite` 在 CPU 計分。來源、權重、設定及候選輸入雜湊保存在私有執行紀錄。
 
-以 Phase 2 的訓練入口指定 Phase 2b 設定，產生 C1、C2 的 FP32 與 Q8_0 權重。延用原本的轉檔、向量收據和 `embedding.evaluate rank`。以 Phase 2 最終判定為起點，保留 A、B1、B2 的原始排序，合併 C1、C2 的盲評與協調者裁定，再以同一份池計分。[訓練入口](../scripts/run-embedding-arm.sh)
+以 Phase 2 的訓練入口指定 Phase 2b 設定，產生 C1、C2 的 FP32 與 Q8_0 權重。延用原本的轉檔、向量收據和 `embedding.evaluate rank`。以 Phase 2 最終判定為起點，保留 A、B1、B2 的原始排序，合併 C1、C2 的盲評與協調者裁定，再以同一份池計分。[訓練入口](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scripts/run-embedding-arm.sh)
 
 ```sh
 python -m embedding.pool "$WORK" compare --arms A B1 B2 C1 C2 \

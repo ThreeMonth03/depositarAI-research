@@ -5,6 +5,32 @@ NVIDIA `llama-nemotron-rerank-1b-v2` as the shipping reranker. Fixed-pool dev
 nDCG@10 fell by 0.29 percentage points and held-in validation accuracy was unchanged.
 [Coordinator decision](https://github.com/ThreeMonth03/depositarAI-research/issues/10#issuecomment-7664769434)
 
+## Correction, 2026-12-22
+
+| Question | Answer |
+| --- | --- |
+| What chose the model? | Nothing. There was one run, on 128 of the 7,054 groups. |
+| What reported the result? | nDCG@10 on 97 dev pools |
+| Was there a final check on other questions? | No |
+
+What this result can't show ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)):
+
+- **That training can't improve the reranker.** It shows that one short run, with
+  one seed and less than 2% of the data, didn't help.
+- **A difference on the validation split.** The base model already puts the
+  positive first in 97 of 98 groups, so only one group could still improve.
+- **The exact change on dev.** 376 and 382 of the 980 top-ten slots had no grade
+  and counted as not relevant. The change of −0.29 points has no interval.
+
+Language models wrote the dev questions and graded the results. No person has
+graded anything.
+
+The scores of the supplemental set were removed on the same day. It's a single
+question, and results for single questions don't belong in this repository.
+
+The data code and the settings of the pilot are at the tag [`archive/10`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/10/reranker). They
+are no longer on `main`. The program that trained the pilot isn't at any tag.
+
 ## Screened data and training
 
 The screened bundle contained 7,054 groups and 9,478 text entries. It included
@@ -38,8 +64,6 @@ separately.
 | Primary dev median anchor rank | 1 | 1 |
 | Primary dev unjudged top-ten slots | 376 | 382 |
 | Primary dev nDCG@10 (8 pools with both top tens judged and a judged positive) | 0.9498 | 0.9336 |
-| Supplemental dev nDCG@10 (1 pool) | 0.4129 | 0.4129 |
-| Supplemental dev anchors in the top 10 | 1/1 | 1/1 |
 | Held-in validation positive alone at rank 1 | 97/98 | 97/98 |
 | Held-in validation pairwise ordering accuracy (101 comparisons) | 99.01% | 99.01% |
 
@@ -52,7 +76,7 @@ small effects uncertain and is insufficient for the AC-2 gate.
 
 ## Reproduction
 
-The pilot code, configuration and runbook are in [`archive/10`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/10/reranker).
+The data code, configuration and runbook are in [`archive/10`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/10/reranker).
 
 ## Stop decision
 

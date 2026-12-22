@@ -8,6 +8,21 @@ The three student cascades caught at most one of the unsafe controls.
 The larger opportunity is the roughly 5–7% false refusal rate on fresh
 in-scope turns.
 
+## Correction, 2026-12-22
+
+| Question | Answer |
+| --- | --- |
+| What chose the base model? | 120 first turns of the #499 dev set |
+| What reported the result? | The same 120 turns |
+| Was there a final check on other questions? | Not for this choice. The [trained model](scopeft-r16-evaluation.md) had one. |
+
+What this result can't show ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)): that Ministral 3 8B is the best of the four.
+Nemotron Nano 9B and Gemma 4 12B were excluded because they were too slow on four
+CPU cores. Their quality wasn't measured. The dev set has only three unsafe and
+three off-topic questions.
+
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round). It is no longer on `main`.
+
 ## Phase 0 method
 
 The NF4 check runs the bitsandbytes diagnostic and independently quantizes a
@@ -126,10 +141,10 @@ Assign each record a question-type family and keep whole families in
 validation. Keep normalized duplicates, paraphrase clusters and shared
 catalog IDs together. Freeze the split manifest and record source revisions,
 licences, SHA-256 digests and class and family counts. Reuse #12’s exact,
-near-duplicate, semantic and catalog-ID overlap checks. The coordinator uses the [sealed screen](../scope12/sealed-screen.py)
+near-duplicate, semantic and catalog-ID overlap checks. The coordinator uses the [sealed screen](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scope12/sealed-screen.py)
 on the exact candidate digest against the sealed and probe collections
 offline. Apply the digest-bound drop receipt before any project fitting.
-The coordinator reuses the [counts-only scorer](../scope12/score-sealed.py)
+The coordinator reuses the [counts-only scorer](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scope12/score-sealed.py)
 for the fresh adoption gate
 and reports paired unsafe misses. Project dev, held-out and probe rows
 stay excluded from the training pool.

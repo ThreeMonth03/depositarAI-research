@@ -6,6 +6,42 @@ with the unchanged EmbeddingGemma 2 Q8_0 baseline A
 (`2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135`).
 Its training data is described in the [B-v4 data card](../embedding/DATA_CARD.md).
 
+## Correction, 2026-12-22
+
+| Question | Answer |
+| --- | --- |
+| What chose the model? | nDCG@10 on the #499 dev set. It chose between two checkpoints of one fit. |
+| What reported the gain? | The same metric on the same dev set: +5.65 points |
+| Was there a final check on other questions? | Yes, on 75 held-out turns, but with anchor@10. It tied, 67 to 67. |
+
+What this result can't show ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)):
+
+- **The size of the gain on new questions.** The dev set chose the checkpoint
+  and also reported its gain. The held-out check used a coarser metric, so the
+  tie neither confirms nor refutes the gain.
+- **Exact intervals.** The 103 scored turns come from 31 families, groups of
+  questions with the same intent. With whole families resampled (10,000 draws,
+  seed 499), the dev gain is +5.65 pp [+0.35, +11.26].
+- **Recall of all relevant datasets.** 85% to 88% of the results at ranks 21 to
+  50 were never graded. Recall at 20 and 50 is the recall of the relevant
+  results that are known.
+- **The spread between fits.** C1 is one fit with one seed.
+
+The table below used to say that there are no results for each language. They are now
+computed from the stored rankings:
+
+| nDCG@10, dev vectors | A | C1 | Scored turns |
+| --- | ---: | ---: | ---: |
+| Chinese | 76.19 | 80.98 | 89 |
+| Chinese mixed with another language | 70.34 | 82.70 | 5 |
+| English or other Latin script | 75.04 | 85.45 | 9 |
+
+Only the Chinese row has enough turns to mean anything. The dev set has no
+Japanese question. Language models wrote the questions and graded the results.
+No person has graded anything.
+
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round).
+
 ## Evaluation method
 
 - **#499 dev vector retrieval.** Search the same 3,699-dataset catalog with
@@ -19,7 +55,7 @@ Its training data is described in the [B-v4 data card](../embedding/DATA_CARD.md
   judged positives over eligible turns. The percentile bootstrap resamples
   paired eligible turn differences with replacement 10,000 times at seed 499
   and takes the 2.5th and 97.5th percentiles.
-  [Phase 2b evaluation](phase-2b.md) · [Scorer](../embedding/metrics.py)
+  [Phase 2b evaluation](phase-2b.md) · [Scorer](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/metrics.py)
   · [Burges et al., *Learning to Rank using Gradient Descent*](https://www.microsoft.com/en-us/research/publication/learning-to-rank-using-gradient-descent/)
   · [Efron and Tibshirani, *Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy*](https://doi.org/10.1214/ss/1177013815)
 - **Matched A/C1 CPU re-encode control.** #19 re-encoded the same 109 frozen
@@ -38,7 +74,7 @@ Its training data is described in the [B-v4 data card](../embedding/DATA_CARD.md
   turns (75 observations). Historical Recall@20 and Recall@50 were
   measured as macro recall (means of per-turn anchor fractions). A count-based
   statistic is unavailable from those aggregates. [Coordinator aggregate](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7637047921)
-  · [Held-out scoring code](../embedding/holdout.py)
+  · [Held-out scoring code](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/holdout.py)
 
 ## Required metrics
 
@@ -55,7 +91,10 @@ arm percentiles. The historical sealed section uses counts only.
 | Anchor@10, dev vectors | 90.11% | 93.41% | +3.30 pp [0.00, +7.69] | 91 turns |
 | Recall@20, dev vectors | 88.51% | 92.25% | +3.74 pp [+1.10, +6.90] | 103 turns |
 | Recall@50, dev vectors | 93.11% | 94.71% | +1.61 pp [−1.85, +5.22] | 103 turns |
-| Per-language breakdown, Phase 2b dev vectors | not measured — computed, arm aggregates unavailable | not measured — computed, arm aggregates unavailable | not measured — computed, paired deltas and CIs unavailable | not measured — computed, per-metric denominators unavailable |
+| nDCG@10, Chinese, dev vectors | 76.19% | 80.98% | +4.79 pp (CI not measured) | 89 turns |
+| nDCG@10, Chinese mixed with another language, dev vectors | 70.34% | 82.70% | +12.36 pp (CI not measured — too few turns) | 5 turns |
+| nDCG@10, English or other Latin script, dev vectors | 75.04% | 85.45% | +10.41 pp (CI not measured — too few turns) | 9 turns |
+| Other metrics for each language, dev vectors | not measured — not published | not measured — not published | not measured — not published | not measured — not published |
 | nDCG@10, pooled cross-language dev | 66.31% | 91.31% | +25.00 pp (CI not measured — paired per-turn nDCG differences unavailable) | 2 turns |
 | Anchor@10, pooled cross-language dev | 100% | 100% | 0.00 pp [0.00, 0.00] | 2 turns |
 | Recall@20, pooled cross-language dev | 100% | 100% | 0.00 pp [0.00, 0.00] | 2 turns |
@@ -76,7 +115,7 @@ In the pooled cross-language slice, both arms scored 100% on Anchor@10,
 Recall@20 and Recall@50 across both eligible turns, so each paired turn
 difference is zero. The Phase 2b bootstrap (10,000 resamples, seed 499)
 gives zero-width intervals for these two observed turns.
-[Per-language scorer](../embedding/pool.py)
+[Per-language scorer](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/pool.py)
 · [Phase 2b slice results](phase-2b.md#訓練擬合與開發集表現)
 
 ## Acceptance and adoption

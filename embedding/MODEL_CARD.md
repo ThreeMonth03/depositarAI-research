@@ -32,13 +32,13 @@ micro-batches with restored RNG state. The implementation uses one shared
 encoder, different query and document token caps, and a pooled, masked
 candidate matrix. The effective batch is 64 with micro-batches of 4 to fit
 the GPU while retaining cross-micro-batch negatives.
-[Loss and loop](train.py) · [Gradient cache](grad_cache.py)
+[Loss and loop](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/train.py) · [Gradient cache](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/grad_cache.py)
 
 PyTorch AdamW applies decoupled weight decay to the FP32 text weights
 on B-v4. The training loop disables foreach updates and uses a peak learning
 rate of 0.00002, weight decay 0.01, linear decay after 15 warmup steps, and
 seed 499. [Loshchilov and Hutter, *Decoupled Weight Decay Regularization*](https://arxiv.org/abs/1711.05101)
-· [Optimizer and schedule](train.py)
+· [Optimizer and schedule](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/train.py)
 
 The run used 48 query tokens and 192 document tokens, with 284 steps over
 two epochs. C1 is the first epoch. The fixed training-loss probe used
@@ -46,7 +46,7 @@ two epochs. C1 is the first epoch. The fixed training-loss probe used
 after each epoch. The probe loss went from 0.16003 to 0.01004 at C1. The
 epoch-1 checkpoint was selected on dev before the sealed run because it
 had the higher nDCG@10 and anchor@10. The training and probe source was
-`5b0939d`. [Training config](phase2b.toml) · [Run and selection evidence](../reports/phase-2b.md)
+`5b0939d`. [Training config](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/phase2b.toml) · [Run and selection evidence](../reports/phase-2b.md)
 
 ## Hardware and time
 
@@ -68,6 +68,15 @@ remains open under [#698](https://github.com/ThreeMonth03/depositarAI/issues/698
 and the graded gate in [#821](https://github.com/ThreeMonth03/depositarAI/issues/821).
 
 ## Limits and failure cases
+
+*Added on 2026-12-22 for [#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26):* nDCG@10 on the #499 dev set chose the epoch and
+also reported the gain of +5.65 points. With whole families of questions
+resampled, its interval is +0.35 to +11.26. The held-out check used another
+metric, anchor@10, and tied, so it neither confirms nor refutes this gain. There
+was one fit with one seed, and only two recipes were ever tried. Language models
+wrote the questions and graded the results. No person has graded anything.
+[Details](../reports/c1-evaluation.md#correction-2026-12-22)
+
 
 The held-out anchor tie did not confirm the dev anchor gain. The cross-language
 dev subset is small. Product analysis found that 35% of training documents

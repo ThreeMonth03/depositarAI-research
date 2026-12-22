@@ -1,5 +1,36 @@
 # Phase 2 向量檢索比較
 
+## Correction, 2026-12-22
+
+| Question | Answer |
+| --- | --- |
+| What chose the model? | Nothing. All four checkpoints missed the target. |
+| What reported the gain? | nDCG@10 on 103 graded turns of the #499 dev set |
+| Was there a final check on other questions? | No |
+
+What this result can't show ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)):
+
+- **That fine-tuning doesn't help, or that the two data sets are equal.** Both
+  were trained with one weak recipe. The decision to stop was withdrawn 29
+  minutes later, and [Phase 2b](phase-2b.md) then tried one new recipe on B.
+  [Comment in #1](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7633096378)
+- **Exact intervals.** The table resamples single turns, but the 103 turns come
+  from only 31 families, groups of questions with the same intent. With whole
+  families resampled, nDCG@10 changes by +1.02 [−1.14, +3.17] for B1 and +0.98
+  [−1.22, +3.41] for B2. The R arms weren't recomputed.
+- **Recall of all relevant datasets.** For the base and the B arms, 53% to 57%
+  of the results at ranks 11 to 20 and 87% to 88% at ranks 21 to 50 were never
+  graded. Recall at 20 and 50 is the recall of the relevant results that are
+  known.
+
+Language models wrote the questions and graded the results. No person has
+graded anything.
+
+The table of slices no longer shows the two slices with a single question. Results
+for single questions don't belong in this repository.
+
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round).
+
 ## 訓練與評測
 
 A 是產品 #688 選出的現成 EmbeddingGemma 2，使用產品 PR #690 釘選的 Q8_0 權重與提示。[產品評比](https://github.com/ThreeMonth03/depositarAI/issues/688) · [權重與提示](https://github.com/ThreeMonth03/depositarAI/pull/690)
@@ -70,8 +101,6 @@ B-v4 評測沿用 832 筆經確認的既有判定，包含 6 筆不可判定與 
 | 中外語混寫 | 4/5/5/5 | 100.00/70.34/83.33/88.33 | 100.00/69.34/83.33/88.33 | 100.00/71.20/83.33/88.33 | 100.00/70.10/83.33/88.33 | 75.00/65.75/83.33/88.33 |
 | 英文／拉丁字母 | 7/9/9/9 | 100.00/75.04/96.30/100.00 | 100.00/77.99/92.59/96.30 | 100.00/77.50/96.30/96.30 | 100.00/82.32/92.59/96.30 | 100.00/82.44/92.59/96.30 |
 | 跨語合計 | 2/2/2/2 | 100.00/66.31/100.00/100.00 | 100.00/66.31/75.00/75.00 | 100.00/66.31/75.00/75.00 | 100.00/66.31/75.00/100.00 | 100.00/66.31/100.00/100.00 |
-| 英查中 | 1/1/1/1 | 100.00/50.00/100.00/100.00 | 100.00/50.00/100.00/100.00 | 100.00/50.00/100.00/100.00 | 100.00/50.00/100.00/100.00 | 100.00/50.00/100.00/100.00 |
-| 中查英 | 1/1/1/1 | 100.00/82.62/100.00/100.00 | 100.00/82.62/50.00/50.00 | 100.00/82.62/50.00/50.00 | 100.00/82.62/50.00/100.00 | 100.00/82.62/100.00/100.00 |
 | 最新 100 筆 | 5/7/7/7 | 80.00/49.49/85.71/85.71 | 80.00/52.45/71.43/100.00 | 80.00/46.85/71.43/85.71 | 80.00/47.62/85.71/85.71 | 80.00/49.23/85.71/85.71 |
 
 跨語子集只有兩個查詢輪次，英查中、中查英各一輪。兩輪不足以對跨語能力下結論。B1、B2 的 recall@50 均為 75%，R1、R2 與 A 均為 100%。R1 的 recall@20 為 75%，R2 與 A 均為 100%。
@@ -80,7 +109,7 @@ B-v4 評測沿用 832 筆經確認的既有判定，包含 6 筆不可判定與 
 
 ## 重現
 
-在研究 GPU 的私有工作目錄中，每組執行一次訓練與編碼入口。B 使用 v4 設定，R 使用 r1 設定。每組產出兩份 FP32 checkpoint、兩份 Q8_0 權重和各自的目錄向量。[執行入口](../scripts/run-embedding-arm.sh) · [v4 設定](../embedding/phase2.toml) · [r1 設定](../embedding/phase2-r1.toml)
+在研究 GPU 的私有工作目錄中，每組執行一次訓練與編碼入口。B 使用 v4 設定，R 使用 r1 設定。每組產出兩份 FP32 checkpoint、兩份 Q8_0 權重和各自的目錄向量。[執行入口](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scripts/run-embedding-arm.sh) · [v4 設定](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/phase2.toml) · [r1 設定](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/phase2-r1.toml)
 
 產品 CPU 產生各 checkpoint 的查詢向量後，以 `python -m embedding.evaluate "$WORK" rank "$BAKEOFF" R1 R2` 產生排序。將上輪合併判定作為 `evaluation.jsonl`，並在 `embedding.pool` 的 `packet` 與 `compare` 加上 `--arms A B1 B2 R1 R2`。兩位盲評完成並確認一致後，`compare` 加上 `--paired B1 R1 --paired B2 R2` 取得同輪區間。
 
