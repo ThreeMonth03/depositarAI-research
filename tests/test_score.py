@@ -9,7 +9,7 @@ import random
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -230,33 +230,38 @@ class CorrectionTests(unittest.TestCase):
             np.testing.assert_allclose(holm(raw), expected)
 
     def test_a_group_spans_several_files(self):
-        groups = {
-            "primary": {"test.json": [["base", "new"]]},
-            "baselines": {
-                "test.json": [["base", "bm25"]],
-                "dev.json": [["base", "new"]],
+        final = {
+            "results": {"test.json": "test", "dev.json": "dev"},
+            "groups": {
+                "primary": {"test.json": [["base", "new"]]},
+                "baselines": {
+                    "test.json": [["base", "bm25"]],
+                    "dev.json": [["base", "new"]],
+                },
             },
         }
         values = {"n": 9, "families": 3, "delta": 0.1, "interval_95": [0, 1]}
 
-        def write(name, descriptive=False, **tests):
-            rows = [
-                {"a": "base", "b": b, "p": p, **values}
-                for b, p in tests.items()
-            ]
-            result = {"descriptive": descriptive, "comparisons": rows}
-            (folder / name).write_text(json.dumps(result))
+        def write(name, *tests, **changes):
+            result = {
+                "descriptive": False,
+                "set": {"split": name.removesuffix(".json")},
+                "comparisons": [
+                    {"a": "base", "b": b, "p": p, **values} for b, p in tests
+                ],
+            }
+            (folder / name).write_text(json.dumps({**result, **changes}))
 
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
-            write("test.json", new=0.001, bm25=0.03)
+            write("test.json", ("new", 0.001), ("bm25", 0.03))
             with self.assertRaisesRegex(FileNotFoundError, "dev.json"):
-                list(correct(groups, folder))
-            write("dev.json", new=0.04)
+                list(correct(final, folder))
+            write("dev.json", ("new", 0.04))
             self.assertEqual(
                 [
                     (line["group"], line["result"], line["b"], line["p_holm"])
-                    for line in correct(groups, folder)
+                    for line in correct(final, folder)
                 ],
                 [
                     ("primary", "test.json", "new", 0.001),
@@ -264,17 +269,24 @@ class CorrectionTests(unittest.TestCase):
                     ("baselines", "dev.json", "new", 0.06),
                 ],
             )
-            for reason, wrong in (
-                ("listed", {}),
-                ("listed", {"new": 0.04, "other": 0.5}),
-                ("descriptive", {"new": 0.04, "descriptive": True}),
+            new = ("new", 0.04)
+            for reason, tests, changes in (
+                ("listed", [], {}),
+                ("listed", [new, ("other", 0.5)], {}),
+                ("listed", [new, new], {}),
+                ("for the set dev", [new], {"descriptive": True}),
+                ("for the set dev", [new], {"set": {"split": "test"}}),
             ):
-                write("dev.json", **wrong)
+                write("dev.json", *tests, **changes)
                 with (
-                    self.subTest(wrong=wrong),
+                    self.subTest(tests=tests, changes=changes),
                     self.assertRaisesRegex(ValueError, f"dev.json.*{reason}"),
                 ):
-                    list(correct(groups, folder))
+                    list(correct(final, folder))
+            write("dev.json", new, new)
+            final["groups"]["again"] = {"dev.json": [["base", "new"]]}
+            with self.assertRaisesRegex(ValueError, "listed"):
+                list(correct(final, folder))
 
 
 class ProgramTests(unittest.TestCase):
@@ -354,10 +366,13 @@ class ProgramTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         path.chmod(0o600)
 
-    def arm(self, name, recipe, documents, queries, seed=0, **receipt):
+    def arm(
+        self, name, recipe, documents, queries, seed=0, prompt=None, **receipt
+    ):
+        questions = [{"text": "rain"}, {"text": "風"}]
         texts = {
             "documents": document_texts(self.corpus)[0],
-            "queries": query_texts([{"text": "rain"}, {"text": "風"}]),
+            "queries": query_texts(questions, prompt),
         }
         for kind, vectors in (("documents", documents), ("queries", queries)):
             path = self.folder / f"{name}-{kind}.npy"
@@ -372,7 +387,10 @@ class ProgramTests(unittest.TestCase):
                 **receipt,
             }
             self.write(f"{name}-{kind}.receipt.jsonl", record)
-        self.arms = {**getattr(self, "arms", {}), name: (recipe, seed)}
+        lines = [f'recipe = "{recipe}"', f"seed = {seed}"]
+        if prompt:
+            lines.append(f"query_prompt = {json.dumps(prompt)}")
+        self.arms = {**getattr(self, "arms", {}), name: lines}
 
     def run_score(self, *options, comparisons=(("base", "new"),)):
         lines = [
@@ -385,12 +403,11 @@ class ProgramTests(unittest.TestCase):
             'metadata = "metadata.json"',
             f"comparisons = {json.dumps(comparisons)}",
         ]
-        for name, (recipe, seed) in self.arms.items():
+        for name, fit in self.arms.items():
             lines += [
                 "[[arm]]",
                 f'name = "{name}"',
-                f'recipe = "{recipe}"',
-                f"seed = {seed}",
+                *fit,
                 f'documents = "{name}-documents.npy"',
                 f'queries = "{name}-queries.npy"',
             ]
@@ -672,7 +689,7 @@ class ProgramTests(unittest.TestCase):
         self.register("test")
         self.write_final()
 
-    def write_final(self, groups=None):
+    def write_final(self):
         """Write the hashes of all files, and the arms of the next run."""
         files = {
             "settings": "round2.toml",
@@ -685,12 +702,16 @@ class ProgramTests(unittest.TestCase):
         lines = ["[test.sha256]"]
         for name, file in files.items():
             lines.append(f'{name} = "{sha256(self.folder / file)}"')
-        for name, (recipe, seed) in self.arms.items():
-            lines += ["[[test.arm]]", f'recipe = "{recipe}"', f"seed = {seed}"]
-            lines.append(f'weights_sha256 = "{name}"')
-        lines += groups or [
+        for name, fit in self.arms.items():
+            lines += ["[[test.arm]]", *fit, f'weights_sha256 = "{name}"']
+        lines += [
+            "[results]",
+            '"out.json" = "test"',
+            '"dev.json" = "dev"',
             "[groups.primary]",
             '"out.json" = [["base", "new"]]',
+            "[groups.baselines]",
+            '"dev.json" = [["base", "new"]]',
         ]
         self.write("final.toml", "\n".join(lines))
 
@@ -700,20 +721,42 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(result["set"]["split"], "test")
         self.assertFalse(result["descriptive"])
-        (record,) = self.home.glob("*/*.json")
-        run = json.loads(record.read_text())
-        self.assertEqual(run["final_sha256"], sha256(score.FINAL))
-        self.assertEqual(run["arms"]["s2"]["seed"], 2)
+        (record,) = self.home.glob("*/*.jsonl")
+        (attempt,) = jsonl(record)
+        self.assertEqual(attempt["final_sha256"], sha256(score.FINAL))
+        self.assertLessEqual(attempt["started"], attempt["finished"])
         self.rankings.unlink()
-        self.assert_refused("already scored")
-        # A second run that began at the same time can't replace the record.
-        with patch.object(Path, "exists", return_value=False):
-            with self.assertRaises(FileExistsError):
-                self.run_score()
+        self.assert_refused("run is finished")
         # Another file with the same questions is still the test set.
         self.write_questions("dev")
         self.write_final()
-        self.assert_refused("already scored")
+        self.assert_refused("run is finished")
+
+    def test_a_crashed_test_run_can_start_again(self):
+        def full(path, rows, write=score.write_jsonl):
+            if path == self.output:
+                raise OSError("no space left")
+            write(path, rows)
+
+        self.prepare_test_run()
+        for name, broken in (
+            ("score", Mock(side_effect=MemoryError)),
+            ("write_jsonl", full),
+        ):
+            with patch.object(score, name, broken):
+                with self.assertRaises((MemoryError, OSError)):
+                    self.run_score()
+        self.assertFalse(self.output.exists())
+        registered = score.FINAL.read_text()
+        self.write("final.toml", f"{registered}\n")
+        self.assert_refused("another one")
+        self.write("final.toml", registered)
+        self.assertEqual(self.run_score()[0], 0)
+        (record,) = self.home.glob("*/*.jsonl")
+        self.assertEqual(
+            ["finished" in attempt for attempt in jsonl(record)],
+            [False, False, True],
+        )
 
     def test_a_test_run_must_equal_the_registered_one(self):
         self.prepare_test_run()
@@ -749,14 +792,18 @@ class ProgramTests(unittest.TestCase):
                 self.assert_refused(
                     f"run: {reason}$", *options, comparisons=comparisons
                 )
-        self.output = self.folder / "other.json"
-        self.assert_refused("run: comparisons$")
+        # The dev set has the same comparison in the list.
+        self.output = self.folder / "dev.json"
+        self.assert_refused("run: output$")
 
     def test_a_test_run_needs_the_registered_checkpoints(self):
         self.prepare_test_run()
         registered = score.FINAL.read_text()
-        self.prepare_test_run(format="fp32")
-        self.assert_refused("run: arms$")
+        for change in ({"format": "fp32"}, {"prompt": "query: {query}"}):
+            self.prepare_test_run(**change)
+            self.write("final.toml", registered)
+            with self.subTest(change=change):
+                self.assert_refused("run: arms$")
         for seeds in ((1,), (1, 2, 3)):
             self.prepare_test_run(seeds)
             with self.subTest(seeds=seeds):
@@ -784,14 +831,6 @@ class ProgramTests(unittest.TestCase):
         served = {"format": "q8_0", "batch": 1, "weights_sha256": "other"}
         self.arm("s2", "new", axes, axes[[0, 0]], seed=2, **served)
         self.assert_refused("run: arms$")
-
-    def test_an_error_while_scoring_leaves_no_record(self):
-        self.prepare_test_run()
-        with patch("embedding.score.means", side_effect=ZeroDivisionError):
-            with self.assertRaises(ZeroDivisionError):
-                self.run_score()
-        self.assertEqual(list(self.home.iterdir()), [])
-        self.assertEqual(self.run_score()[0], 0)
 
     def test_refuses_an_output_in_a_checkout(self):
         (self.folder / ".git").write_text("gitdir: elsewhere")

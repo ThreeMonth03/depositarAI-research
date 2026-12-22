@@ -33,7 +33,7 @@ found no error in the published dev scores, but they found that:
 | Validation | 196 new questions in 98 families | Every choice: recipe, epoch, data mix |
 | Dev | The questions of #499: 31 families | One comparison for each finalist. It supports the result but doesn't decide, because the first round was designed with it |
 | Test | 300 new questions in 150 families, sealed | One run: the final recipe against the base |
-| Public check | The test topics of NTCIR-16 Data Search 2, graded by people outside this study | One run together with the test set. It is secondary and never decides |
+| Public check | The test topics of NTCIR-16 Data Search 2, graded by people outside this study | One run, before the test set is opened. It is secondary and never decides |
 | Old held-out | The sealed part of #499 | Only the product decision in ThreeMonth03/depositarAI#698 |
 
 A **family** is a group of questions with the same intent or the same target dataset.
@@ -147,16 +147,31 @@ have seen this collection before; we can't check that.
   reads the first 50 results of each system, and from BM25 only real matches.
 - `embedding/round2.toml` says which questions belong to which set. It knows them by a
   hash of their IDs and texts. A result for any other questions is descriptive.
-- The test set is scored once. Before that, `embedding/final.toml` is committed. It names
-  every file and every checkpoint of this run, with recipe and seed. It also lists all
-  comparisons of the report, with their result files and their groups for Holm's method.
-  The program stops any other run before it writes a ranking or a score. The judges need
-  the rankings first, so only the hashes of the grades may be added after that export.
+- The test set is scored once, as described below.
 - All arms of a comparison use the same number format: full precision during the search,
   the served 8-bit format for the finalists.
 - **Intervals:** 95%, from 10,000 bootstrap samples of whole families. All arms and
   seeds score the same families, so each sample draws the same families for all of them.
   The scores of the seeds are averaged, and each seed is also shown.
+
+**The test run.** The test set is encrypted. Only the keeper of the questions can open
+it: an agent that builds no training data and no model. Nobody else starts this run.
+
+1. `embedding/final.toml` is committed. It names every model of the run with its recipe,
+   seed, checkpoint and prompts, and every input file with its hash. It also lists all
+   result files of the report with their question set, and all comparisons with their
+   group for Holm's method. After that, the dev set and the public check are scored.
+2. The keeper does a full rehearsal, in a copy of this repository where the validation
+   set takes the place of the test set. The commands, the models and the comparisons are
+   the same. The scoring and `embedding.holm` must finish.
+3. The keeper decrypts the test set and exports the rankings for the judges. After the
+   grading, the hashes of the grades are added to `embedding/final.toml`. Nothing else in
+   it changes.
+4. The keeper scores the test set once and deletes the plain copy.
+
+The program compares the run with this file before it writes a ranking or a score, and
+stops if anything differs. It writes down each attempt. A run that crashed before it
+finished may start again with the same file.
 
 ## 4. Baselines
 
@@ -293,5 +308,5 @@ grading by two model families.
 | --- | --- | --- |
 | 2026-12-22 | The public check, the rule for languages, the rule for personal data and the separate limit for data work were added. | The plan for the training data showed that they were missing. No new score existed yet. |
 | 2026-12-22 | MRR@10 and success@10 were defined in section 3. | They were only named. No new score existed. |
-| 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, for the registered files, and for the single test run. | A review of the scoring program showed that they were open. No new score existed. |
+| 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, for the registered files, and for the test run and its steps. | A review of the scoring program showed that they were open. No new score existed. |
 | 2026-12-22 | Four questions were removed from the validation set (section 1). The report gives the fused result for questions with and without a word of the title. | They repeated two test families. The first grades showed how much the fusion depends on the way the questions were written. BM25, the base, C1 and the C2-chunk model had scores on this set; no recipe of the second round had one. |

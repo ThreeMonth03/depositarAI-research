@@ -7,10 +7,12 @@ no scores and ends with status 3.
 What a run must be stands in two files next to this program. round2.toml maps
 the questions to their split. The result for other questions is descriptive.
 final.toml holds everything that decides the only run of the test set. The
-program compares it with the run before it writes anything.
+program compares it with the run before it writes anything. A run that didn't
+finish can start again with the same final.toml.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -115,7 +117,7 @@ class QuestionSet:
             raise ValueError("a result is both graded and undecided")
         identity = question_hash(self.questions)
         self.split = self.settings["splits"].get(identity)
-        self.record = Path.home() / RECORDS / f"{identity}.json"
+        self.record = Path.home() / RECORDS / f"{identity}.jsonl"
         named = read_json(paths["questions"])["split"]
         if self.split is None and named in {"test", "held-out"}:
             raise ValueError(f"the {named} questions aren't registered")
@@ -259,9 +261,13 @@ def rank_all(questions, config, folder):
             fuse(pair, **fusion)
             for pair in zip(vector, questions.matches, strict=True)
         ]
-        # Only a trained recipe has seeds.
-        fit = {"recipe": arm["recipe"], "seed": arm.get("seed", 0)}
-        arms[name] = {**fit, **identity}
+        arms[name] = {
+            "recipe": arm["recipe"],
+            "seed": arm["seed"],
+            "query_prompt": arm.get("query_prompt"),
+            "document_prompt": arm.get("document_prompt"),
+            **identity,
+        }
     if len({arm["format"] for arm in arms.values()}) > 1:
         raise ValueError("the arms have different number formats")
     return systems, arms
@@ -272,9 +278,11 @@ def fits(arms):
     return sorted(
         (
             arm["recipe"],
-            arm.get("seed", 0),
+            arm["seed"],
             arm["weights_sha256"],
             arm.get("format", "q8_0"),
+            arm.get("query_prompt"),
+            arm.get("document_prompt"),
         )
         for arm in arms
     )
@@ -284,15 +292,22 @@ def check(questions, arms, pairs, missing, args):
     """Stop a wrong run before anything is written.
 
     For the test set, what is right comes from final.toml and round2.toml.
+    Return the attempts at the test run, with this one at the end.
     """
     recipes = {arm["recipe"] for arm in arms.values()} | {"bm25"}
     if unknown := {name for pair in pairs for name in pair} - recipes:
         raise ValueError(f"no arm has the recipe {', '.join(sorted(unknown))}")
     if questions.split != "test":
-        return
-    if questions.record.exists():
-        raise ValueError("this test set was already scored")
-    final = tomllib.loads(FINAL.read_text(encoding="utf-8"))
+        return []
+    text = FINAL.read_bytes()
+    final = tomllib.loads(text.decode())
+    attempt = {"final_sha256": hashlib.sha256(text).hexdigest()}
+    earlier = (
+        list(jsonl(questions.record)) if questions.record.exists() else []
+    )
+    for run in earlier:
+        if "finished" in run or run["final_sha256"] != attempt["final_sha256"]:
+            raise ValueError("the test run is finished, or it was another one")
     made = fits(arms.values())
     seeds = defaultdict(list)
     for recipe, seed, *_ in made:
@@ -303,6 +318,7 @@ def check(questions, arms, pairs, missing, args):
         **questions.summary["sha256"],
         "arms": made,
         "seeds": seeds,
+        "output": "test",
         "comparisons": sorted(pairs),
         "--allow-ungraded": args.allow_ungraded,
     }
@@ -310,6 +326,7 @@ def check(questions, arms, pairs, missing, args):
         **final["test"]["sha256"],
         "arms": fits(final["test"]["arm"]),
         "seeds": {name: [0] if name in single else several for name in seeds},
+        "output": final["results"].get(args.output.name),
         "comparisons": planned(final["groups"], args.output.name),
         "--allow-ungraded": False,
     }
@@ -320,6 +337,7 @@ def check(questions, arms, pairs, missing, args):
     wrong = sorted(n for n in names if found.get(n) != expected.get(n))
     if wrong:
         raise ValueError(f"not the registered test run: {', '.join(wrong)}")
+    return [*earlier, attempt]
 
 
 def score(questions, pairs, systems, arms):
@@ -379,18 +397,14 @@ def score(questions, pairs, systems, arms):
     }
 
 
-def record_access(questions, arms):
-    """Write down the only test run before anybody sees a score."""
-    questions.record.parent.mkdir(mode=0o700, exist_ok=True)
-    private_directory(questions.record.parent)
-    run = {
-        "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "final_sha256": sha256(FINAL),
-        "sha256": questions.summary["sha256"],
-        "arms": arms,
-    }
-    with questions.record.open("x", encoding="utf-8") as stream:
-        json.dump(run, stream)
+def record(questions, attempts, state):
+    """Write down when the last attempt at the test run started or finished."""
+    if attempts:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        attempts[-1][state] = now
+        questions.record.parent.mkdir(mode=0o700, exist_ok=True)
+        private_directory(questions.record.parent)
+        write_jsonl(questions.record, attempts)
 
 
 def main(argv=None):
@@ -422,7 +436,7 @@ def main(argv=None):
         for name, rankings in systems.items()
         if (count := questions.open_results(rankings)["ungraded_top10"])
     }
-    check(questions, arms, pairs, missing, args)
+    attempts = check(questions, arms, pairs, missing, args)
     if args.rankings:
         rows = [
             {name: ranks[place][:DEPTH] for name, ranks in systems.items()}
@@ -439,10 +453,10 @@ def main(argv=None):
         print(json.dumps({"ungraded_top10": missing}), file=sys.stderr)
         return UNGRADED
     descriptive = args.allow_ungraded or questions.split is None
+    record(questions, attempts, "started")
     result = score(questions, pairs, systems, arms)
-    if questions.split == "test":
-        record_access(questions, arms)
     write_jsonl(args.output, [{"descriptive": descriptive, **result}])
+    record(questions, attempts, "finished")
     return 0
 
 

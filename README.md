@@ -104,6 +104,7 @@ comparisons = [["base", "r01"], ["base", "bm25"]]
 [[arm]]
 name = "base"
 recipe = "base"
+seed = 0
 documents = "base-documents.npy"
 queries = "base-queries.npy"
 
@@ -126,8 +127,9 @@ Two files in this repository say what a run must be. Neither exists yet:
   the fusion, and the split of each question set. `embedding.inputs` prints the hash that
   stands there for a set. Without this file, the program doesn't start.
 - `embedding/final.toml` is written before the test set is opened. The test set is scored
-  once, and only if everything is as in this file. `embedding.holm` reads the groups of
-  comparisons from it:
+  once, and only if everything is as in this file. `embedding.holm` reads the result files
+  and the groups of comparisons from it. The
+  [protocol](docs/PROTOCOL.md#3-metrics) describes the steps of this run.
 
 ```toml
 [test.sha256]                         # also qrels, undecidable, corpus, metadata
@@ -136,10 +138,14 @@ questions = "..."
 
 [[test.arm]]                          # one for each arm of the test run
 recipe = "r01"
-seed = 1
-weights_sha256 = "..."
+seed = 1                              # 0 for a model that this study didn't train
+weights_sha256 = "..."                # also the prompts, if they aren't the product's
 
-[groups.primary]                      # result file and its comparisons
+[results]                             # all result files, with their question set
+"test.json" = "test"
+"dev.json" = "dev"
+
+[groups.primary]                      # comparisons in each result file
 "test.json" = [["base", "r01"]]
 
 [groups.baselines]
