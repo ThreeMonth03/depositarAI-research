@@ -279,7 +279,11 @@ def _validate(body, repository, kind, research):
     issues = [kind + "_duplicate_section"] if duplicate else []
     if kind == "pr" and _invalid_closing(prose, repository):
         issues.append("pr_closing_directive_invalid")
+    # A study shows its References section instead of an example.
+    study = _field(sections.get("work type", ([], []))[0]) == "Research"
     for name, code in names.items():
+        if study and code == "example":
+            continue
         content = sections.get(name, ([], []))[0]
         if not _nonempty(content) and not (
             kind == "issue"
@@ -288,7 +292,7 @@ def _validate(body, repository, kind, research):
         ):
             issues.append(kind + "_" + code + "_missing")
     references = sections.get("references", ([], []))[1]
-    if research and not PAPER.search("\n".join(references)):
+    if (research or study) and not PAPER.search("\n".join(references)):
         issues.append(kind + "_references_missing")
     return issues, sections
 
@@ -310,7 +314,7 @@ def validate_issue(body, repository, number=None, research=False):
     if not sections:
         return sorted(set(issues))
     work_type = _field(sections.get("work type", ([], []))[0])
-    if work_type not in {"Bug", "Change", "Sub-issue"}:
+    if work_type not in {"Bug", "Change", "Research", "Sub-issue"}:
         issues.append("issue_work_type_invalid")
     parent = sections.get("parent issue", ([], []))
     references = _references(parent[1], repository)

@@ -14,6 +14,7 @@ body:
       options:
         - Bug
         - Change
+        - Research
         - Sub-issue
     validations:
       required: true
@@ -37,10 +38,10 @@ body:
     id: example
     attributes:
       label: Example / bug reproduction
-      description: Show a minimal example. For bugs include steps and actual behavior. Prefer fenced code, diagrams, diffs or sanitized images.
+      description: Show a minimal example. For bugs include steps and actual behavior. Prefer fenced code, diagrams, diffs or sanitized images. Optional for the Research work type only.
       placeholder: "Input or steps → actual behavior. Use synthetic data when relevant."
     validations:
-      required: true
+      required: false
   - type: textarea
     id: expected
     attributes:
@@ -80,7 +81,7 @@ body:
     id: references
     attributes:
       label: References
-      description: Required for Issues labelled research. List every paper used, or write "in-house method". Leave it empty for other work.
+      description: Required for the Research work type and for Issues labelled research. List every paper used, or write "in-house method". Leave it empty for other work.
       placeholder: |
         | Paper | What this work takes from it | What differs |
         | --- | --- | --- |

@@ -735,6 +735,18 @@ class ContributionTests(unittest.TestCase):
                     (0, []), self.references_verdict(kind, None, "area:ci")
                 )
 
+    def test_research_type_needs_references_instead_of_an_example(self):
+        study = {"Work type": "Research", "Example / bug reproduction": ""}
+        for text, issues in (
+            ("in-house method", []),
+            ("", ["issue_references_missing"]),
+        ):
+            with self.subTest(text=text):
+                body = issue_body(**study, References=text)
+                self.assertEqual(
+                    issues, contribution.validate_issue(body, REPOSITORY)
+                )
+
     def test_invalid_metadata_and_empty_github_body_use_exit_one(self):
         for body in ("", pr_body(Method="TODO"), None):
             with self.subTest(body=body):

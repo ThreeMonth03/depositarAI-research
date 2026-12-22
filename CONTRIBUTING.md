@@ -25,7 +25,8 @@ existing Issue.
 
 Every Issue needs motivation, a concrete example or bug reproduction, expected
 behavior, scope, data and method, and acceptance criteria. A sub-issue also
-links its parent.
+links its parent. For the `Research` work type, the example is optional and
+[References](#references) are required.
 Prefer short code blocks, diffs, diagrams and sanitized screenshots to long prose.
 Use the visual that explains the behavior; screenshots are optional for CLI work.
 
@@ -107,9 +108,10 @@ run. Update the record with the actual inputs and settings when they freeze.
 
 ## References
 
-Every Issue and pull request labelled `research` has a References section, so
-that a reader can trace the study back to its papers. Include the papers of
-the methods, models and datasets that were used.
+Every Issue of the `Research` work type, and every Issue and pull request
+labelled `research`, has a References section, so that a reader can trace the
+study back to its papers. Include the papers of the methods, models and
+datasets that were used.
 
 ```markdown
 ### References
