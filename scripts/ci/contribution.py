@@ -47,9 +47,12 @@ URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s<>()]+")
 MARKDOWN_LINK = re.compile(r"!?\[[^\[\]\n]*\]\(([^()\[\]\n]*)\)")
 # A paper page, a PDF, a DOI, or a method that was built here.
 PAPER = re.compile(
-    r"https?://(?:[\w-]+\.)*(?:arxiv|aclanthology|openreview)\.(?:org|net)/\w"
-    r"|https?://[^\s()<>]+\.pdf\b"
-    r"|\b10\.\d{4,9}/\w"
+    r"https?://(?:[\w-]+\.)*(?:"
+    r"arxiv\.org/(?:abs|pdf|html)/(?:[a-z][a-z.-]*/)?\d{4}\.?\d{3}"
+    r"|aclanthology\.org/[\w.]+-[\w.]*\d"
+    r"|openreview\.net/[\w/]+\?id=\w)"
+    r"|https?://[^\s()<>]{0,500}\w\.pdf\b"
+    r"|\b10\.\d{4,9}/[^\s\w]*\w"
     r"|\bin-house\s+method",
     re.IGNORECASE,
 )

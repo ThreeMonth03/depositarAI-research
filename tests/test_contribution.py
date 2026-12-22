@@ -707,10 +707,14 @@ class ContributionTests(unittest.TestCase):
         ):
             for text in (
                 "[InfoNCE](https://arxiv.org/abs/1807.03748)",
+                "https://arxiv.org/abs/cs.CL/0112017",
                 "https://aclanthology.org/D16-1264/",
+                "https://aclanthology.org/2024.findings-emnlp.730/",
+                "https://openreview.net/forum?id=pRUHfM-QDc",
                 "https://example.test/proceedings/overview.pdf",
                 "https://doi.org/10.1214/ss/1177013815",
                 "doi:10.1561/1500000019",
+                "https://doi.org/10.1002/(SICI)1097-4571(199009)41:6",
                 "The chunk choice is an In-house\nmethod.",
             ):
                 with self.subTest(kind=kind, text=text):
@@ -722,6 +726,11 @@ class ContributionTests(unittest.TestCase):
                 "",
                 "_No response_",
                 "InfoNCE and AdamW",
+                "| Authors, [exact title](https://arxiv.org/abs/...) | ... |",
+                "https://arxiv.org/pdf/...pdf",
+                "https://aclanthology.org/...",
+                "https://openreview.net/forum?id=...",
+                "[exact title](https://doi.org/10.1145/...)",
                 "https://github.com/example/project/issues/7",
                 "<!-- in-house method -->",
                 "```text\nhttps://arxiv.org/abs/1807.03748\n```",
