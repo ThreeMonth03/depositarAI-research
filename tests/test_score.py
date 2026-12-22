@@ -524,17 +524,19 @@ class ProgramTests(unittest.TestCase):
         return ids
 
     def test_no_ungraded_result_moves_up_for_an_undecided_one(self):
-        ids = self.rank_in_order(13)
+        ids = self.rank_in_order(16)
+        undecided = {"q1/1": ["d00", "d01", "d12"], "q2/1": ["d00"]}
         self.write(
             "undecidable.json",
-            {"turns": {k: {"undecidable": ["d00"]} for k in ("q1/1", "q2/1")}},
+            {"turns": {k: {"undecidable": v} for k, v in undecided.items()}},
         )
-        # In q1, d10 has no grade. The relevant d11 takes the place of d00.
-        # In q2, no graded dataset is left to do that, so nothing is passed.
+        # In q1, d11 and the relevant d13 take the two free places. Of the
+        # results without a grade, d10 is passed, and d14 stays below both.
+        # In q2, no graded dataset is left for the free place.
         self.write(
             "grades.qrels",
-            "".join(f"q1/1 0 {key} 0\n" for key in ids[1:10])
-            + "q1/1 0 d11 1\n"
+            "".join(f"q1/1 0 {key} 0\n" for key in [*ids[2:10], "d11", "d15"])
+            + "q1/1 0 d13 1\n"
             + "".join(f"q2/1 0 {key} 0\n" for key in ids[1:10]),
         )
         status, result, _ = self.run_score(comparisons=())
