@@ -93,8 +93,25 @@ have seen this collection before; we can't check that.
 - No text contains the name of a contact person, an e-mail address or a phone number.
 - Most queries for catalog records are whole sentences. A local open-weight model writes
   them from the record and may not copy the title. Before they are used, two blind
-  judges check 200 random pairs. The set is used only if at most 11 are bad: then the
-  upper end of the 95% interval is below 10%.
+  judges check 200 random pairs. The set is used only if at most 11 are bad (5.5%): then
+  the upper end of the 95% interval is below 10%.
+- **The sample** is drawn with a fixed seed from the written questions alone, after all
+  filters. Questions that people wrote aren't in it, because they would hide errors of
+  the model. It has no record that a judge saw before.
+- **How the judges count.** One judge is a Claude agent, the other a Codex run. Neither
+  sees the other's verdicts or the values of the filters. A pair is bad if both say so,
+  and good if both say so. If they disagree, a third judge decides: a new Codex run,
+  because Codex was the stricter judge in the trial. It gets the disputed pairs mixed
+  with as many undisputed ones, and isn't told which are which. A pair without a verdict
+  is bad. The report gives the result, the count of each judge, their agreement and
+  Cohen's kappa. The check of the hard negatives uses the same rule and the same limit.
+- **If the check fails,** no pair is repaired or removed by hand. A rule may change once,
+  for all questions, and a new sample is drawn. The report gives both results. A second
+  failure stops the work on this set.
+- **Verdicts never select, drop or change a single pair.** Those of the trial and the
+  pilot set four rules: the choice of the writer, the limit of the automatic check, the
+  rule against copied titles, and the decision not to let the model write questions in
+  another language than the record. The 180 records that were judged there are left out.
 - Hard negatives have the language of the query. A pair that may in truth be relevant is
   dropped, and the error rate is measured on a new blind sample.
 - Queries and documents go through the same text functions as in the product.
@@ -267,3 +284,5 @@ grading by two model families.
 | 2026-12-22 | The public check, the rule for languages, the rule for personal data and the separate limit for data work were added. | The plan for the training data showed that they were missing. No new score existed yet. |
 | 2026-12-22 | MRR@10 and success@10 were defined in section 3. | They were only named. No new score existed. |
 | 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, and for the single test run. | A review of the scoring program showed that they were open. No new score existed. |
+| 2026-12-22 | The check of the written questions got rules for the sample, for judges who disagree, and for a failure. | They were open. The questions of the full set weren't written yet, and no new score existed. |
+| 2026-12-22 | The model writes questions only in the language of the record. Questions in another language come from people: MKQA, and the names of Wikipedia articles in two languages. | In the trial and the pilot, both judges found 7 of 27 accepted questions in another language bad, but 2 of 84 in the same language. |
