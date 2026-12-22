@@ -26,7 +26,11 @@ class FilterMinedTests(unittest.TestCase):
         ):
             with self.subTest(query=query, title=title):
                 doc = {"title": title, "text": query}
-                pair = dict(query=query, query_kind="title", negatives=[doc])
+                pair = {
+                    "query": query,
+                    "query_kind": "title",
+                    "negatives": [doc],
+                }
                 self.assertEqual(
                     filter_negatives(pair)["negatives"],
                     [] if removed else [doc],

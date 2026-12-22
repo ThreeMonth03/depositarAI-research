@@ -378,7 +378,7 @@ def graded_report(args, queries, vectors, qrels):
     if any(counts.values()) and not args.allow_unjudged_as_zero:
         raise UnjudgedPairs(counts)
 
-    report = {
+    report: dict[str, object] = {
         stage: graded_stage(queries, rankings)
         for stage, rankings in stages.items()
     }
@@ -518,7 +518,8 @@ def main(argv=None):
     except UnjudgedPairs as error:
         print(json.dumps(error.counts), file=sys.stderr)
         return 2
-    except (Exception, SystemExit, KeyboardInterrupt):
+    # The error text could quote a private question.
+    except (Exception, SystemExit, KeyboardInterrupt):  # noqa: BLE001
         print(code, file=sys.stderr)
         return 2
     finally:

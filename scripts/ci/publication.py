@@ -5,7 +5,6 @@ import re
 import subprocess
 import sys
 
-
 MAX_BYTES = 1024**2
 DATA_SUFFIXES = (
     b".arrow",

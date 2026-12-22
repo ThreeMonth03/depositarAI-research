@@ -16,8 +16,13 @@ def main():
     converter = source / "convert_hf_to_gguf.py"
     sys.path[:0] = [str(source), str(source / "gguf-py")]
 
-    from conversion.gemma import EmbeddingGemma2Model
-    from gguf import GGMLQuantizationType
+    # Both come with the llama.cpp checkout.
+    from conversion.gemma import (  # pyright: ignore[reportMissingImports]
+        EmbeddingGemma2Model,
+    )
+    from gguf import (  # pyright: ignore[reportMissingImports]
+        GGMLQuantizationType,
+    )
 
     force = EmbeddingGemma2Model.tensor_force_quant
 

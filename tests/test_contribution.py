@@ -2,19 +2,18 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stdout
 import io
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 from scripts.ci import contribution
-
 
 REPOSITORY = "example/project"
 PR_FIELDS = {

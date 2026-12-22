@@ -32,29 +32,25 @@
 
 ## Lint 與 CI
 
-在 repository 外建立 Python 3.12 或 3.13 的 virtual environment。Linux x86-64
-使用與 CI 相同的固定版本和雜湊。
+所有環境都由 `uv.lock` 固定，安裝步驟見 [README](README.md#set-up)。
+CI 執行的就是以下指令。
 
 ```sh
-python3 -m venv "$RESEARCH_LINT_ENV"
-. "$RESEARCH_LINT_ENV/bin/activate"
-python3 -m pip install --no-deps --require-hashes --only-binary=:all: -r requirements-test.lock
-bash scripts/ci/install-static-tools.sh "$RESEARCH_LINT_ENV/bin"
 make lint
-BASE_SHA="$(git merge-base HEAD origin/main)" make lint-import-order
-make audit-dependencies
+make types
+make test
+BASE_SHA="$(git merge-base HEAD origin/main)" make coverage
+make audit
 ```
 
-- `make lint` 執行 Ruff formatter check、Vulture（100% 信心）、Import Linter、
-  ShellCheck、actionlint 和 yamllint。YAML 檢查語法與重複鍵。
-- Ruff 使用 `E4`、`E7`、`E9`、`F`、`E501`、`B`（沿用 `B023` 例外）、
-  `PIE` 和 `C90`。McCabe 上限為 10，所有 Python 函式均適用。
-  需要套用格式時執行 `python3 -m ruff format .`，再檢查 diff。
+- Ruff 規則與產品 repository 的 `ruff.toml` 相同，McCabe 上限為 10。
+  `make format` 套用格式與可自動修正的項目，之後檢查 diff。
+- `make lint` 另外執行 Vulture（100% 信心）、Import Linter、ShellCheck、
+  actionlint 和 yamllint。Vulture 的低信心結果可供人工複查。
 - Import Linter 確保訓練程式不引用任何評測程式。訓練機器上不得有評測題。
-- Ruff `I` 以 Git 的比較版本為基準，只對新增或修改的行阻擋未排序的 import。
-  修改 import 時一併排序。PR 以目標分支版本為基準，push 以前一版為基準。
-- OSV-Scanner 檢查兩個需求檔中固定的 Python 套件版本。
-  Vulture 的低信心結果可供人工複查；刪除模組前仍須查入口與動態載入。
+- `make types` 以 Basedpyright 的 `basic` 模式檢查 `embedding/` 與 `scripts/`。
+- `make coverage` 要求變更的程式行至少 80% 有測試執行到，與產品相同。
+- `make audit` 以 OSV-Scanner 檢查 `uv.lock` 中的套件版本。
 
 ## 註解與 docstring
 

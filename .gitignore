@@ -27,3 +27,5 @@ artifacts/
 .venv/
 __pycache__/
 .ruff_cache/
+.coverage*
+cobertura.xml

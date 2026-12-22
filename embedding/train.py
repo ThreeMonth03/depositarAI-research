@@ -8,6 +8,7 @@ import time
 import tomllib
 from pathlib import Path
 
+from embedding import grad_cache
 from embedding.artifacts import (
     jsonl,
     private_directory,
@@ -15,7 +16,6 @@ from embedding.artifacts import (
     sha256,
     write_jsonl,
 )
-from embedding import grad_cache
 from embedding.model import Encoder, document_prompt, query_prompt
 
 CONFIG = Path(__file__).with_name("phase2.toml")

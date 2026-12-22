@@ -1,7 +1,6 @@
 """Exercise split isolation and true large-batch training on fixtures."""
 
 import copy
-import importlib.util
 import json
 import tempfile
 import unittest
@@ -9,7 +8,12 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from embedding import grad_cache
-from embedding.probe_sources import Query, beir_data, sample_splits
+from embedding.probe_sources import (
+    Query,
+    beir_data,
+    sample_splits,
+    span_data,
+)
 from embedding.retrieval import passage
 from embedding.split_probe import bootstrap_gap, build_cases, rank_gold
 from embedding.train import (
@@ -60,6 +64,35 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(queries[1][0].positives, {"heldout/0"})
         self.assertEqual(set(docs), {"train/0", "heldout/0"})
 
+    def test_span_questions_point_to_the_passage_of_their_split(self):
+        def release(question, answer):
+            passages = [
+                {
+                    "id": "p1",
+                    "context": "The survey began in May.",
+                    "qas": [
+                        {
+                            "id": question,
+                            "question": question,
+                            "answers": [{"text": answer}],
+                        }
+                    ],
+                }
+            ]
+            return json.dumps(
+                {"data": [{"title": "Survey", "paragraphs": passages}]}
+            )
+
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ("train", "dev")]
+            paths[0].write_text(release("When?", "May"), encoding="utf-8")
+            paths[1].write_text(release("Which month?", "May"), "utf-8")
+            (train, dev), docs = span_data(paths, "drcd", 499, 300)
+        self.assertEqual(train[0].positives, {"train/p1"})
+        self.assertEqual(dev[0].positives, {"dev/p1"})
+        self.assertEqual(dev[0].answers, {"may"})
+        self.assertEqual(set(docs), {"train/p1", "dev/p1"})
+
     def test_candidates_from_other_split_and_no_second_known_positive(self):
         docs = {
             "1": passage("1", "Shared map", "Gold"),
@@ -81,7 +114,6 @@ class ProbeTests(unittest.TestCase):
         self.assertIn(first[0]["target"], {"1", "2"})
         self.assertIn("3", first[0]["candidates"])
 
-    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy runtime")
     def test_rank_and_independent_interval(self):
         import numpy as np
 
@@ -95,7 +127,6 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(summary["recall@1"]["interval_95"], [1.0, 1.0])
         self.assertEqual(summary["mrr@10"]["delta"], 0.5)
 
-    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy runtime")
     def test_resamples_public_splits_independently(self):
         ranks = [(1.0, 1.0), (0.0, 0.5)]
         scores = {"train": ranks, "heldout": ranks}
@@ -112,7 +143,6 @@ class RecipeTests(unittest.TestCase):
         self.assertGreater(linear_lr(142, 284, 15), linear_lr(283, 284, 15))
         self.assertEqual(linear_lr(284, 284, 15), 0)
 
-    @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch runtime")
     def test_cached_gradient_matches_full_objective_with_dropout(self):
         import torch
 
@@ -154,7 +184,6 @@ class RecipeTests(unittest.TestCase):
             encoder.model[0].weight.grad, reference.model[0].weight.grad
         )
 
-    @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch runtime")
     def test_mined_negatives_contribute_across_microbatches(self):
         import torch
 

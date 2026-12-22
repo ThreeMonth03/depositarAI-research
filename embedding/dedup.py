@@ -272,7 +272,8 @@ def main():
             contextlib.redirect_stderr(io.StringIO()),
         ):
             counts = run(args)
-    except Exception:
+    # The error text could quote a private question.
+    except Exception:  # noqa: BLE001
         print("Private overlap check failed.", file=sys.stderr)
         return 2
     print(json.dumps(counts, sort_keys=True))
