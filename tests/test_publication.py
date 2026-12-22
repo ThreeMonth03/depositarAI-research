@@ -1,9 +1,58 @@
+import contextlib
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from scripts.ci import publication
 
 
+def commit(directory, files):
+    for name, content in files.items():
+        (Path(directory) / name).write_text(content)
+    for command in (
+        ["init", "-q"],
+        ["add", "-A"],
+        [
+            *("-c", "user.name=Fixture"),
+            *("-c", "user.email=fixture@example.test"),
+            *("commit", "-q", "-m", "Fixture"),
+        ],
+    ):
+        subprocess.run(["git", "-C", directory, *command], check=True)
+
+
 class PublicationTests(unittest.TestCase):
+    def test_only_a_package_version_may_look_like_an_address(self):
+        number = ".".join(("10", "3", "7", "77"))
+        version = f'version = "{number}"\n'
+        wheel = f"https://files.pythonhosted.org/any/b-{number}-py3-any.whl\n"
+        home = "/" + "home/fixture"
+        cases = (
+            ("uv.lock", version + wheel, 0),
+            ("notes.md", version, 1),
+            ("notes.md", wheel, 1),
+            ("uv.lock", f'registry = "https://{number}"\n', 1),
+            ("uv.lock", f'version = "{number}" # {number}\n', 1),
+            ("uv.lock", wheel.replace("org/any", f"org/{number}"), 1),
+            ("uv.lock", wheel.replace("files.python", "files.other"), 1),
+            ("uv.lock", f'version = "{home}"\n', 1),
+            ("uv.lock", 'version = "fixture.private.' + 'lan"\n', 1),
+            (
+                "uv.lock",
+                wheel.replace("any/b", "fixture.private." + "lan/b"),
+                1,
+            ),
+        )
+        for name, content, failures in cases:
+            with (
+                self.subTest(name=name, content=content),
+                tempfile.TemporaryDirectory() as directory,
+                contextlib.chdir(directory),
+            ):
+                commit(directory, {name: content})
+                self.assertEqual(len(publication.scan("HEAD", "")), failures)
+
     def test_publication_rules(self):
         for suffix in publication.DATA_SUFFIXES + (b".Tar.Gz",):
             with self.subTest(suffix=suffix):
@@ -30,6 +79,9 @@ class PublicationTests(unittest.TestCase):
             b'[{"query": "fixture", "document": {}, "negatives": []}]',
             b'[{"query": "fixture", "document": {}}]',
             b'["A synthetic question"]',
+            b'{"key": "V001/1", "ranks": {"bm25": ["doc1"]}}\n',
+            b'[{"key": "V001/1", "ranks": {}}]',
+            b'{"turns": {"V001/1": {"undecidable": ["doc1"]}}}',
             b"# Qrels\n\nturn1 Q0 doc1 1\n",
             b"/" + b"etc/fixture.conf",
             b":".join((b"fd00", b"", b"1")),
