@@ -317,9 +317,8 @@ def save_scores(work, name, label, identity, query_embed, doc_embed, config):
 
 
 def score_baseline(args, work, names, config):
-    evaluation = CONFIG.with_name("evaluation.toml")
     identity = sha256(args.weights)
-    if identity != tomllib.loads(evaluation.read_text())["baseline_sha256"]:
+    if identity != config["baseline_sha256"]:
         raise ValueError("Phase 2 baseline checksum mismatch")
     if sha256(args.tokenizer) != config["baseline_tokenizer_sha256"]:
         raise ValueError("Phase 2 tokenizer checksum mismatch")

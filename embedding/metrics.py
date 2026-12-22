@@ -1,221 +1,125 @@
-"""Compute the #688 vector metrics on an aligned set of #499 dev turns."""
+"""Rank datasets and compute the metrics of docs/PROTOCOL.md."""
 
 import math
 import random
-import re
+from collections import defaultdict
+from functools import lru_cache
 
-METRICS = ("anchor_at_10", "ndcg_at_10", "recall_at_20", "recall_at_50")
-LANGUAGE_TAGS = {"zh": "zho", "en": "eng", "ja": "jpn"}
-CROSS_LANGUAGES = {
-    "zh": ("en", "ja"),
-    "en": ("zh",),
-    "ja": ("zh",),
-}
+DEPTH = 50
+SAMPLES = 10_000
+SEED = 499
 
 
-def rank(corpus, offsets, docs, queries, query_vectors):
-    """Rank by #688's best-chunk cosine with stable UUID ties."""
+def rank(ids, offsets, documents, queries):
+    """Score each dataset by its best text. Ties follow the dataset ID."""
     import numpy as np
 
-    ids = [dataset["id"] for dataset in corpus["datasets"]]
     if ids != sorted(set(ids)):
-        raise ValueError("catalog UUIDs must be sorted and unique")
+        raise ValueError("dataset IDs must be sorted and unique")
     counts = np.asarray([len(indices) for indices in offsets])
-    boundaries = np.r_[0, counts.cumsum()[:-1]]
-    flatten = np.asarray([index for indices in offsets for index in indices])
-    dataset_scores = np.maximum.reduceat(
-        (docs @ query_vectors.T)[flatten], boundaries, axis=0
-    )
-    return {
-        query["key"]: [
-            ids[j]
-            for j in np.argsort(-dataset_scores[:, i], kind="stable")[:50]
-        ]
-        for i, query in enumerate(queries)
-    }
+    starts = np.r_[0, counts.cumsum()[:-1]]
+    flat = np.asarray([index for indices in offsets for index in indices])
+    scores = np.maximum.reduceat((documents @ queries.T)[flat], starts, axis=0)
+    order = np.argsort(-scores, axis=0, kind="stable")
+    return [[ids[row] for row in column] for column in order.T]
 
 
-def query_language(text):
-    kana = re.search(r"[\u3041-\u30fe]", text)
-    han = re.search(r"[\u3400-\u9fff\U00020000-\U0002fa1f]", text)
-    latin = re.findall(r"[A-Za-z]{2,}", text)
-    if kana:
-        return "ja"
-    if han:
-        return "zh-mixed" if len(latin) >= 2 else "zh"
-    if latin:
-        return "en-latin"
-    return "other"
-
-
-def language_directions(query, catalog):
-    """Identify explicit zh/en/ja language mismatches at the frozen anchors."""
-    language = query_language(query["text"])
-    source = language.split("-")[0]
-    if (
-        language == "zh-mixed"
-        or source not in CROSS_LANGUAGES
-        or not query["anchors"]
-    ):
-        return []
-    known = [
-        set(catalog.get(key, {}).get("language") or [])
-        for key in query["anchors"]
-    ]
-    if not all(known) or any(LANGUAGE_TAGS[source] in tags for tags in known):
-        return []
-    return [
-        f"{source}-to-{target}"
-        for target in CROSS_LANGUAGES.get(source, ())
-        if any(LANGUAGE_TAGS[target] in tags for tags in known)
-    ]
+def fuse(rankings, settings):
+    """Combine rankings by reciprocal rank fusion. Ties follow the ID."""
+    scores = defaultdict(float)
+    for ranking, weight in zip(rankings, settings["weights"], strict=True):
+        for position, key in enumerate(ranking[: settings["depth"]], 1):
+            scores[key] += weight / (settings["constant"] + position)
+    return sorted(scores, key=lambda key: (-scores[key], key))
 
 
 def dcg(grades):
     return sum(
-        (2**grade - 1) / math.log2(i + 2) for i, grade in enumerate(grades)
+        (2**grade - 1) / math.log2(position + 1)
+        for position, grade in enumerate(grades, 1)
     )
 
 
-def turn_metrics(ranking, anchors, grades):
-    relevant = {dataset for dataset, grade in grades.items() if grade > 0}
+def question_metrics(ranking, grades, targets):
+    """Compute the metrics of one question. None means: not defined for it.
+
+    A relevant dataset has a grade above 0. The targets are the datasets that
+    the question was written for. Finding one counts only if it has grade 2.
+    """
     ideal = dcg(sorted(grades.values(), reverse=True)[:10])
-    top_10 = ranking[:10]
-    scores = {
-        "anchor_at_10": int(bool(set(anchors).intersection(top_10)))
-        if anchors
+    relevant = {key for key, grade in grades.items() if grade > 0}
+    found = [
+        position
+        for position, key in enumerate(ranking[:10], 1)
+        if key in relevant
+    ]
+    return {
+        "ndcg_at_10": dcg(grades.get(key, 0) for key in ranking[:10]) / ideal
+        if relevant
         else None,
-        "ndcg_at_10": dcg(grades.get(key, 0) for key in top_10) / ideal
-        if ideal
+        "mrr_at_10": (1 / found[0] if found else 0.0) if relevant else None,
+        "success_at_10": float(
+            any(grades.get(key) == 2 for key in targets & set(ranking[:10]))
+        )
+        if targets
         else None,
-    }
-    for k in (10, 20, 50):
-        scores[f"recall_at_{k}"] = (
-            len(relevant.intersection(ranking[:k])) / len(relevant)
+        **{
+            f"recall_at_{depth}": len(relevant.intersection(ranking[:depth]))
+            / len(relevant)
             if relevant
             else None
-        )
-    return scores
+            for depth in (20, 50)
+        },
+    }
 
 
-def by_turn(queries, rankings, newest=None):
-    result = {}
-    for query in queries:
-        anchors = query["anchors"]
-        grades = query["grades"]
-        if newest is not None:
-            anchors = newest.intersection(anchors)
-            grades = {
-                key: grade for key, grade in grades.items() if key in newest
-            }
-        result[query["key"]] = turn_metrics(
-            rankings[query["key"]], anchors, grades
-        )
-    return result
-
-
-def groups(queries):
-    selected = {"overall": [query["key"] for query in queries]}
-    for query in queries:
-        labels = [
-            f"difficulty/{query['level']}",
-            f"language/{query['language']}",
-            *(
-                f"cross-lingual/{direction}"
-                for direction in query["directions"]
-            ),
-        ]
-        if query["directions"]:
-            labels.append("cross-lingual/overall")
-        for label in labels:
-            selected.setdefault(label, []).append(query["key"])
-    return selected
-
-
-def mean_scores(scores, selected, *, metrics=METRICS):
-    output = {}
-    for metric in metrics:
-        values = [
-            scores[key][metric]
-            for key in selected
-            if scores[key][metric] is not None
-        ]
-        output[metric] = {
+def means(rows):
+    """Average each metric over the questions that define it."""
+    summary = {}
+    for metric in rows[0]:
+        values = [row[metric] for row in rows if row[metric] is not None]
+        summary[metric] = {
             "n": len(values),
             "mean": sum(values) / len(values) if values else None,
         }
-    return output
+    return summary
 
 
-def percentile_interval(means):
-    ordered = sorted(means)
-    samples = len(ordered)
-    return [
-        ordered[math.floor(0.025 * samples)],
-        ordered[math.ceil(0.975 * samples) - 1],
-    ]
+@lru_cache
+def draws(count):
+    import numpy as np
 
-
-def bootstrap(a, b, selected, samples=10_000, seed=499, *, metrics=METRICS):
-    """Resample paired turn differences with replacement for each metric."""
-    output = {}
-    for metric in metrics:
-        paired = [(a[key][metric], b[key][metric]) for key in selected]
-        delta = [
-            right - left
-            for left, right in paired
-            if left is not None and right is not None
-        ]
-        if not delta:
-            output[metric] = {"n": 0, "delta": None, "interval_95": None}
-            continue
-        count = len(delta)
-        rng = random.Random(seed)
-        output[metric] = {
-            "n": count,
-            "delta": sum(delta) / count,
-            "interval_95": percentile_interval(
-                sum(rng.choices(delta, k=count)) / count
-                for _ in range(samples)
-            ),
-        }
-    return output
-
-
-def paired_question_bootstrap(base, candidate, selected):
-    """Resample questions and average the paired nDCG deltas over turns."""
-    by_question: dict[str, list[float]] = {}
-    for key in sorted(selected):
-        left = base[key]["ndcg_at_10"]
-        right = candidate[key]["ndcg_at_10"]
-        if left is not None and right is not None:
-            question = key.rsplit("/", 1)[0]
-            by_question.setdefault(question, []).append(right - left)
-    if not by_question:
-        return {"n": 0, "delta": None, "interval_95": None}
-
-    # Questions contribute all their scored turns each time they are drawn.
-    clusters = [(sum(turns), len(turns)) for turns in by_question.values()]
-    count = sum(turns for _, turns in clusters)
-    rng = random.Random(20261215)
-    means = []
-    for _ in range(10_000):
-        sample = rng.choices(clusters, k=len(clusters))
-        means.append(
-            sum(delta for delta, _ in sample)
-            / sum(turns for _, turns in sample)
-        )
-    return {
-        "n": count,
-        "delta": sum(delta for delta, _ in clusters) / count,
-        "interval_95": percentile_interval(means),
-    }
-
-
-def clears_stop_rule(deltas):
-    gains = [deltas[metric]["delta"] for metric in METRICS]
-    return (
-        all(gain is not None for gain in gains)
-        and max(gains[:2]) >= 0.03
-        and gains[-1] >= 0
+    rng = random.Random(SEED)
+    return np.asarray(
+        [rng.choices(range(count), k=count) for _ in range(SAMPLES)],
+        dtype=np.intp,
     )
+
+
+def family_bootstrap(differences, families):
+    """Resample whole families of questions.
+
+    Both arguments map a question to its value. Every comparison on the same
+    questions draws the same families.
+    """
+    import numpy as np
+
+    groups = defaultdict(list)
+    for key in sorted(differences):
+        groups[families[key]].append(differences[key])
+    sums = np.asarray([math.fsum(values) for values in groups.values()])
+    sizes = np.asarray([len(values) for values in groups.values()])
+    sample = draws(len(groups))
+    drawn = np.sort(sums[sample].sum(axis=1) / sizes[sample].sum(axis=1))
+    below = int((drawn <= 0).sum())
+    above = int((drawn >= 0).sum())
+    return {
+        "n": len(differences),
+        "families": len(groups),
+        "delta": sums.sum().item() / len(differences),
+        "interval_95": [
+            drawn[math.floor(0.025 * SAMPLES)].item(),
+            drawn[math.ceil(0.975 * SAMPLES) - 1].item(),
+        ],
+        "p": min(1.0, 2 * (min(below, above) + 1) / (SAMPLES + 1)),
+    }

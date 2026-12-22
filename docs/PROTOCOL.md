@@ -106,6 +106,12 @@ have seen this collection before; we can't check that.
 - **Always next to it:** the same after equal-weight fusion with BM25, recall of known
   relevant datasets at 20 after fusion (the reranker sees 20 candidates), MRR@10,
   success@10, and the primary metric for each language with its number of questions.
+- **MRR@10** is the mean of one divided by the rank of the first result with grade 1
+  or 2, or zero if the first ten results have none.
+- **success@10** is the share of questions with a hit in the first ten results. A hit is
+  a dataset that the question was written for and that has grade 2. All questions
+  written for a dataset count. The report also gives the number of questions whose
+  dataset didn't get grade 2, because no system can succeed there.
 - One scoring program serves all sets. During the search, a result without a grade
   counts as zero, and the count is shown. A final comparison stops when a top-ten result
   has no grade.
@@ -249,3 +255,4 @@ grading by two model families.
 | Date | Change | Reason |
 | --- | --- | --- |
 | 2026-12-22 | The public check, the rule for languages, the rule for personal data and the separate limit for data work were added. | The plan for the training data showed that they were missing. No new score existed yet. |
+| 2026-12-22 | MRR@10 and success@10 were defined in section 3. | They were only named. No new score existed. |
