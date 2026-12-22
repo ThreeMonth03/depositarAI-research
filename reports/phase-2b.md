@@ -166,3 +166,15 @@ success@10，以及候選減原版的配對差值。nDCG@10 的區間以題為�
 的未評分配對數。同一 arm 的同一配對即使出現在兩階段也只計一次。
 `--allow-unjudged-as-zero` 會將未評分結果視為零分，並標記
 `not for adoption decisions`。只跑向量階段或同時評多個候選也會標記。
+
+## References
+
+- Contrastive loss (InfoNCE): van den Oord et al., [Representation Learning with Contrastive Predictive Coding](https://arxiv.org/abs/1807.03748)
+- GradCache: Gao et al., [Scaling Deep Contrastive Learning Batch Size under Memory Limited Setup](https://arxiv.org/abs/2101.06983)
+- AdamW: Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101)
+- BM25: Robertson and Zaragoza, [The Probabilistic Relevance Framework: BM25 and Beyond](https://doi.org/10.1561/1500000019)
+- NQ: Kwiatkowski et al., [Natural Questions: A Benchmark for Question Answering Research](https://aclanthology.org/Q19-1026/)
+- BEIR: Thakur et al., [BEIR: A Heterogenous Benchmark for Zero-shot Evaluation of Information Retrieval Models](https://arxiv.org/abs/2104.08663)
+- MIRACL passages (NoMIRACL): Thakur et al., [“Knowing When You Don’t Know”: A Multilingual Relevance Assessment Dataset for Robust Retrieval-Augmented Generation](https://aclanthology.org/2024.findings-emnlp.730/)
+- nDCG with exponential gain: Järvelin and Kekäläinen, [Cumulated gain-based evaluation of IR techniques](https://doi.org/10.1145/582415.582418); Burges et al., [Learning to rank using gradient descent](https://doi.org/10.1145/1102351.1102363)
+- Bootstrap interval: Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815)

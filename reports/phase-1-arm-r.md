@@ -66,3 +66,14 @@ nice -n 19 "$CPU_PYTHON" -B -m embedding.dedup --dev \
 `judge1.jsonl` 和 `judge2.jsonl`，再用同一盲檢 CLI 的 `compare` 指令匯出分歧。
 分歧留在私有檔，由協調者覆核。
 完成兩項過濾後，訓練配對以 0600 交接，由協調者執行保留集過濾。
+
+## References
+
+- BM25: Robertson and Zaragoza, [The Probabilistic Relevance Framework: BM25 and Beyond](https://doi.org/10.1561/1500000019)
+- BEIR: Thakur et al., [BEIR: A Heterogenous Benchmark for Zero-shot Evaluation of Information Retrieval Models](https://arxiv.org/abs/2104.08663)
+- MIRACL: Zhang et al., [MIRACL: A Multilingual Retrieval Dataset Covering 18 Diverse Languages](https://aclanthology.org/2023.tacl-1.63/)
+- DRCD: Shao et al., [DRCD: a Chinese Machine Reading Comprehension Dataset](https://arxiv.org/abs/1806.00920)
+- NQ: Kwiatkowski et al., [Natural Questions: A Benchmark for Question Answering Research](https://aclanthology.org/Q19-1026/)
+- HotpotQA: Yang et al., [HotpotQA: A Dataset for Diverse, Explainable Multi-hop Question Answering](https://aclanthology.org/D18-1259/)
+- FEVER: Thorne et al., [FEVER: a Large-scale Dataset for Fact Extraction and VERification](https://aclanthology.org/N18-1074/)
+- SQuAD: Rajpurkar et al., [SQuAD: 100,000+ Questions for Machine Comprehension of Text](https://aclanthology.org/D16-1264/)

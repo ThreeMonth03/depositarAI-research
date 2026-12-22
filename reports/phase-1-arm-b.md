@@ -143,3 +143,12 @@ Phase 2 先用雙盲及仲裁補判兩個模型各自前 10 名的未判結果�
 
 - 被排除的原始紀錄若未出現在候選資料中，其別名仍可能被選為困難負例。
 - 歐盟資料的短英文標題搭配德文描述時，仍可能通過語別檢查。
+
+## References
+
+- BM25: Robertson and Zaragoza, [The Probabilistic Relevance Framework: BM25 and Beyond](https://doi.org/10.1561/1500000019)
+- Wilson interval: Wilson, [Probable Inference, the Law of Succession, and Statistical Inference](https://doi.org/10.1080/01621459.1927.10502953)
+- EmbeddingGemma 2: Schechter Vera et al., [EmbeddingGemma 2: Unified and Efficient Multimodal Representations](https://arxiv.org/abs/2610.37364)
+- DRCD: Shao et al., [DRCD: a Chinese Machine Reading Comprehension Dataset](https://arxiv.org/abs/1806.00920)
+- Mr. TyDi: Zhang et al., [Mr. TyDi: A Multi-lingual Benchmark for Dense Retrieval](https://arxiv.org/abs/2108.08787)
+- NTCIR-15 Data Search: Kato et al., [Overview of the NTCIR-15 Data Search Task](https://research.nii.ac.jp/ntcir/workshop/OnlineProceedings15/pdf/ntcir/01-NTCIR15-OV-DATA-KatoM.pdf)

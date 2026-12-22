@@ -132,3 +132,12 @@ counts provide a separate check of the quality drop.
 - AC-3 remained gated on a qualifying student. The offline coordinator tool
   and its two-pool synthetic check are included.
 - AC-4 is covered by this report and the GPU start ledger.
+
+## References
+
+- mmBERT: Marone et al., [mmBERT: A Modern Multilingual Encoder with Annealed Language Learning](https://arxiv.org/abs/2509.06888)
+- Distillation loss (matches): Hinton et al., [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531)
+- Softmax over one query's passages (matches ListNet): Cao et al., [Learning to rank: from pairwise approach to listwise approach](https://doi.org/10.1145/1273496.1273513)
+- Low-rank adapters (LoRA): Hu et al., [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685)
+- AdamW: Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101)
+- nDCG with exponential gain: Järvelin and Kekäläinen, [Cumulated gain-based evaluation of IR techniques](https://doi.org/10.1145/582415.582418); Burges et al., [Learning to rank using gradient descent](https://doi.org/10.1145/1102351.1102363)

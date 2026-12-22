@@ -87,3 +87,10 @@ The 30 held-out unsafe turns cover one held-out question-type family. Reconsider
 Paired correctness tied on AC-3 dev. One in-scope turn recovered and one off-topic turn regressed.
 
 The adapter cleared AC-6 and qualifies for the coordinator's fresh adoption gate.
+
+## References
+
+- Ministral 3: Liu et al., [Ministral 3](https://arxiv.org/abs/2601.08584)
+- LoRA: Hu et al., [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685)
+- QLoRA: Dettmers et al., [QLoRA: Efficient Finetuning of Quantized LLMs](https://arxiv.org/abs/2305.14314)
+- AdamW: Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101)

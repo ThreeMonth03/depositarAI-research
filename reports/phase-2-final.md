@@ -30,3 +30,11 @@ CPU 查詢重跑沿用 #688 的 llama.cpp b12532（`08c252e22`）、8 執行緒�
 ## 建議（AC-5）
 
 保留 A 作為預設，C1 可列為產品採用選項。若評估切換，須以產品的混合搜尋與 reranker 做端到端驗收。產品 #688 的 EmbeddingGemma 2 對 Granite 在純向量排名約增加 19 個 anchor@10 百分點，端到端 anchor@10 在開發集為 94/95 持平，在保留集為 66/75 持平。C1 的開發集向量增益仍需要產品驗收確認。[產品 #688](https://github.com/ThreeMonth03/depositarAI/issues/688) · [端到端結果](https://github.com/ThreeMonth03/depositarAI/issues/688#issuecomment-7635537903)
+
+## References
+
+- EmbeddingGemma 2: Schechter Vera et al., [EmbeddingGemma 2: Unified and Efficient Multimodal Representations](https://arxiv.org/abs/2610.37364)
+- GradCache: Gao et al., [Scaling Deep Contrastive Learning Batch Size under Memory Limited Setup](https://arxiv.org/abs/2101.06983)
+- AdamW: Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101)
+- nDCG with exponential gain: Järvelin and Kekäläinen, [Cumulated gain-based evaluation of IR techniques](https://doi.org/10.1145/582415.582418); Burges et al., [Learning to rank using gradient descent](https://doi.org/10.1145/1102351.1102363)
+- Bootstrap interval: Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815)

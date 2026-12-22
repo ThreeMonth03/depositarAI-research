@@ -68,3 +68,10 @@ need a gain of at least 2.00 percentage points in dev nDCG@10, with no increase
 in C+D or grade-0 top-ten results at or above the calibrated band floor. The
 band threshold would be calibrated on disjoint data before the full dev API and
 coordinator-only held-out checks.
+
+## References
+
+- LoRA: Hu et al., [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685)
+- AdamW: Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101)
+- Pairwise loss (matches RankNet): Burges et al., [Learning to rank using gradient descent](https://doi.org/10.1145/1102351.1102363)
+- nDCG with exponential gain: Järvelin and Kekäläinen, [Cumulated gain-based evaluation of IR techniques](https://doi.org/10.1145/582415.582418); Burges et al., [Learning to rank using gradient descent](https://doi.org/10.1145/1102351.1102363)

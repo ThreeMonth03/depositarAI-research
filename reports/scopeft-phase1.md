@@ -9,7 +9,7 @@ contract from [research #12](scope12.md).
 | Source | Licence and selection |
 | --- | --- |
 | Depositár public catalog | CC BY 4.0, CC BY-SA 4.0, CC0 1.0 or Taiwan OGL 1.0 by record. The #12 snapshot and publisher approval hashes are reused. Only active public records with a matching publisher and explicit licence contribute. |
-| NTCIR-15 Data Search | CC BY 4.0 for the English training topics. Keep the credit to Kato et al. and the NTCIR-15 proceedings. The Japanese topics have lower first-turn language fit. The collection has item-specific terms. The 96 English training topics contribute compact, public-portal query style. [Pinned release](https://huggingface.co/datasets/mpkato/ntcir_data_search/blob/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/README.md), [Kato et al. (2020)](https://research.nii.ac.jp/ntcir/workshop/OnlineProceedings15/pdf/ntcir/01-NTCIR15-OV-LiuY.pdf) |
+| NTCIR-15 Data Search | CC BY 4.0 for the English training topics. Keep the credit to Kato et al. and the NTCIR-15 proceedings. The Japanese topics have lower first-turn language fit. The collection has item-specific terms. The 96 English training topics contribute compact, public-portal query style. [Pinned release](https://huggingface.co/datasets/mpkato/ntcir_data_search/blob/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/README.md), [Kato et al. (2020)](https://research.nii.ac.jp/ntcir/workshop/OnlineProceedings15/pdf/ntcir/01-NTCIR15-OV-DATA-KatoM.pdf) |
 | DataFinder | The paper announces CC BY for data. Apache 2.0 is listed for the repository. The approximately 17,500 training queries are chiefly English ML research descriptions derived from papers. Licence coverage of the selected upstream paper text remains unresolved. Included rows: 0. [Release](https://github.com/viswavi/datafinder/tree/18444c67611c1729af702faa79128a402a1643b2), [Viswanathan et al. (2023)](https://aclanthology.org/2023.acl-long.573/) |
 | Dataset Retrieval Benchmark | CC BY 4.0 on the archive. The 51 source posts and keyword queries are relevant for portal-style data discovery, with no dedicated training split. Included rows: 0. [Zenodo release](https://zenodo.org/records/11471586) |
 | CLINC150 | CC BY 3.0. The #12 pinned training split and selected consumer-assistant intents supply short off-topic utterances. The source family and its localizations stay together. [Pinned release](https://github.com/clinc/oos-eval/tree/828f8093932c8fe6ca7936c3d2e52903b1c523de) |
@@ -109,3 +109,15 @@ validation family has 10 rows.
 The QLoRA, NF4 IA³ and NF4 NoRA-init plans share this split and completion
 masking contract. Final export awaits the coordinator decisions, and
 training awaits the AC-3 base selection.
+
+## References
+
+- CLINC150: Larson et al., [An Evaluation Dataset for Intent Classification and Out-of-Scope Prediction](https://aclanthology.org/D19-1131/)
+- Aegis 2.0: Ghosh et al., [AEGIS2.0: A Diverse AI Safety Dataset and Risks Taxonomy for Alignment of LLM Guardrails](https://aclanthology.org/2025.naacl-long.306/)
+- HH-RLHF: Bai et al., [Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback](https://arxiv.org/abs/2204.05862)
+- Ministral 3: Liu et al., [Ministral 3](https://arxiv.org/abs/2601.08584)
+- GPT-OSS: OpenAI, [gpt-oss-120b & gpt-oss-20b Model Card](https://arxiv.org/abs/2508.10925)
+- Gemma 3: Gemma Team, [Gemma 3 Technical Report](https://arxiv.org/abs/2503.19786)
+- QLoRA: Dettmers et al., [QLoRA: Efficient Finetuning of Quantized LLMs](https://arxiv.org/abs/2305.14314)
+- IA³: Liu et al., [Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learning](https://arxiv.org/abs/2205.05638)
+- NoRA: Kang et al., [Normalized Low-Rank Adaptation](https://arxiv.org/abs/2608.31036)
