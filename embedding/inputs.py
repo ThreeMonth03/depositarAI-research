@@ -49,6 +49,8 @@ def document_texts(corpus, template=None):
     texts = {}
     offsets = []
     for dataset in corpus["datasets"]:
+        if not dataset["chunks"]:
+            raise ValueError(f"dataset {dataset['id']} has no text")
         prompts = [
             document_prompt(
                 {

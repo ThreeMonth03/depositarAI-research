@@ -1,8 +1,18 @@
 """Score vector files on one graded question set, as docs/PROTOCOL.md says.
 
 ARMS.toml names the question set and the vector files. Its relative paths
-start at its own folder. With --require-grades, the program writes no scores
-and ends with status 3 if a top-ten result has no grade.
+start at its own folder. If a top-ten result has no grade, the program writes
+no scores and ends with status 3.
+
+The test set is scored once. That needs --final with a file that names the
+grades and the checkpoints:
+
+    [final]
+    settings_sha256 = "..."     # the file with [bm25], [fusion] and [sets]
+    qrels_sha256 = "..."
+    undecidable_sha256 = "..."  # if there is such a file
+    [final.weights]             # each arm of this run, and no other
+    base = "..."
 """
 
 import argparse
@@ -11,6 +21,7 @@ import os
 import sys
 import tomllib
 from collections import defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from embedding.artifacts import (
@@ -38,6 +49,8 @@ from embedding.metrics import (
 )
 
 UNGRADED = 3
+SPLITS = ("validation", "dev", "public", "test")
+STAGES = ("vector", "fused", "decided")
 
 
 def load_grades(path, questions):
@@ -98,10 +111,30 @@ class QuestionSet:
         self.keys = [question["key"] for question in self.questions]
         self.grades = load_grades(paths["qrels"], self.questions)
         self.undecidable = load_undecidable(paths.get("undecidable"))
-        self.graded_only = config.get("graded_only", False)
-        self.keyword = self.keyword_rankings(read_json(paths["metadata"]))
+        if any(
+            unclear & self.grades[key].keys()
+            for key, unclear in self.undecidable.items()
+        ):
+            raise ValueError("a result is both graded and undecided")
+        hashes = {name: sha256(path) for name, path in paths.items()}
+        split = read_json(paths["questions"])["split"]
+        if split not in SPLITS:
+            raise ValueError(f"this study doesn't score the split {split}")
+        registered = self.settings.get("sets", {}).get("test_sha256")
+        self.is_test = split == "test" or hashes["questions"] == registered
+        # The public check ranks only the datasets that people graded.
+        self.graded_only = split == "public"
+        index = BM25(
+            list(records(self.corpus, read_json(paths["metadata"]))),
+            self.settings["bm25"],
+        )
+        texts = [question["text"] for question in self.questions]
+        self.keyword = self.cut(map(index.rank, texts))
+        # The fusion reads only the datasets that share a term.
+        self.matches = self.cut(map(index.matches, texts))
         self.summary = {
             "name": config["name"],
+            "split": split,
             "questions": len(self.questions),
             "families": len({q["family"] for q in self.questions}),
             "questions_without_grade_2_target": sum(
@@ -111,24 +144,17 @@ class QuestionSet:
                 )
                 for q in self.questions
             ),
-            "graded_only": self.graded_only,
-            "sha256": {name: sha256(path) for name, path in paths.items()},
+            "sha256": hashes,
         }
 
     def cut(self, rankings):
-        """Keep the first results, if asked only those with a grade."""
+        """Keep the first results, in the public check only graded ones."""
         if self.graded_only:
             rankings = [
                 [key for key in ranking if key in self.grades[question]]
                 for question, ranking in zip(self.keys, rankings, strict=True)
             ]
         return [ranking[:DEPTH] for ranking in rankings]
-
-    def keyword_rankings(self, metadata):
-        index = BM25(
-            list(records(self.corpus, metadata)), self.settings["bm25"]
-        )
-        return self.cut([index.rank(q["text"]) for q in self.questions])
 
     def vector_rankings(self, arm, folder):
         texts, offsets = document_texts(
@@ -152,11 +178,24 @@ class QuestionSet:
         }
 
     def decided(self, rankings):
-        """Leave out the results on which the judges couldn't decide."""
-        return [
-            [key for key in ranking if key not in self.undecidable.get(q, ())]
-            for q, ranking in zip(self.keys, rankings, strict=True)
-        ]
+        """Leave out undecided results, and let no ungraded one move up.
+
+        Return the rankings and how many ungraded results were skipped that
+        would have come into the top ten.
+        """
+        kept, skipped = [], 0
+        for key, ranking in zip(self.keys, rankings, strict=True):
+            unclear = self.undecidable.get(key, set())
+            row = []
+            for position, dataset in enumerate(ranking):
+                if dataset in unclear:
+                    continue
+                if position < 10 or dataset in self.grades[key]:
+                    row.append(dataset)
+                else:
+                    skipped += len(row) < 10
+            kept.append(row)
+        return kept, skipped
 
     def score(self, rankings):
         return [
@@ -203,74 +242,134 @@ class QuestionSet:
         return family_bootstrap(differences, families)
 
 
-def score(config, folder):
-    """Return the summary and the rankings of every system."""
-    questions = QuestionSet(config["set"], folder)
+def rank_all(questions, config, folder):
+    """Return the rankings of each system and the identity of each arm."""
     systems = {"bm25": questions.keyword}
-    recipes = defaultdict(lambda: defaultdict(list))
     arms = {}
+    fusion = questions.settings["fusion"]
     for arm in config["arm"]:
         name = arm["name"]
-        if name in systems:
-            raise ValueError(f"two arms have the name {name}")
+        if name in systems or arm["recipe"] == "bm25":
+            raise ValueError(f"the name of arm {name} is taken")
         vector, identity = questions.vector_rankings(arm, folder)
-        fused = questions.cut(
+        if identity["weights_sha256"] in {
+            other["weights_sha256"] for other in arms.values()
+        }:
+            raise ValueError(f"{name} repeats the checkpoint of another arm")
+        systems[name] = vector
+        systems[f"{name}+bm25"] = questions.cut(
             [
-                fuse(pair, questions.settings["fusion"])
-                for pair in zip(vector, questions.keyword, strict=True)
+                fuse(pair, **fusion)
+                for pair in zip(vector, questions.matches, strict=True)
             ]
         )
-        systems[name], systems[f"{name}+bm25"] = vector, fused
+        arms[name] = {"recipe": arm["recipe"], **identity}
+    if len({arm["format"] for arm in arms.values()}) > 1:
+        raise ValueError("the arms have different number formats")
+    return systems, arms
+
+
+def planned(config, recipes):
+    """Map each comparison to its group for Holm's method, or to None."""
+    baseline = config["set"]["baseline"]
+    pairs = {(baseline, name): None for name in recipes if name != baseline}
+    for pair in config["set"].get("comparisons", ()):
+        pairs[tuple(pair)] = None
+    for group, members in config.get("groups", {}).items():
+        pairs.update((tuple(pair), group) for pair in members)
+    return pairs
+
+
+def score(questions, config, systems, arms):
+    """Compute the metrics of each system and the planned comparisons."""
+
+    def summarize(vector, fused):
+        decided, skipped = questions.decided(vector)
         rows = {
             "vector": questions.score(vector),
             "fused": questions.score(fused),
-            "decided": questions.score(questions.decided(vector)),
+            "decided": questions.score(decided),
         }
-        for stage, values in rows.items():
-            recipes[arm["recipe"]][stage].append(values)
-        arms[name] = {
-            "recipe": arm["recipe"],
-            **identity,
+        return rows, {
             **{stage: means(values) for stage, values in rows.items()},
             "languages": questions.languages(rows["vector"]),
             **questions.open_results(vector, fused),
+            "ungraded_skipped": skipped,
         }
-    if len({arm["format"] for arm in arms.values()}) > 1:
-        raise ValueError("the arms have different number formats")
-    keyword = questions.score(questions.keyword)
-    baseline = config["set"]["baseline"]
-    pairs = [(baseline, name) for name in recipes if name != baseline]
-    pairs += config["set"].get("comparisons", [])
-    recipes = dict(recipes)
-    return {
-        "set": questions.summary,
-        "bm25": {
-            **means(keyword),
-            "languages": questions.languages(keyword),
-            **questions.open_results(questions.keyword),
-        },
-        "arms": arms,
-        "comparisons": [
+
+    def compare(a, b, stage):
+        return questions.compare(
+            [run[stage] for run in runs[a]], [run[stage] for run in runs[b]]
+        )
+
+    runs = defaultdict(list)
+    summaries = {}
+    for name, arm in arms.items():
+        rows, summary = summarize(systems[name], systems[f"{name}+bm25"])
+        runs[arm["recipe"]].append(rows)
+        summaries[name] = {**arm, **summary}
+    pairs = planned(config, list(runs))
+    rows, keyword = summarize(systems["bm25"], systems["bm25"])
+    runs["bm25"].append(rows)
+    comparisons = []
+    for (a, b), group in pairs.items():
+        others = {stage: compare(a, b, stage) for stage in STAGES[1:]}
+        # Only the primary metric is tested. The others have an interval.
+        for other in others.values():
+            del other["p"]
+        comparisons.append(
             {
                 "a": a,
                 "b": b,
+                "group": group,
                 "metric": "ndcg_at_10",
-                **questions.compare(
-                    recipes[a]["vector"], recipes[b]["vector"]
-                ),
-                **{
-                    stage: questions.compare(
-                        recipes[a][stage], recipes[b][stage]
-                    )
-                    for stage in ("fused", "decided")
-                },
+                **compare(a, b, "vector"),
+                **others,
             }
-            for a, b in pairs
-        ],
-    }, {
-        key: {name: rankings[i] for name, rankings in systems.items()}
-        for i, key in enumerate(questions.keys)
+        )
+    return {
+        "set": questions.summary,
+        "bm25": keyword,
+        "arms": summaries,
+        "comparisons": comparisons,
     }
+
+
+def check_final(questions, arms, path):
+    """Refuse a test run that isn't exactly the registered one."""
+    final = tomllib.loads(path.read_text(encoding="utf-8"))["final"]
+    sets = questions.settings["sets"]
+    expected = {
+        "questions": sets["test_sha256"],
+        "corpus": sets["catalog_sha256"],
+        **{
+            name: final.get(f"{name}_sha256")
+            for name in ("settings", "qrels", "undecidable")
+        },
+    }
+    found = questions.summary["sha256"]
+    wrong = [name for name in expected if found.get(name) != expected[name]]
+    weights = {name: arm["weights_sha256"] for name, arm in arms.items()}
+    if weights != final["weights"]:
+        wrong.append("weights")
+    if any(arm["format"] != "q8_0" for arm in arms.values()):
+        wrong.append("format")
+    if wrong:
+        raise ValueError(f"not the registered test run: {', '.join(wrong)}")
+    return {"sha256": found, "weights": weights}
+
+
+def record_access(run):
+    """Write down the only test run before it makes a score."""
+    folder = Path.home() / ".depositarai-research-test-runs"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    path = private_directory(folder) / f"{run['sha256']['questions']}.json"
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        with path.open("x", encoding="utf-8") as stream:
+            json.dump({"time": now, **run}, stream)
+    except FileExistsError:
+        raise ValueError("this test set was already scored") from None
 
 
 def main(argv=None):
@@ -281,28 +380,49 @@ def main(argv=None):
     )
     parser.add_argument("arms", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--require-grades", action="store_true")
     parser.add_argument(
         "--rankings", type=Path, help="private file for grading"
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--allow-ungraded",
+        action="store_true",
+        help="count ungraded results as zero and mark the output descriptive",
+    )
+    mode.add_argument("--final", type=Path, help="score the test set once")
     args = parser.parse_args(argv)
+    for output in filter(None, (args.output, args.rankings)):
+        private_directory(output.absolute().parent)
     config = tomllib.loads(args.arms.read_text(encoding="utf-8"))
-    result, rankings = score(config, args.arms.absolute().parent)
+    folder = args.arms.absolute().parent
+    questions = QuestionSet(config["set"], folder)
+    systems, arms = rank_all(questions, config, folder)
     if args.rankings:
-        private_directory(args.rankings.absolute().parent)
+        ranks = [
+            dict(zip(systems, rankings, strict=True))
+            for rankings in zip(*systems.values(), strict=True)
+        ]
         write_jsonl(
             args.rankings,
-            ({"key": key, "ranks": ranks} for key, ranks in rankings.items()),
+            (
+                {"key": key, "ranks": row}
+                for key, row in zip(questions.keys, ranks, strict=True)
+            ),
         )
     missing = {
-        name: system["ungraded_top10"]
-        for name, system in {"bm25": result["bm25"], **result["arms"]}.items()
-        if system["ungraded_top10"]
+        name: count
+        for name, rankings in systems.items()
+        if (count := questions.open_results(rankings)["ungraded_top10"])
     }
-    if args.require_grades and missing:
+    if missing and not args.allow_ungraded:
         print(json.dumps({"ungraded_top10": missing}), file=sys.stderr)
         return UNGRADED
-    write_jsonl(args.output, [result])
+    if questions.is_test != bool(args.final):
+        raise ValueError("--final is for the test set, and only for it")
+    if args.final:
+        record_access(check_final(questions, arms, args.final))
+    result = score(questions, config, systems, arms)
+    write_jsonl(args.output, [{"descriptive": args.allow_ungraded, **result}])
     return 0
 
 

@@ -3,6 +3,7 @@
 import math
 import random
 from collections import defaultdict
+from fractions import Fraction
 from functools import lru_cache
 
 DEPTH = 50
@@ -24,12 +25,15 @@ def rank(ids, offsets, documents, queries):
     return [[ids[row] for row in column] for column in order.T]
 
 
-def fuse(rankings, settings):
-    """Combine rankings by reciprocal rank fusion. Ties follow the ID."""
-    scores = defaultdict(float)
-    for ranking, weight in zip(rankings, settings["weights"], strict=True):
-        for position, key in enumerate(ranking[: settings["depth"]], 1):
-            scores[key] += weight / (settings["constant"] + position)
+def fuse(rankings, depth, constant):
+    """Combine rankings by reciprocal rank fusion with equal weights.
+
+    The sums are exact, so equal ones are ties. Ties follow the dataset ID.
+    """
+    scores = defaultdict(Fraction)
+    for ranking in rankings:
+        for position, key in enumerate(ranking[:depth], 1):
+            scores[key] += Fraction(1, constant + position)
     return sorted(scores, key=lambda key: (-scores[key], key))
 
 
@@ -104,6 +108,14 @@ def family_bootstrap(differences, families):
     """
     import numpy as np
 
+    if not differences:
+        return {
+            "n": 0,
+            "families": 0,
+            "delta": None,
+            "interval_95": None,
+            "p": None,
+        }
     groups = defaultdict(list)
     for key in sorted(differences):
         groups[families[key]].append(differences[key])
@@ -123,3 +135,14 @@ def family_bootstrap(differences, families):
         ],
         "p": min(1.0, 2 * (min(below, above) + 1) / (SAMPLES + 1)),
     }
+
+
+def holm(values):
+    """Correct the p-values of one group of tests with Holm's method."""
+    corrected = [1.0] * len(values)
+    highest = 0.0
+    order = sorted(range(len(values)), key=values.__getitem__)
+    for done, index in enumerate(order):
+        highest = max(highest, (len(values) - done) * values[index])
+        corrected[index] = min(1.0, highest)
+    return corrected

@@ -52,6 +52,7 @@ class BM25:
     """Add up the BM25 scores of the fields, each with its own weight."""
 
     def __init__(self, catalog, settings):
+        self.ids = {record["id"] for record in catalog}
         self.postings = defaultdict(list)
         k1, b = settings["k1"], settings["b"]
         for field, weight in settings["fields"].items():
@@ -79,10 +80,15 @@ class BM25:
                     score = weight * idf * (k1 + 1) * count / (count + norm)
                     self.postings[term].append((key, score))
 
-    def rank(self, query):
-        """Return the datasets that share a term with the query."""
+    def matches(self, query):
+        """Rank the datasets that share a term with the query."""
         scores = Counter()
         for term in sorted(set(tokens(query))):
             for key, score in self.postings.get(term, ()):
                 scores[key] += score
         return sorted(scores, key=lambda key: (-scores[key], key))
+
+    def rank(self, query):
+        """Rank all datasets. Those without a match have score 0."""
+        found = self.matches(query)
+        return found + sorted(self.ids.difference(found))

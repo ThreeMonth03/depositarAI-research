@@ -21,6 +21,8 @@ def private_directory(path):
     path = path.expanduser().absolute()
     if path.resolve() != path or path.stat().st_mode & 0o777 != 0o700:
         raise ValueError("use a private, non-symlink directory")
+    if any((folder / ".git").exists() for folder in (path, *path.parents)):
+        raise ValueError("use a directory outside of a Git checkout")
     return path
 
 
