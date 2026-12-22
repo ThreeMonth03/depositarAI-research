@@ -12,6 +12,7 @@ from unittest.mock import patch
 from embedding.bv5 import (
     build,
     candidates,
+    control,
     documents,
     fetch,
     human,
@@ -372,6 +373,28 @@ class BuildTests(unittest.TestCase):
             for index in range(20)
         }
         self.assertEqual(found, {"Tides", "sea level"})
+
+
+class ControlTests(unittest.TestCase):
+    def test_arm_r_gets_the_new_fields(self):
+        doc = {"id": "n/a", "entity": "Lake", "title": "Lake", "text": "Deep"}
+        row = {
+            "source": "nq",
+            "language": "en",
+            "query": "how deep  is it",
+            "document": doc,
+            "negatives": [{**doc, "id": "n/b", "entity": "Sea"}],
+            "excluded": ["n/a", "n/c"],
+        }
+        found = control.convert(row, 3) or {}
+        self.assertEqual(found["id"], "arm-r-3")
+        self.assertEqual(found["known"], ["n/a", "n/c"])
+        self.assertEqual(found["document"]["family"], "nq/en/lake")
+        self.assertEqual(found["negatives"][0]["family"], "nq/en/sea")
+        with patch.object(
+            control, "normalize_query", side_effect=control.UnsafeQuery
+        ):
+            self.assertIsNone(control.convert(row, 3))
 
 
 if __name__ == "__main__":
