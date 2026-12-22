@@ -1,5 +1,29 @@
 # Distilled multilingual reranker
 
+## Correction, 2026-12-22
+
+| Question | Answer |
+| --- | --- |
+| What chose the model? | nDCG@10 on 97 dev pools. Both students missed the limit of 0.88. |
+| What reported the result? | The same dev pools |
+| Was there a final check on other questions? | No |
+
+What this result can't show ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)):
+
+- **That distillation or mmBERT can't work here.** Each student had one recipe
+  and one seed. No setting was searched.
+- **The exact loss in nDCG@10.** Results without a grade count as not relevant,
+  and the students have more of them: 499 and 560 of 980 slots, against 376 for
+  the teacher. This lowers their scores. The count of anchors at rank 1 doesn't
+  depend on missing grades. It fell from 85 to 66 and 56 of 97, so the students
+  are worse, but the size in nDCG@10 is uncertain.
+
+Language models wrote the dev questions and graded the results. No person has
+graded anything.
+
+The code of this study, with its training program, is at the tag [`archive/13`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/13/reranker). It is
+no longer on `main`.
+
 ## Data and recipe
 
 The experiment builds on research main at

@@ -4,6 +4,8 @@
 reuses the approved publisher ledger, artifact fingerprints and overlap
 contract from [research #12](scope12.md).
 
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round). It is no longer on `main`.
+
 ## Source and licence ledger
 
 | Source | Licence and selection |

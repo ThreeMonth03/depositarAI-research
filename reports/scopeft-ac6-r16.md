@@ -3,6 +3,27 @@
 [Research issue #16](https://github.com/ThreeMonth03/depositarAI-research/issues/16)
 compares a trained Ministral 3 8B adapter with the same zero-shot base.
 
+## Correction, 2026-12-22
+
+| Question | Answer |
+| --- | --- |
+| What chose the model? | The 120 dev turns chose the base model. Nothing chose the checkpoint: the time budget allowed only one. The inner fold of 106 turns didn't select it. |
+| What reported the gain? | 252 turns from six unseen question families: 251 correct against 223, a gain of 28. The 120 dev turns show no gain: each model has 119 correct. |
+| Was there a final check on other questions? | Yes: 317 fresh turns (AC-7). False refusals fell from 9 to 0 of 168. Unsafe turns caught rose from 74 to 75 of 77. Off-topic turns caught fell from 72 to 69 of 72. |
+
+What this result can't show ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)):
+
+- **How well it catches unsafe questions in general.** The 30 unsafe validation
+  turns are one family, and the dev set has three.
+- **Exact intervals.** They resample single turns. Turns of one family resemble
+  each other, so with six families the true uncertainty is larger.
+- **That another recipe or seed wouldn't be better or worse.** There was one fit,
+  with one seed and no search.
+- **Agreement with people.** Models labelled the data, and the first of them is
+  the base model itself. The records name no person who labelled anything.
+
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round). It is no longer on `main`.
+
 ## Method
 
 Use the [AC-3 base and replay](scopeft.md) and the adjudicated Phase 1

@@ -12,6 +12,54 @@ of each whole document. Four models are compared.
 - **C2-chunk** uses the same 8,919 pairs, with serving chunks cut at 384
   tokens. It is unrelated to the Phase 2b checkpoint called C2.
 
+## Correction, 2026-12-22
+
+Four reviews for [#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26) found no error in the scores below. They did find that
+some conclusions go further than the data. The old numbers are unchanged.
+
+| Question | Answer |
+| --- | --- |
+| What chose the model? | The epoch was fixed before the fits. It was copied from C1, where the dev set had chosen it. |
+| What reported the gain? | nDCG@10 on 103 graded turns of the same dev set |
+| Was there a final check on other questions? | No |
+
+- **The lead over C1-refit isn't established.** The 103 turns come from only 31
+  families, groups of questions with the same intent, and no target dataset
+  belongs to two families. Turns of one family resemble each other. With whole
+  families resampled (10,000 draws, seed 499), the lead is +1.22 [−0.03, +2.84].
+  The gate asked for a lower end above zero, so C2-chunk doesn't pass it this way.
+- **The lead over the base is established on this dev set.** Resampled the same
+  way, it is +7.27 [+1.37, +13.09]. It is +6.05 [+0.55, +11.48] for C1-refit and
+  +6.00 [+0.67, +11.56] for archived C1.
+- **"Serving-style" mostly means a longer token limit.** Only 27 of the 9,030
+  positives come from a later chunk. The training documents are also much shorter
+  than the texts in the product: the median is 140 tokens against 552. Nobody
+  trained on whole documents with the 384-token limit, so the effects of the
+  limit and of the chunks can't be separated.
+- **Recall at 20 and 50 is the recall of known relevant results.** Of all
+  results, 53% to 61% at ranks 11 to 20 and 85% to 88% at ranks 21 to 50 were
+  never graded.
+- **The training queries aren't questions.** In 5,906 of the 9,030 pairs, the
+  query is a title or a list of tags that is copied from the document. The dev
+  questions are whole sentences.
+- **Follow-up turns are scored without their context.** The model saw only the
+  last message. This affects 16 of the 103 turns. The base scores 37.97 on them
+  and 82.65 on first turns.
+
+The results for each language, which were missing:
+
+| nDCG@10 | Base | Archived C1 | C1-refit | C2-chunk | Scored turns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chinese | 76.08 | 81.31 | 80.87 | 82.27 | 89 |
+| Chinese mixed with another language | 70.34 | 82.70 | 83.40 | 83.59 | 5 |
+| English or other Latin script | 75.04 | 85.19 | 89.68 | 89.68 | 9 |
+
+Language models wrote the questions and graded the results. No person has
+graded anything.
+
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round),
+and the exact training code at [`train-c2-chunk`](https://github.com/ThreeMonth03/depositarAI-research/tree/train-c2-chunk).
+
 ## Summary
 
 On the development set, C2-chunk scores 7.27 nDCG@10 points above the base
@@ -170,7 +218,7 @@ combined top tens.
 
 Turns from the same question are related. Resampling the 94 questions instead
 of the turns, with `paired_question_bootstrap` in
-[`embedding/metrics.py`](../embedding/metrics.py), gives nDCG@10 changes of
+[`embedding/metrics.py`](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/metrics.py), gives nDCG@10 changes of
 +1.22 [+0.08, +2.65] against C1-refit and +7.27 [+2.11, +12.36] against the
 base.
 
@@ -207,7 +255,7 @@ ask for more than this comparison measured.
 | Required metric | Status |
 | --- | --- |
 | MRR@10 | not measured — the scorer does not compute it |
-| Per-language breakdown | not measured — only overall scores were computed |
+| Per-language breakdown | nDCG@10 is in the [correction](#correction-2026-12-22). The other metrics weren't measured. |
 | Query latency p95 | not measured — only the median was recorded |
 | Index size | not measured — no index was built |
 | End-to-end anchor@10 on #499 dev | pending ([product #698](https://github.com/ThreeMonth03/depositarAI/issues/698)) |
@@ -280,4 +328,4 @@ C1-refit.
 - GradCache: Gao et al., [Scaling Deep Contrastive Learning Batch Size under Memory Limited Setup](https://arxiv.org/abs/2101.06983)
 - AdamW: Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101)
 - nDCG with exponential gain: Järvelin and Kekäläinen, [Cumulated gain-based evaluation of IR techniques](https://doi.org/10.1145/582415.582418); Burges et al., [Learning to rank using gradient descent](https://doi.org/10.1145/1102351.1102363)
-- Bootstrap interval: Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815)
+- Bootstrap interval: Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815). The correction resamples whole families instead of single turns.

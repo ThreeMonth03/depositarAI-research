@@ -1,8 +1,50 @@
 # Arm B 第一階段公開資料配對
 
+## Correction, 2026-12-22
+
+Four reviews for [#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26) checked this data set again. The numbers further
+down are unchanged. These points were wrong or missing.
+
+- **The first spot check wasn't human.** The rebuild steps call it 人工 (human).
+  The agent that built the data did it.
+  [Statement in #1](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7624604994)
+  The later blind check of v3 had two independent reviewers. The records don't
+  say who or what they were.
+- **Nobody verified that the 105 "mirrors" (鏡像) are mirrors.** An embedding
+  screen removed them because their cosine with one of the newest 100 catalog
+  records was at least 0.88. That shows that the texts are close, not that they
+  are copies. No removed pair shares an ID with these records. Among all 108
+  removed pairs, the highest trigram overlap is 0.42 for a title and 0.12 for a
+  text. A translated copy could look like this too.
+- **The Taiwan "tags" are mostly column names.** The portal's export has no tag
+  field, so the builder used the field that describes the columns of a table.
+  1,914 of the 3,871 Taiwan queries are made this way.
+- **Title and tag queries are copied from their own document.** This holds for
+  all 5,906 of them, 65% of the training set. Each part of such a query appears
+  word for word in the positive document.
+- **The portal records aren't a random sample.** The US records are the first
+  6,000 in the portal's "relevance" order. The Japanese ones are 2,900 of
+  18,830, mostly the newest.
+- **The code that was merged can't rebuild this set.** It changed after the set
+  was built. With the same input files it gives 9,296 candidates instead of 9,426,
+  and 99 of the 9,030 final pairs are missing. The code that built the pool is
+  tagged [`data-b-v4`](https://github.com/ThreeMonth03/depositarAI-research/tree/data-b-v4). The last step is
+  `filter_mined.py` at commit [`4709337`](https://github.com/ThreeMonth03/depositarAI-research/blob/4709337ce17a2e36488b75f44baa83106f687ff3/embedding/filter_mined.py). On 2026-12-22, this version
+  turned the stored v3 file into v4 again, with the same SHA-256. The screens
+  between the pool and v3 weren't repeated. The receipt of the dev screen names
+  commit `b085764`, which isn't in this repository. The input files aren't
+  published, and no script fetches them.
+
+The final counts for each source and language are in the
+[data card](../embedding/DATA_CARD.md#composition).
+
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round).
+
+## Original report
+
 研究 Issue #1，第二輪。首輪因臺灣、Data.gov、CLIRMatrix 壞對率超標停損。
 本輪保留完整檢索欄位，以標題及同筆標籤或欄位詞組查詢。歐盟用宣告語別及固定種子的
-langdetect 核對原文，版本見 [依賴](../requirements-arm-b.txt)。NTCIR-15 的抽查使用 L2 與完整紀錄，少數語言採同項 Wikidata CC0 標籤。各版次及授權見 [來源設定](../embedding/arm_b.toml)。
+langdetect 核對原文，版本見 [依賴](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/requirements-arm-b.txt)。NTCIR-15 的抽查使用 L2 與完整紀錄，少數語言採同項 Wikidata CC0 標籤。各版次及授權見 [來源設定](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/arm_b.toml)。
 
 對 9,426 對候選按來源做固定雜湊抽樣，判斷文件能否支持查詢的關鍵實體與條件。
 占比超過 10% 的來源各抽 20 對，其餘各 5 對。共判 120 對，排除已判的 10 個壞對。

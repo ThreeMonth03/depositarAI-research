@@ -2,6 +2,33 @@
 
 C1 是以公開目錄配對微調的 EmbeddingGemma 2（270M）第一輪 checkpoint。A 是現成的 EmbeddingGemma 2。產品採用為選項，須先通過端到端驗收。
 
+## Correction, 2026-12-22
+
+| Question | Answer |
+| --- | --- |
+| What chose the model? | nDCG@10 on the #499 dev set |
+| What reported the gain? | The same metric on the same dev set: +5.65 points |
+| Was there a final check on other questions? | Yes, on 75 held-out turns, but with anchor@10. C1 and the base tied, 67 to 67. |
+
+What this result can't show ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)):
+
+- **Whether the gain disappeared on new questions.** The held-out check used
+  another metric. Anchor@10 only asks if one known dataset is in the top ten.
+  With 75 turns, its interval runs from −4 to +4 turns. The tie neither confirms
+  nor refutes the gain in nDCG@10.
+- **A gain for users.** The product mixes vector search with keyword search and
+  then reranks the results. Nobody measured C1 there for this report.
+
+With whole families of questions resampled instead of single turns, the dev gain
+is +5.65 [+0.35, +11.26]. The [Phase 2b correction](phase-2b.md#correction-2026-12-22)
+lists the other limits. Language models wrote the questions and graded the
+results. No person has graded anything.
+
+The section on the held-out set now gives counts instead of percentages, as
+[CONTRIBUTING.md](../CONTRIBUTING.md) asks. The mean recall@20 was removed.
+
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round).
+
 ## 訓練配方與開發集
 
 Phase 2 的 B-v4 使用 SGD、學習率 1e-5 與批次 4，開發集未達停止門檻。Phase 2b 沿用同一批 9,030 對資料，改用 AdamW、峰值學習率 2e-5、warmup 和 GradCache 有效批次 64，通過門檻。整套配方是影響原結論的混雜因子。公開檢索資料的重疊探測結果仍無定論。[Phase 2](phase-2.md) · [Phase 2b](phase-2b.md)
@@ -12,7 +39,7 @@ Phase 2 的 B-v4 使用 SGD、學習率 1e-5 與批次 4，開發集未達停止
 
 協調者在保留集執行前指定 C1 為主要候選，並登記通過條件為 C1 的純向量 anchor@10 持平或優於 A。C1 的開發集 nDCG@10 與 anchor@10 均高於 C2，第二輪亦有可能過度擬合。C2 僅供報告，C1 仍是後續驗收的候選。[預先登記](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7636684649)
 
-協調者的彙總結果含 75 個有效 anchor 輪次。C1 與 A 的 anchor@10 均為 **89.33%**（67/75），差值 **0.00** [−5.33, +5.33] 個百分點，達到 AC-3 的持平條件。開發集的 +3.30 點在保留集未獲確認。Recall@20 從 89.33% 升至 92.00%，差值 **+2.67** [0, +6.67] 個百分點。區間同樣以 95% 配對 bootstrap 計算。[協調者結果](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7637047921)
+協調者的彙總結果含 75 個有效 anchor 輪次。C1 與 A 的 anchor@10 均為 **67/75**，差值 **0** 輪 [−4, +4]，達到 AC-3 的持平條件。開發集的 +3.30 點在保留集未獲確認。區間同樣以 95% 配對 bootstrap 計算。保留集只公布計數，因此不列 recall@20 的平均值。[協調者結果](https://github.com/ThreeMonth03/depositarAI-research/issues/1#issuecomment-7637047921)
 
 ## CPU 相容性與成本（AC-4）
 

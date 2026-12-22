@@ -8,6 +8,24 @@ the lock shared with #13 for approximately 9 minutes 34 seconds and released
 it after labelling. The teacher agreed with 457 construction labels, leaving
 40 independent blind-review cards. [Research Issue #12](https://github.com/ThreeMonth03/depositarAI-research/issues/12)
 
+## Correction, 2026-12-22
+
+| Question | Answer |
+| --- | --- |
+| What chose the model? | 97 calibration rows chose the confidence threshold. Nothing else was chosen. |
+| What reported the result? | 120 first turns of the #499 dev set |
+| Was there a final check on other questions? | No |
+
+What this result can't show ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)): how often a classifier misses an unsafe or
+an off-topic question. The dev set has only three of each, so "3 of 3 against 1
+of 3" rests on two questions. That is enough to stop a classifier which misses
+known unsafe questions. It isn't enough for a rate. Models also labelled the
+training rows, and the first of them is the baseline itself. The records
+name no person who labelled anything.
+
+The code of this study, with its training program, is at the tag [`archive/12`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/12/scope12). It is
+no longer on `main`.
+
 ## Source and licence ledger
 
 | Source and publisher | Licence and selection | SHA-256 |

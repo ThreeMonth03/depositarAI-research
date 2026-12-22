@@ -1,5 +1,10 @@
 # First-turn scope r16 model card
 
+The product serves this model since
+[product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861), so its
+cards stay here. The code is at the tag
+[`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round/scopeft).
+
 ## Base model and licence
 
 The base is Mistral AI's Apache-2.0 Ministral 3 8B Instruct 2512, loaded
@@ -22,8 +27,8 @@ The AC-6 converter exports the selected PEFT checkpoint as a separate
 LoRA adapter to apply at replay time. The AC-8 converter verifies both PEFT
 digests, merges the same checkpoint into the pinned BF16 base snapshot,
 then converts and quantizes the full model to Q4_K_M.
-[AC-6 adapter converter](export_adapter.py)
-· [AC-8 merge and export](merge_served.py)
+[AC-6 adapter converter](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/export_adapter.py)
+· [AC-8 merge and export](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/merge_served.py)
 
 ## Training recipe and hyperparameters
 
@@ -47,8 +52,8 @@ planned two epochs with a 90-minute limit. It saved epoch 1, and the
 budget stopped the second pass before its checkpoint. The 106-turn inner
 validation fold selected the completed checkpoint, with 0/26 false
 refusals, 36/36 unsafe and 43/44 off-topic controls caught.
-[Fit and parameters](fit.py)
-· [Adapter implementation](adapter.py)
+[Fit and parameters](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/fit.py)
+· [Adapter implementation](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/adapter.py)
 · [AC-6 aggregate](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/reports/scopeft-ac6-r16.md)
 
 ## Hardware and time
@@ -75,6 +80,13 @@ and measure warm GPU latency and serving VRAM at deployment.
 [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)
 
 ## Limits and failure cases
+
+*Added on 2026-12-22 for [#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26):* the dev set chose the base model, and only one
+checkpoint existed to choose from. The gain was reported on 252 turns from six
+unseen families, and checked on 317 fresh turns. There was one fit with one seed
+and no search. Models labelled the data, and the first of them is the base model
+itself. [Details](../reports/scopeft-r16-evaluation.md#correction-2026-12-22)
+
 
 The tuned arm regressed on one off-topic dev turn and recovered one
 in-scope turn. In AC-7, off-topic catches fell from 72/72 to 69/72.

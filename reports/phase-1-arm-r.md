@@ -1,5 +1,17 @@
 # Arm R 第一階段公開檢索配對
 
+## Correction, 2026-12-22
+
+This set was built as a control, but it never became one ([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)). It was
+trained only with the first recipe (SGD, batch 4), which didn't help Arm B
+either. The recipe that later helped Arm B was never tried on it. The two sets
+also differ in more than their source: every pair here has a hard negative, but
+only 430 of the 9,030 pairs in B-v4 do.
+
+The code of this study is at the tag [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round).
+
+## Original report
+
 Arm R 供研究 Issue #1 的 Phase 2 在相同訓練設定下比較 A、B 與 R。
 R 採用人工標註的公開訓練集，目標為 9,000 對，接近 Arm B v3 的
 9,032 對；後續盲檢修正的 v4 有 9,030 對。NQ、SQuAD、HotpotQA、FEVER 與 MIRACL 的選擇參考
@@ -7,7 +19,7 @@ R 採用人工標註的公開訓練集，目標為 9,000 對，接近 Arm B v3 �
 
 ## 來源與重建
 
-使用 [設定](../embedding/arm_r.toml) 所列的版本、配額、署名及授權。
+使用 [設定](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/embedding/arm_r.toml) 所列的版本、配額、署名及授權。
 DRCD 使用指定 commit 的 `DRCD_training.json`，以 `drcd.json` 存放。
 SQuAD 使用 1.1 訓練檔。NQ、HotpotQA、FEVER 使用 BEIR 壓縮檔中的
 `qrels/train.tsv`，從各自完整語料庫以 SQLite FTS5 BM25 挖掘一筆負例。
