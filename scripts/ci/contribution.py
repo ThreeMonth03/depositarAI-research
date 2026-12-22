@@ -7,9 +7,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import re
-
+from pathlib import Path
 
 MAX_INPUT_BYTES = 1024**2
 EVENT_KINDS = {"issues": "issue", "pull_request": "pull_request"}
@@ -354,7 +353,9 @@ def main(argv=None):
     parser.add_argument("--repository")
     parser.add_argument("--kind", choices=("issue", "pull_request"))
     args = parser.parse_args(argv)
-    kind = args.kind or EVENT_KINDS.get(os.environ.get("GITHUB_EVENT_NAME"))
+    kind = args.kind or EVENT_KINDS.get(
+        os.environ.get("GITHUB_EVENT_NAME", "")
+    )
     if kind is None:
         print(json.dumps({"status": "skipped", "issues": []}))
         return 0

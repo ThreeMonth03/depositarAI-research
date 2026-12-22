@@ -1,3 +1,4 @@
+import bz2
 import io
 import json
 import os
@@ -14,6 +15,7 @@ from embedding.mine import BM25, aliases, eligible
 from embedding.sources import (
     european_text,
     licensed_usa,
+    ntcir,
     ntcir_licensed,
     portal,
     row,
@@ -66,9 +68,9 @@ class ArmBTests(unittest.TestCase):
             european_text(
                 record,
                 "de",
-                lambda text: "en"
-                if text == "Vögel Vögel der Stadt."
-                else "de",
+                lambda text: (
+                    "en" if text == "Vögel Vögel der Stadt." else "de"
+                ),
             )
         )
         record["language"][0]["id"] = "en"
@@ -84,6 +86,47 @@ class ArmBTests(unittest.TestCase):
         self.assertFalse(ntcir_licensed(doc, "en"))
         doc["data_fields"]["License"] = url
         self.assertTrue(ntcir_licensed(doc, "en"))
+
+    def test_ntcir_keeps_licensed_highly_relevant_english_records(self):
+        def record(key, licence):
+            return {
+                "id": key,
+                "title": f"Title {key}",
+                "description": "Counts",
+                "attribution": "Agency",
+                "data_fields": {"License": licence},
+                "data": [],
+            }
+
+        free = "https://creativecommons.org/publicdomain/zero/1.0/"
+        records = [
+            record("open", free),
+            record("closed", "All rights reserved"),
+            record("partly", free),
+            record("wrong", free),
+        ]
+        # The reader takes the first match, so "open" comes last.
+        grades = {"wrong": "L0", "partly": "L1", "closed": "L2", "open": "L2"}
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for code in "ej":
+                stem = Path(directory) / f"ntcir-{code}-"
+                files = {
+                    "collection.jsonl.bz2": bz2.compress(
+                        "\n".join(map(json.dumps, records)).encode()
+                    ),
+                    "qrels.txt": "\n".join(
+                        f"q1 {key} {grade}" for key, grade in grades.items()
+                    ).encode(),
+                    "topics.tsv": b"q1\tbird counts",
+                }
+                for name, content in files.items():
+                    paths.append(Path(f"{stem}{name}"))
+                    paths[-1].write_bytes(content)
+            (pair,) = ntcir(paths)
+        self.assertEqual(pair["query"], "bird counts")
+        self.assertEqual(pair["document"]["id"], "open")
+        self.assertEqual(set(pair["excluded"]), {"open", "closed", "partly"})
 
     def test_negative_must_be_a_different_unjudged_entity(self):
         anchor = row(
@@ -116,14 +159,14 @@ class ArmBTests(unittest.TestCase):
         self.assertEqual(index.scores("salamanders").most_common(1)[0][0], 0)
 
     def test_newest_public_catalog_and_lexical_similarity(self):
-        old = dict(
-            dataset_id="1",
-            title="Old",
-            notes="",
-            state="active",
-            visibility="public",
-            metadata_created="2020-01-01",
-        )
+        old = {
+            "dataset_id": "1",
+            "title": "Old",
+            "notes": "",
+            "state": "active",
+            "visibility": "public",
+            "metadata_created": "2020-01-01",
+        }
         newest_public = dict(
             old,
             dataset_id="2",
@@ -142,14 +185,14 @@ class ArmBTests(unittest.TestCase):
         self.assertTrue(Lexical([title], 0.76).matches("Upland bird counts!"))
 
     def test_snapshot_rejects_pairs_with_mirrored_negatives(self):
-        older = dict(
-            dataset_id="old",
-            title="Bird census",
-            notes="Wetland counts",
-            state="active",
-            visibility="public",
-            metadata_created="2020-01-01",
-        )
+        older = {
+            "dataset_id": "old",
+            "title": "Bird census",
+            "notes": "Wetland counts",
+            "state": "active",
+            "visibility": "public",
+            "metadata_created": "2020-01-01",
+        }
         latest = dict(older, dataset_id="new", metadata_created="2025-01-01")
         pair = row("en", "Tree search", "trees", "Trees", "Tree index")
         safe = row("en", "Map", "old", "Maps", "Atlas")["document"]

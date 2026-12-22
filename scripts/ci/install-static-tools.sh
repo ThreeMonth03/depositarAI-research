@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Install verified Linux x86-64 release assets in the CI lint environment.
+# Install verified Linux x86-64 tools in the given directory.
 set -euo pipefail
 
 bin_dir=$1
+mkdir -p "$bin_dir"
 downloads=$(mktemp -d)
 trap 'rm -rf -- "$downloads"' EXIT
 
@@ -28,10 +29,10 @@ install_archive actionlint actionlint \
   "https://github.com/rhysd/actionlint/releases/download/v$actionlint_version/actionlint_${actionlint_version}_linux_amd64.tar.gz" \
   900919a84f2229bac68ca9cd4103ea297abc35e9689ebb842c6e34a3d1b01b0a
 
-reviewdog_version=0.21.3
-install_archive reviewdog reviewdog \
-  "https://github.com/reviewdog/reviewdog/releases/download/v$reviewdog_version/reviewdog_${reviewdog_version}_Linux_x86_64.tar.gz" \
-  7029c2faf54e1237454cae8f1adf876c965b3d13d054f1a392206459091af4a1
+uv_version=0.14.0
+install_archive uv uv-x86_64-unknown-linux-gnu/uv \
+  "https://github.com/astral-sh/uv/releases/download/$uv_version/uv-x86_64-unknown-linux-gnu.tar.gz" \
+  5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
 
 shellcheck_version=0.11.0
 install_archive shellcheck "shellcheck-v$shellcheck_version/shellcheck" \

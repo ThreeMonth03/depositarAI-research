@@ -1,0 +1,96 @@
+[project]
+name = "depositarai-research"
+version = "0.0.0"
+description = "Training studies for the search models of depositar AI"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+
+# Each group is one job. See "Set up" in README.md.
+[dependency-groups]
+checks = [
+    "basedpyright==1.40.2",
+    "coverage==7.18.0",
+    "diff-cover==12.0.0",
+    "import-linter==2.17",
+    "ruff==0.17.7",
+    "vulture==2.16",
+    "yamllint==1.38.0",
+]
+# The query and document text functions of the product, at a fixed commit.
+product = ["depositarai"]
+# Encoding and scoring on a CPU, and the tests.
+cpu = [
+    { include-group = "product" },
+    "numpy==2.5.5",
+    "safetensors==0.8.0",
+    "tokenizers==0.23.3",
+    "torch==2.15.0",
+    "transformers==5.27.0",
+]
+# Training on a GTX 1080 Ti. The CUDA 12.6 build still supports this card.
+train = [
+    { include-group = "product" },
+    "numpy==2.5.5",
+    "safetensors==0.8.0",
+    "tokenizers==0.23.3",
+    "torch==2.14.1",
+    "transformers==5.27.0",
+]
+# Building the training sets.
+data = [
+    "langdetect==1.0.9",
+    "opencc==1.4.2",
+    "openvino==2026.5.1",
+    "pyarrow==23.0.1",
+]
+
+[tool.uv]
+package = false
+default-groups = []
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+conflicts = [[{ group = "cpu" }, { group = "train" }]]
+
+[tool.uv.sources]
+depositarai = { git = "https://github.com/ThreeMonth03/depositarAI", rev = "45b04995fbedf15113f2df3777e00b22f16a96f3" }
+torch = [
+    { index = "pytorch-cpu", group = "cpu" },
+    { index = "pytorch-cu126", group = "train" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.basedpyright]
+include = ["embedding", "scripts"]
+pythonVersion = "3.12"
+pythonPlatform = "Linux"
+typeCheckingMode = "basic"
+
+[tool.coverage.run]
+patch = ["subprocess"]
+relative_files = true
+source = ["embedding", "scripts"]
+
+[tool.coverage.report]
+# List scripts/ci too. Without this, a file that no test imports is left out.
+include_namespace_packages = true
+
+[tool.importlinter]
+root_package = "embedding"
+
+[[tool.importlinter.contracts]]
+name = "Training code never touches evaluation questions"
+type = "forbidden"
+source_modules = ["embedding.train"]
+forbidden_modules = [
+    "embedding.evaluate",
+    "embedding.holdout",
+    "embedding.pool",
+]

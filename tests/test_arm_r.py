@@ -134,13 +134,13 @@ class ArmRTests(unittest.TestCase):
                     key = f"{source}-{lang}-{number}"
                     doc = {"id": key, "title": "Title", "text": "Passage"}
                     rows.append(
-                        dict(
-                            source=source,
-                            language=lang,
-                            query=key,
-                            document=doc,
-                            negatives=[doc],
-                        )
+                        {
+                            "source": source,
+                            "language": lang,
+                            "query": key,
+                            "document": doc,
+                            "negatives": [doc],
+                        }
                     )
         packet = sample(rows)
         self.assertEqual(len({item["id"] for item, _ in packet}), 120)

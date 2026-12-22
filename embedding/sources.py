@@ -5,6 +5,8 @@ import csv
 import json
 import re
 from collections import defaultdict
+from collections.abc import Callable, Iterable
+from typing import Any
 
 from embedding.artifacts import jsonl, sample_key
 from embedding.catalog import clean, normalized
@@ -109,9 +111,11 @@ def portal(
         dict.fromkeys(tag for tag in map(clean, tags) if normalized(tag))
     )
     qualifier = category or publisher
-    facets = dict(
-        publisher=publisher, temporal=values(temporal), spatial=values(spatial)
-    )
+    facets = {
+        "publisher": publisher,
+        "temporal": values(temporal),
+        "spatial": values(spatial),
+    }
     text = "\n".join(
         f"{name}: {value}"
         for name, value in {
@@ -335,7 +339,7 @@ def ntcir(paths):
         with bz2.open(collection, "rt", encoding="utf-8") as stream:
             docs = {}
             for line in stream:
-                match = DOC_ID.search(line)
+                match = DOC_ID.search(str(line))
                 if match and match[1] in needed:
                     docs[match[1]] = json.loads(line)
         yield from ntcir_rows(lang, queries, relevant, docs)
@@ -392,7 +396,7 @@ def indigenous(paths):
             )
 
 
-ADAPTERS = {
+ADAPTERS: dict[str, Callable[..., Iterable[dict[str, Any] | None]]] = {
     f.__name__: f
     for f in (
         taiwan,

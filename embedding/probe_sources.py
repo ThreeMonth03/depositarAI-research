@@ -128,7 +128,8 @@ def span_data(paths, source, seed, limit):
                         )
                     )
         splits.append(queries)
-    return sample_splits(*splits, seed, limit), docs
+    train, heldout = splits
+    return sample_splits(train, heldout, seed, limit), docs
 
 
 def miracl_topics(topics, qrels, convert):

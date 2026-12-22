@@ -14,9 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
+  python:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Check out source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -24,39 +24,25 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Install locked Python lint tools
+      - name: Install checksum-verified tools
         run: |
-          python3 -m venv "$RUNNER_TEMP/research-lint"
-          "$RUNNER_TEMP/research-lint/bin/python3" -m pip install \
-            --no-deps --require-hashes --only-binary=:all: \
-            -r requirements-test.lock
-          "$RUNNER_TEMP/research-lint/bin/python3" -m pip check
-          echo "$RUNNER_TEMP/research-lint/bin" >> "$GITHUB_PATH"
-      - name: Install checksum-verified static tools
-        run: bash scripts/ci/install-static-tools.sh "$RUNNER_TEMP/research-lint/bin"
+          bash scripts/ci/install-static-tools.sh "$RUNNER_TEMP/tools"
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
       - name: Check Python, shell, YAML and workflow style
         run: make lint
-      - name: Check import sorting on added lines
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
+      - name: Check types
+        run: make types
+      - name: Run the tests
+        run: make test
+      - name: Check the coverage of changed lines
+        if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: make lint-import-order
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: make coverage
       - name: Scan pinned Python dependencies
-        run: make audit-dependencies
+        run: make audit
       - name: Check Markdown whitespace
         run: git diff --check "$(git mktree </dev/null)" HEAD -- '*.md'
-
-  unit:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Check out source
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Run unit tests
-        run: make test
 
   gitleaks:
     runs-on: ubuntu-24.04

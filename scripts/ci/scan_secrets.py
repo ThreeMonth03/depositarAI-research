@@ -2,12 +2,11 @@
 
 import json
 import os
-from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
 import tempfile
-
+from pathlib import Path, PurePosixPath
 
 MANIFEST = ".github/security/gitleaks-reviewed.json"
 FINGERPRINT = re.compile(
