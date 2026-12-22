@@ -143,12 +143,13 @@ def sample(source, records, blocked, counts):
     return rows
 
 
-def excluded(root, titles):
+def excluded(root):
     """Return the test records of NTCIR-16 and the titles to keep out.
 
     Test records are those with a grade above 0 for a test topic.
     """
-    records, names = set(), list(titles)
+    titles = jsonl(pinned(root, "catalog-titles.jsonl.gz"))
+    records, names = set(), [row["title"] for row in titles]
     for language in "ej":
         for graded in sources.topics(root, language, "test").values():
             records |= {name for name, grade in graded if grade > 0}
@@ -162,11 +163,9 @@ def excluded(root, titles):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("catalog", type=Path, help="public catalog, JSONL")
     args = parser.parse_args()
     root = private_directory(args.root)
-    titles = [row["title"] for row in jsonl(args.catalog)]
-    records, blocked = excluded(root, titles)
+    records, blocked = excluded(root)
     counts, rows = Counter(), []
     for source in CONFIG["quota"]:
         if source == "datagov":

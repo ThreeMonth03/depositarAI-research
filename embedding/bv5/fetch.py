@@ -140,10 +140,11 @@ def main():
     parser.add_argument("--live", choices=live, action="append", default=[])
     args = parser.parse_args()
     root = private_directory(args.root)
-    for name in CONFIG["files"]:
-        pinned(root, name)
     for name in args.live:
         print(json.dumps(snapshot(root, name), ensure_ascii=False))
+    if not args.live:
+        for name in CONFIG["files"]:
+            pinned(root, name)
 
 
 if __name__ == "__main__":

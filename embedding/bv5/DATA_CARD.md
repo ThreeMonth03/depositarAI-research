@@ -183,9 +183,9 @@ isn't a benchmark: a model wrote most queries, and nobody checked each pair.
 
 ```
 python -m embedding.bv5.fetch ROOT        # pinned files and stored snapshots
-python -m embedding.bv5.candidates ROOT CATALOG
+python -m embedding.bv5.candidates ROOT
 python -m embedding.bv5.write ROOT/candidates.jsonl ROOT/written.jsonl
-python -m embedding.bv5.pairs ROOT CATALOG
+python -m embedding.bv5.pairs ROOT
 python -m embedding.bv5.rank ROOT/pairs.jsonl ROOT/pool.jsonl BASE RERANKER ROOT/ranked.jsonl
 python -m embedding.bv5.build ROOT
 ```

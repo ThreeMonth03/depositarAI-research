@@ -95,8 +95,17 @@ categories = ["Birds of Taiwan", "Endemic birds of Taiwan", "Mammals of Taiwan",
 fetch = 160
 categories = ["Air pollution", "Water pollution", "Waste management", "Natural hazards", "Demography", "Demographic economics", "Economic indicators"]
 
-# Pinned files: name, SHA-256, URL.
+# Pinned files: name, SHA-256, URL. The first six are the snapshots of the
+# live sources, taken on 2026-12-22. The titles are those of the public
+# catalog, so that no record with nearly the same title is used.
 [files]
+"catalog-titles.jsonl.gz" = ["064122d8df218f7b19c8e54f202389f5bdde9823987c6f14e682f0ad75d4e263", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/catalog-titles.jsonl.gz"]
+"taiwan.jsonl.gz" = ["b4df6285895b9306ddf00f5a343c55f66feb79ee1592608ddd7323147bc5d365", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/taiwan.jsonl.gz"]
+"egov.jsonl.gz" = ["d82e8b4b77e24d9f69b4d4c0b392c8f8ea7a042b54d9512f4d9e30d39a4d041d", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/egov.jsonl.gz"]
+"overheid.jsonl.gz" = ["bf6f7b3cfe33aea0bebe2bfc83b461fc0887bf4033c23bf9e1153827168cdef3", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/overheid.jsonl.gz"]
+"datacite.jsonl.gz" = ["82b8777eea2278255efd592264a5bec799574c4f4d6b9c431d1aac98c3e2b687", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/datacite.jsonl.gz"]
+"mkqa.jsonl.gz" = ["ad7a11823154840c55cad9fb68162772bf5576ef48dfc761b59b6e96707f8891", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/mkqa.jsonl.gz"]
+"names.jsonl.gz" = ["8122df7e61757602146172601ab745a0470442c48dd4beaf54807dc45c7f2330", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/names.jsonl.gz"]
 "ntcir-e.jsonl.bz2" = ["5902767fb04d90b22a233f8bc54631753017c578431d5be55f9ac18aa71f5a97", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_e_collection.jsonl.bz2"]
 "ntcir-j.jsonl.bz2" = ["6700cbf64f7686da2225e5de02c96242b7fd80a4c24ae1a72fa5ee15b58336d8", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_j_collection.jsonl.bz2"]
 "mrtydi-en.jsonl.gz" = ["5cd9dccd7bf65bfbb68ed67ef0785eef76702de622e237641ad34f4a9ab32392", "https://huggingface.co/datasets/castorini/mr-tydi/resolve/1d43c80218d06d0ef80f5b172ccabd848b948bc1/mrtydi-v1.1-english/train.jsonl.gz"]

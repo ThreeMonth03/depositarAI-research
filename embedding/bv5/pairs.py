@@ -84,12 +84,10 @@ def cleaned(pairs, counts):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("catalog", type=Path, help="public catalog, JSONL")
     args = parser.parse_args()
     root = private_directory(args.root)
     limit, counts = CONFIG["human"], Counter()
-    titles = [row["title"] for row in jsonl(args.catalog)]
-    records, near = excluded(root, titles)
+    records, near = excluded(root)
 
     def blocked(record):
         return record["id"] in records or record["title"] in near
