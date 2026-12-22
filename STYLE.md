@@ -50,7 +50,7 @@ make audit-dependencies
 - Ruff 使用 `E4`、`E7`、`E9`、`F`、`E501`、`B`（沿用 `B023` 例外）、
   `PIE` 和 `C90`。McCabe 上限為 10，所有 Python 函式均適用。
   需要套用格式時執行 `python3 -m ruff format .`，再檢查 diff。
-- Import Linter 維持 embedding、reranker 與 scope 程式的依賴方向。
+- Import Linter 確保訓練程式不引用任何評測程式。訓練機器上不得有評測題。
 - Ruff `I` 以 Git 的比較版本為基準，只對新增或修改的行阻擋未排序的 import。
   修改 import 時一併排序。PR 以目標分支版本為基準，push 以前一版為基準。
 - OSV-Scanner 檢查兩個需求檔中固定的 Python 套件版本。
