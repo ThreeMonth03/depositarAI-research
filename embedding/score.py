@@ -178,22 +178,22 @@ class QuestionSet:
     def decided(self, rankings):
         """Leave out undecided results, and let no ungraded one move up.
 
-        Return the rankings and how many ungraded results were skipped that
-        would have come into the top ten.
+        Return the top tens, and how many ungraded results stood above a
+        graded one that moved into them.
         """
-        kept, skipped = [], 0
+        kept, passed = [], 0
         for key, ranking in zip(self.keys, rankings, strict=True):
+            grades = self.grades[key]
             unclear = self.undecidable.get(key, set())
-            row = []
-            for position, dataset in enumerate(ranking):
-                if dataset in unclear:
-                    continue
-                if position < 10 or dataset in self.grades[key]:
-                    row.append(dataset)
-                else:
-                    skipped += len(row) < 10
-            kept.append(row)
-        return kept, skipped
+            places = [
+                place
+                for place, dataset in enumerate(ranking)
+                if dataset not in unclear and (place < 10 or dataset in grades)
+            ][:10]
+            kept.append([ranking[place] for place in places])
+            above = set(ranking[10 : max(places, default=0)])
+            passed += len(above - unclear - grades.keys())
+        return kept, passed
 
     def score(self, rankings):
         return [

@@ -526,15 +526,16 @@ class ProgramTests(unittest.TestCase):
     def test_no_ungraded_result_moves_up_for_an_undecided_one(self):
         ids = self.rank_in_order(13)
         self.write(
-            "undecidable.json", {"turns": {"q1/1": {"undecidable": ["d00"]}}}
+            "undecidable.json",
+            {"turns": {k: {"undecidable": ["d00"]} for k in ("q1/1", "q2/1")}},
         )
-        # In q1, d10 has no grade. The relevant d11 takes the place of d00,
-        # so d12 stays below the top ten and isn't counted.
+        # In q1, d10 has no grade. The relevant d11 takes the place of d00.
+        # In q2, no graded dataset is left to do that, so nothing is passed.
         self.write(
             "grades.qrels",
             "".join(f"q1/1 0 {key} 0\n" for key in ids[1:10])
             + "q1/1 0 d11 1\n"
-            + "".join(f"q2/1 0 {key} 0\n" for key in ids),
+            + "".join(f"q2/1 0 {key} 0\n" for key in ids[1:10]),
         )
         status, result, _ = self.run_score(comparisons=())
         self.assertEqual(status, 0)
