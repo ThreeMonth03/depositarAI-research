@@ -21,21 +21,21 @@ WORDS = re.compile(r"[^\W_]+", re.UNICODE)
 def passage(key, title, body, article=None):
     return {
         "id": str(key),
-        "entity": str(article or clean(title) or key),
+        "family": str(article or clean(title) or key),
         "title": clean(title),
         "text": clean(body),
     }
 
 
-def pair(lang, query, doc, excluded, negative, method):
+def pair(lang, query, doc, known, negative, method):
     item = row(
         lang,
         query,
         doc["id"],
         doc["title"],
         doc["text"],
-        entity=doc["entity"],
-        excluded=excluded,
+        family=doc["family"],
+        known=known,
     )
     item["document"]["text"] = doc["text"]
     item.update(negatives=[negative], negative_method=method)
@@ -86,7 +86,7 @@ def miracl_pairs(paths, lang, convert):
                 doc,
                 title=convert(doc["title"]),
                 text=convert(doc["text"]),
-                entity=convert(doc["entity"]),
+                family=convert(doc["family"]),
             )
             for key, doc in docs.items()
         }
@@ -179,7 +179,7 @@ def span_pairs(path, source, quota):
                 (
                     docs[i]
                     for i, _ in ranked
-                    if docs[i]["entity"] != doc["entity"]
+                    if docs[i]["family"] != doc["family"]
                     and not contains_answer(docs[i]["text"], answers, lang)
                 ),
                 None,

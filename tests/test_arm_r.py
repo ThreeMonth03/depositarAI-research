@@ -50,7 +50,7 @@ class ArmRTests(unittest.TestCase):
         for row in rows:
             self.assertEqual(row["language"], "zh-Hant")
             self.assertEqual(row["negatives"][0]["id"], "n")
-            self.assertEqual(row["excluded"], ["p", "p2"])
+            self.assertEqual(row["known"], ["p", "p2"])
             self.assertNotIn("软件", " ".join(fields(row)))
             self.assertIn("軟體 n", list(fields(row)))
 
@@ -106,22 +106,23 @@ class ArmRTests(unittest.TestCase):
                     f"fixture/{member}.jsonl", "\n".join(map(json.dumps, rows))
                 )
         (row,) = beir_pairs(path, 2)
-        self.assertEqual(row["excluded"], ["a", "b"])
+        self.assertEqual(row["known"], ["a", "b"])
         self.assertIn(row["document"]["id"], {"a", "b"})
         self.assertEqual(row["negatives"][0]["id"], "c")
 
     def test_provenance_namespaces_ids_used_by_the_phase_two_loader(self):
         row = {
             "language": "zh-Hant",
-            "document": {"id": "a"},
-            "negatives": [{"id": "b"}],
-            "excluded": ["a", "c"],
+            "document": {"id": "a", "family": "A"},
+            "negatives": [{"id": "b", "family": "B"}],
+            "known": ["a", "c"],
         }
         record_provenance(row, "miracl", "Wikipedia contributors")
         self.assertEqual(row["document"]["id"], "miracl/zh-Hant/a")
+        self.assertEqual(row["document"]["family"], "miracl/zh-Hant/A")
         self.assertEqual(row["negatives"][0]["id"], "miracl/zh-Hant/b")
         self.assertEqual(
-            row["excluded"], ["miracl/zh-Hant/a", "miracl/zh-Hant/c"]
+            row["known"], ["miracl/zh-Hant/a", "miracl/zh-Hant/c"]
         )
         self.assertEqual(row["query_transform"], "OpenCC s2twp")
 

@@ -1,8 +1,9 @@
 """Fine-tune the pinned text encoder on pairs of a query and a document.
 
-Each row of the pairs file has a query, its document, a list of negatives and
-the list `known`: the IDs of all documents that are or may be relevant to the
-query. None of them counts as a negative for that query.
+The rows have the form of embedding.sources.row. `known` lists the IDs of all
+documents that are or may be relevant to the query. None of them counts as a
+negative for that query, and no copy of them does: a document of the same
+family, or one with the same text.
 """
 
 import argparse
@@ -16,7 +17,7 @@ import tomllib
 from collections import defaultdict
 from pathlib import Path
 
-from embedding import grad_cache
+from embedding import catalog, grad_cache
 from embedding.artifacts import (
     jsonl,
     private_directory,
@@ -26,6 +27,24 @@ from embedding.artifacts import (
 )
 from embedding.model import Encoder
 from embedding.prompts import document_prompt, query_prompt
+
+# The settings that docs/PROTOCOL.md fixes. Only an ablation may change them.
+FIXED = {
+    "epochs": 3,
+    "document_tokens": 384,
+    "weight_decay": 0.01,
+    "warmup_fraction": 0.05,
+}
+
+
+def load_recipe(path):
+    config = tomllib.loads(path.read_text(encoding="utf-8"))["training"]
+    if config["stop_epoch"] not in range(1, config["epochs"] + 1):
+        raise ValueError("stop_epoch must be one of the epochs")
+    changed = [key for key, value in FIXED.items() if config[key] != value]
+    if changed and not config.get("ablation", False):
+        raise ValueError(f"only an ablation may change {', '.join(changed)}")
+    return config
 
 
 def batches(rows, size):
@@ -48,12 +67,29 @@ def draw_negatives(rows, count, seed):
 
 
 def known_documents(rows):
-    """Map each prompted query to all documents that may be relevant to it."""
+    """Map each prompted query to all documents that may be relevant to it.
+
+    A document that shares its family or its text with a known one is known.
+    """
+    marks = defaultdict(set)
+    bearers = defaultdict(set)
     known = defaultdict(set)
     for row in rows:
         if row["document"]["id"] not in row["known"]:
             raise ValueError("a row doesn't list its own document as known")
         known[query_prompt(row["query"])].update(row["known"])
+        for doc in (row["document"], *row["negatives"]):
+            text = catalog.normalized(document_prompt(doc))
+            for mark in (("family", doc["family"]), ("text", text)):
+                marks[doc["id"]].add(mark)
+                bearers[mark].add(doc["id"])
+    for keys in known.values():
+        found = list(keys)
+        while found:
+            shared = marks.get(found.pop(), ())
+            copies = set().union(*(bearers[mark] for mark in shared)) - keys
+            keys |= copies
+            found += copies
     return known
 
 
@@ -184,13 +220,23 @@ def fit(encoder, rows, output, config, identity):
             ),
         }
     ]
+    path = output / "training-run.jsonl"
+    write_jsonl(path, records)
     optimizer, scheduler = optimization(encoder.model, config, len(rows))
     rng = random.Random(config["seed"])
     encoder.model.train()
-    for epoch in range(1, config.get("stop_epoch", config["epochs"]) + 1):
+    for epoch in range(1, config["stop_epoch"] + 1):
         rng.shuffle(order)
         start = time.monotonic()
-        loss = train_epoch(encoder, order, known, config, optimizer, scheduler)
+        try:
+            loss = train_epoch(
+                encoder, order, known, config, optimizer, scheduler
+            )
+            digest = checkpoint(encoder, output, epoch)
+        except BaseException as error:
+            failure = {"failed_epoch": epoch, "error": type(error).__name__}
+            write_jsonl(path, [*records, failure])
+            raise
         records.append(
             {
                 "epoch": epoch,
@@ -198,10 +244,10 @@ def fit(encoder, rows, output, config, identity):
                 "seconds": time.monotonic() - start,
                 "peak_allocated_mib": torch.cuda.max_memory_allocated()
                 / 2**20,
-                "checkpoint_sha256": checkpoint(encoder, output, epoch),
+                "checkpoint_sha256": digest,
             }
         )
-        write_jsonl(output / "training-run.jsonl", records)
+        write_jsonl(path, records)
 
 
 def code_digest():
@@ -211,6 +257,7 @@ def code_digest():
     code = hashlib.sha256()
     for path in (
         __file__,
+        catalog.__file__,
         grad_cache.__file__,
         model.__file__,
         prompts.__file__,
@@ -229,7 +276,7 @@ def main():
     parser.add_argument("output", type=Path, help="empty private folder")
     parser.add_argument("--config", type=Path, required=True)
     args = parser.parse_args()
-    config = tomllib.loads(args.config.read_text(encoding="utf-8"))["training"]
+    config = load_recipe(args.config)
     output = private_directory(args.output)
     if any(output.iterdir()):
         raise ValueError("choose an empty training run directory")

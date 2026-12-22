@@ -1,28 +1,36 @@
 """Check the loss, the mask, the cached gradient and one small fit."""
 
 import copy
+import json
 import math
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import torch
 from search.catalog.query import UnsafeQuery
 
 from embedding import grad_cache
+from embedding.arm_r import record_provenance
 from embedding.artifacts import jsonl
 from embedding.prompts import document_prompt, query_prompt
+from embedding.retrieval import pair as built_pair
+from embedding.retrieval import passage
 from embedding.train import (
+    FIXED,
     batch_inputs,
     contrastive_loss,
     draw_negatives,
     fit,
     known_documents,
     linear_lr,
+    load_recipe,
 )
 
 CONFIG = {
     "epochs": 3,
+    "stop_epoch": 3,
     "learning_rate": 0.01,
     "temperature": 0.05,
     "negatives": 1,
@@ -36,8 +44,9 @@ CONFIG = {
 }
 
 
-def doc(key, text="text"):
-    return {"id": key, "title": "", "text": text}
+def doc(key, text=None, family=None):
+    text = text or f"text {key}"
+    return {"id": key, "family": family or key, "title": "", "text": text}
 
 
 def pair(query, document, *negatives, known=()):
@@ -70,7 +79,9 @@ class PromptTests(unittest.TestCase):
             query_prompt("Rainfall, 2020–2023 ＡＮＤ floods?"),
             "task: search result | query: Rainfall 2020 2023 and floods",
         )
-        self.assertEqual(document_prompt(doc("1")), "title: none | text: text")
+        self.assertEqual(
+            document_prompt(doc("1", "text")), "title: none | text: text"
+        )
         titled = {"title": "Rain", "text": "a {title}"}
         self.assertEqual(
             document_prompt(titled), "title: Rain | text: a {title}"
@@ -117,6 +128,43 @@ class MaskTests(unittest.TestCase):
         known = known_documents(rows + others)
         *_, blocked = batch_inputs([rows[0], others[0]], known)
         self.assertEqual(blocked, [(0, 1)])
+
+    def test_the_mask_covers_copies_with_another_id(self):
+        rows = [
+            pair("rain", doc("a", "Heavy rain", "x"), doc("n")),
+            pair("wind", doc("b", "HEAVY  rain!"), doc("c", family="x")),
+            pair("snow", doc("d", family="b")),
+        ]
+        known = known_documents(rows)
+        queries, _, _, blocked = batch_inputs(rows, known)
+        # b has the text of a, c has the family of a, and d that of b.
+        self.assertEqual(known[queries[0]], {"a", "b", "c", "d"})
+        columns = ["a", "b", "d", "n", "c"]
+        self.assertEqual(
+            {(row, columns[column]) for row, column in blocked},
+            {
+                (row, other)
+                for row, own in enumerate("abd")
+                for other in set("abcd") - {own}
+            },
+        )
+
+    def test_a_built_row_fits_the_trainer(self):
+        row = built_pair(
+            "en",
+            "Where is the river?",
+            passage("p", "Delta", "The river ends here."),
+            ["p", "p2"],
+            passage("n", "Desert", "No water."),
+            "bm25",
+        )
+        record_provenance(row, "fixture", "credit")
+        other = pair("sand", doc("fixture/en/p2"))
+        known = known_documents([row, other])
+        _, documents, labels, blocked = batch_inputs([row, other], known)
+        self.assertEqual(labels, [0, 1])
+        self.assertEqual(blocked, [(0, 1)])
+        self.assertIn("title: Desert | text: No water.", documents)
 
     def test_a_row_must_know_its_own_document(self):
         row = {**pair("rain", doc("a")), "known": ["b"]}
@@ -215,7 +263,7 @@ class FitTests(unittest.TestCase):
         ):
             early = self.run_fit(one, stop_epoch=1)
             full = self.run_fit(all_epochs)
-            short = self.run_fit(other, epochs=1)
+            short = self.run_fit(other, epochs=1, stop_epoch=1)
             self.assertFalse((Path(one) / "epoch-2.safetensors").exists())
         self.assertEqual([record["epoch"] for record in early], [0, 1])
         self.assertEqual([record["epoch"] for record in full], [0, 1, 2, 3])
@@ -232,6 +280,38 @@ class FitTests(unittest.TestCase):
         self.assertLess(
             records[3]["training_loss"], records[1]["training_loss"]
         )
+
+    def test_a_crash_in_the_first_epoch_is_recorded(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("embedding.train.train_epoch", side_effect=MemoryError),
+        ):
+            with self.assertRaises(MemoryError):
+                self.run_fit(folder)
+            start, end = jsonl(Path(folder) / "training-run.jsonl")
+        self.assertEqual(start["pairs"], 10)
+        self.assertEqual(end, {"failed_epoch": 1, "error": "MemoryError"})
+
+    def test_only_an_ablation_may_leave_the_protocol(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "recipe.toml"
+
+            def load(**changes):
+                values = {**FIXED, "stop_epoch": 1, **changes}
+                lines = [
+                    f"{key} = {json.dumps(v)}" for key, v in values.items()
+                ]
+                path.write_text("[training]\n" + "\n".join(lines))
+                return load_recipe(path)
+
+            self.assertEqual(load()["epochs"], 3)
+            for changes in ({"epochs": 1}, {"document_tokens": 32}):
+                with self.assertRaisesRegex(ValueError, "only an ablation"):
+                    load(**changes)
+                self.assertTrue(load(**changes, ablation=True))
+            self.assertTrue(load(ablation=True))
+            with self.assertRaisesRegex(ValueError, "stop_epoch"):
+                load(stop_epoch=4)
 
 
 if __name__ == "__main__":

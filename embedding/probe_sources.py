@@ -182,7 +182,7 @@ def miracl_data(paths, lang, seed, limit):
             doc,
             text=convert(doc["text"]),
             title=convert(doc["title"]),
-            entity=key.split("#")[0],
+            family=key.split("#")[0],
         )
         for key, doc in docs.items()
     }

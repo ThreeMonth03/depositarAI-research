@@ -49,7 +49,7 @@ def aliases(item):
     doc = item["document"]
     values = (
         doc["id"],
-        doc["entity"],
+        doc["family"],
         doc["title"],
         item["query"],
         doc["text"][:1400],
@@ -61,12 +61,12 @@ def eligible(anchor, candidate, by_id=None):
     left, right = anchor["document"], candidate["document"]
     if anchor["source"] != candidate["source"]:
         return False
-    excluded = {str(key) for key in anchor["excluded"]}
-    if right["id"] in excluded or right["id"] == left["id"]:
+    known = set(anchor["known"])
+    if right["id"] in known:
         return False
-    blocked = aliases(anchor) | {normalized(key) for key in excluded}
+    blocked = aliases(anchor) | {normalized(key) for key in known}
     if by_id is not None:
-        for key in excluded:
+        for key in known - {left["id"]}:
             blocked.update(by_id.get(key, ()))
     if blocked & aliases(candidate):
         return False

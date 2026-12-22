@@ -46,7 +46,7 @@ class ArmBTests(unittest.TestCase):
         (mirror, _) = portal("en", "3", "Bird Count 2024", args[3], args[4])
         mirror["source"] = "fixture"
         self.assertFalse(eligible(title, mirror))
-        other["document"]["entity"] = title["document"]["entity"]
+        other["document"]["family"] = title["document"]["family"]
         self.assertFalse(eligible(title, other))
         self.assertTrue(
             licensed_usa("https://creativecommons.org/publicdomain/zero/1.0/")
@@ -126,32 +126,32 @@ class ArmBTests(unittest.TestCase):
             (pair,) = ntcir(paths)
         self.assertEqual(pair["query"], "bird counts")
         self.assertEqual(pair["document"]["id"], "open")
-        self.assertEqual(set(pair["excluded"]), {"open", "closed", "partly"})
+        self.assertEqual(set(pair["known"]), {"open", "closed", "partly"})
 
-    def test_negative_must_be_a_different_unjudged_entity(self):
+    def test_negative_must_be_a_different_unjudged_family(self):
         anchor = row(
             "en",
             "Bird Count",
             "1",
             "",
             "Birds",
-            entity="birds",
-            excluded=["2"],
+            family="birds",
+            known=["2"],
         )
         anchor["source"] = "portal"
-        for key, entity, source in (
+        for key, family, source in (
             ("2", "unrelated", "portal"),
             ("3", "birds", "portal"),
             ("3", "unrelated", "mirror"),
         ):
-            candidate = row("en", "Trees", key, "", "Elm", entity=entity)
+            candidate = row("en", "Trees", key, "", "Elm", family=family)
             candidate["source"] = source
             self.assertFalse(eligible(anchor, candidate))
         candidate["source"] = "portal"
         self.assertTrue(eligible(anchor, candidate))
         excluded = row("en", "Tree search", "2", "Elm", "Different text")
         self.assertFalse(eligible(anchor, candidate, {"2": aliases(excluded)}))
-        candidate["document"]["entity"] = "2"
+        candidate["document"]["family"] = "2"
         self.assertFalse(eligible(anchor, candidate))
 
     def test_bm25_ranks_source_text(self):

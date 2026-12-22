@@ -82,7 +82,7 @@ def gold_document(query, docs, language, seed):
 
 def candidate_ids(query, target, known, pool, index, language, config):
     titles = {normalized(doc["title"]) for doc in known} - {""}
-    entities = {doc["entity"] for doc in known}
+    families = {doc["family"] for doc in known}
     seen_texts = {normalized(doc["text"]) for doc in known}
     scores = index.scores(query.text)
     order = sorted(
@@ -100,7 +100,7 @@ def candidate_ids(query, target, known, pool, index, language, config):
         text = normalized(doc["text"])
         if (
             doc["id"] in query.positives
-            or doc["entity"] in entities
+            or doc["family"] in families
             or normalized(doc["title"]) in titles
             or text in seen_texts
             or contains_answer(doc["text"], query.answers, language)
