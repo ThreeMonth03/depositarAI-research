@@ -89,6 +89,7 @@ From a training set to a score, the steps are:
 | `embedding.export`, `embedding.retrieve` | Convert a model to 8 bits as in the product, and make its vectors |
 | `embedding.score` | Scores any number of models on one question set, alone and together with BM25 |
 | `embedding.holm` | Corrects the p-values of all comparisons in the report |
+| `embedding.search` | Runs the whole recipe search of the [protocol](docs/PROTOCOL.md): it starts the fits on the training machine, scores them and keeps one table of all runs. [`round2.toml`](embedding/round2.toml) has all settings. |
 
 `embedding.score` reads a file like this one. Its paths start at its own folder:
 
