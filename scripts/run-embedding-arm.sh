@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 arm=${1:?arm required}
 pairs=${2:?training file required}
-config=${3:-embedding/phase2.toml}
+config=${3:?training recipe required}
 [[ $arm =~ ^[A-Z]$ && $arm != A ]]
 runtime=${RESEARCH_RUNTIME:?CUDA Python environment required}
 base=${RESEARCH_BASE:?FP32 model directory required}
