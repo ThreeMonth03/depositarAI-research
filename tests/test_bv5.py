@@ -354,8 +354,8 @@ class BuildTests(unittest.TestCase):
                 ("gone", "g"),
             )
         }
-        rule = {"limit": 1.0, "keep": 4}
         found = {
+            "positive": 1.5,
             "candidates": [
                 {"key": key, "score": score, "bm25": bm25, "dense": not bm25}
                 for key, score, bm25 in (
@@ -365,11 +365,10 @@ class BuildTests(unittest.TestCase):
                     ("near", 0.5, False),
                     ("gone", 0.1, False),
                 )
-            ]
+            ],
         }
         counts = Counter()
-        with patch.dict(build.RULE, rule):
-            rows, answers = build.negatives(found, pool, {"gone"}, counts)
+        rows, answers = build.negatives(found, pool, {"gone"}, -0.5, counts)
         self.assertEqual([row["id"] for row in rows], ["near", "lexical"])
         self.assertEqual(answers, ["answer"])
         self.assertEqual(counts["removed by the reranker"], 1)

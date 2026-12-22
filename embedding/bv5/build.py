@@ -7,6 +7,7 @@ seeded order takes the place.
 
 import argparse
 import json
+import math
 from collections import Counter, defaultdict
 from itertools import chain, zip_longest
 from pathlib import Path
@@ -30,11 +31,11 @@ def selected(pairs, dropped):
         yield from rows[:size]
 
 
-def negatives(ranked, pool, gone, counts):
+def negatives(ranked, pool, gone, limit, counts):
     """Split the candidates into trusted negatives and possible answers.
 
-    Trusted ones alternate between BM25 and the base model. A candidate that
-    the reranker scores above the limit may be a real answer.
+    Trusted ones alternate between BM25 and the base model. A candidate may be
+    a real answer if its score isn't clearly below that of the right document.
     """
     trusted, answers = {"bm25": [], "dense": []}, []
     for found in ranked["candidates"]:
@@ -42,7 +43,7 @@ def negatives(ranked, pool, gone, counts):
         if doc["id"] in gone:
             continue
         counts["candidates"] += 1
-        if found["score"] > RULE["limit"]:
+        if found["score"] - ranked["positive"] > limit:
             counts["removed by the reranker"] += 1
             answers.append(doc["id"])
             continue
@@ -91,7 +92,10 @@ def main():
     ours, plain, counts = [], [], defaultdict(Counter)
     for pair in selected(pairs, dropped):
         found = counts[f"{pair['source']} {pair['language']}"]
-        rows, answers = negatives(ranked[pair["id"]], pool, gone, found)
+        # People graded the documents of an NTCIR topic as wrong.
+        graded = pair["pool"].startswith(f"{pair['source']}/")
+        limit = math.inf if graded else RULE["limit"]
+        rows, answers = negatives(ranked[pair["id"]], pool, gone, limit, found)
         item = {
             name: pair[name]
             for name in ("id", "source", "language", "query", "document")
