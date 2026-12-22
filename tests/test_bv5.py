@@ -307,6 +307,12 @@ class PairTests(unittest.TestCase):
             },
         )
 
+    def test_the_id_of_a_table_isnt_a_phone_number(self):
+        row = self.pair("rain", "s/000007711755", "000007711755 Rain by year")
+        self.assertEqual(len(list(pairs.cleaned([row], Counter()))), 1)
+        row = self.pair("rain", "s/1", "000007711755 Rain by year")
+        self.assertEqual(len(list(pairs.cleaned([row], Counter()))), 0)
+
     def test_a_question_without_a_pass_isnt_used(self):
         row = {
             "source": "s",

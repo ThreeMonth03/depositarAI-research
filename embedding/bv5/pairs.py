@@ -61,9 +61,11 @@ def cleaned(pairs, counts):
         except UnsafeQuery:
             query = None
         text = normalized(doc["text"])
+        # The ID of an e-Stat table looks like a phone number.
+        shown = doc["text"].replace(doc["id"].split("/", 1)[-1], "")
         if query is None:
             reason = "not accepted by the product"
-        elif documents.personal(f"{query} {doc['title']} {doc['text']}"):
+        elif documents.personal(f"{query} {doc['title']} {shown}"):
             reason = "personal data"
         elif (
             queries.setdefault(normalized(query), pair["pool"])
