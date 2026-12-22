@@ -13,11 +13,17 @@ from unittest.mock import patch
 
 import numpy as np
 
-from embedding import score
+from embedding import inputs, score
 from embedding.artifacts import jsonl, private_directory, sha256
 from embedding.bm25 import BM25, records, tokens
 from embedding.holm import correct
-from embedding.inputs import digest, document_texts, query_texts
+from embedding.inputs import (
+    digest,
+    document_texts,
+    load_questions,
+    query_texts,
+    question_hash,
+)
 from embedding.metrics import (
     family_bootstrap,
     fuse,
@@ -33,8 +39,10 @@ k1 = 1.2
 b = 0.75
 fields = { title = 3.0, notes = 1.0, tags = 2.0, resources = 1.5 }
 [fusion]
-depth = 50
 constant = 60
+[search]
+fit_seeds = [1, 2]
+[baselines.base]
 """
 
 
@@ -101,23 +109,30 @@ class RankTests(unittest.TestCase):
             rank(["b", "a", "c"], offsets, documents, queries)
 
     def test_fusion_adds_reciprocal_ranks(self):
-        # b: 1/62 + 1/61, a: 1/61, d: 1/62. Rank 3 is below the depth.
-        fused = fuse((["a", "b", "c"], ["b", "d", "a"]), 2, 60)
-        self.assertEqual(fused, ["b", "a", "d"])
-        self.assertEqual(fuse((["b", "a"], ["a", "b"]), 2, 60), ["a", "b"])
+        # b: 1/62 + 1/61, a: 1/61 + 1/63, d: 1/62, c: 1/63.
+        fused = fuse((["a", "b", "c"], ["b", "d", "a"]), 60)
+        self.assertEqual(fused, ["b", "a", "d", "c"])
+        self.assertEqual(fuse((["b", "a"], ["a", "b"]), 60), ["a", "b"])
+
+    def test_the_fusion_reads_fifty_results(self):
+        first = [f"a{i:02}" for i in range(49)]
+        # With rank 50 in the first ranking, z comes first. Rank 51 is no help.
+        for more, expected in (([], "z"), (["b"], "a00")):
+            fused = fuse(([*first, *more, "z"], ["z"]), 60)
+            self.assertEqual(fused[0], expected)
 
     def test_the_constant_of_the_fusion_matters(self):
         rankings = ["a", "c", "d", "e", "b"], ["v", "w", "x", "y", "b"]
         # 1/3 is more than 1/7 + 1/7, but 1/61 is less than 1/65 + 1/65.
-        self.assertEqual(fuse(rankings, 5, 2)[0], "a")
-        self.assertEqual(fuse(rankings, 5, 60)[0], "b")
+        self.assertEqual(fuse(rankings, 2)[0], "a")
+        self.assertEqual(fuse(rankings, 60)[0], "b")
 
     def test_equal_sums_of_the_fusion_are_ties(self):
         first, second = ([f"{x}{i:02}" for i in range(40)] for x in "xy")
         # 1/72 + 1/88 = 1/66 + 1/99, but not with floating-point numbers.
         first[11], second[27] = "a", "a"
         first[5], second[38] = "b", "b"
-        fused = fuse((first, second), 50, 60)
+        fused = fuse((first, second), 60)
         self.assertEqual(fused[:2], ["a", "b"])
 
 
@@ -214,39 +229,52 @@ class CorrectionTests(unittest.TestCase):
         ):
             np.testing.assert_allclose(holm(raw), expected)
 
-    @staticmethod
-    def result(name, *tests):
-        fields = {"n": 9, "families": 3, "delta": 0.1, "interval_95": [0, 1]}
-        comparisons = [
-            {"a": "base", "b": b, "group": group, "p": p, **fields}
-            for b, group, p in tests
-        ]
-        return {
-            "set": {"name": name},
-            "descriptive": False,
-            "comparisons": comparisons,
+    def test_a_group_spans_several_files(self):
+        groups = {
+            "primary": {"test.json": [["base", "new"]]},
+            "baselines": {
+                "test.json": [["base", "bm25"]],
+                "dev.json": [["base", "new"]],
+            },
         }
+        values = {"n": 9, "families": 3, "delta": 0.1, "interval_95": [0, 1]}
 
-    def test_a_group_spans_several_sets(self):
-        dev = self.result(
-            "dev", ("new", "baselines", 0.03), ("final", None, 0.001)
-        )
-        public = self.result(
-            "public", ("new", "baselines", 0.04), ("192", "ablations", 0.05)
-        )
-        self.assertEqual(
-            [
-                (line["set"], line["b"], line["tests"], line["p_holm"])
-                for line in correct([dev, public])
-            ],
-            [
-                ("dev", "new", 2, 0.06),
-                ("public", "new", 2, 0.06),
-                ("public", "192", 1, 0.05),
-            ],
-        )
-        with self.assertRaisesRegex(ValueError, "descriptive"):
-            list(correct([{**dev, "descriptive": True}]))
+        def write(name, descriptive=False, **tests):
+            rows = [
+                {"a": "base", "b": b, "p": p, **values}
+                for b, p in tests.items()
+            ]
+            result = {"descriptive": descriptive, "comparisons": rows}
+            (folder / name).write_text(json.dumps(result))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            write("test.json", new=0.001, bm25=0.03)
+            with self.assertRaisesRegex(FileNotFoundError, "dev.json"):
+                list(correct(groups, folder))
+            write("dev.json", new=0.04)
+            self.assertEqual(
+                [
+                    (line["group"], line["result"], line["b"], line["p_holm"])
+                    for line in correct(groups, folder)
+                ],
+                [
+                    ("primary", "test.json", "new", 0.001),
+                    ("baselines", "test.json", "bm25", 0.06),
+                    ("baselines", "dev.json", "new", 0.06),
+                ],
+            )
+            for reason, wrong in (
+                ("listed", {}),
+                ("listed", {"new": 0.04, "other": 0.5}),
+                ("descriptive", {"new": 0.04, "descriptive": True}),
+            ):
+                write("dev.json", **wrong)
+                with (
+                    self.subTest(wrong=wrong),
+                    self.assertRaisesRegex(ValueError, f"dev.json.*{reason}"),
+                ):
+                    list(correct(groups, folder))
 
 
 class ProgramTests(unittest.TestCase):
@@ -256,6 +284,17 @@ class ProgramTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name)
+        self.output = self.folder / "out.json"
+        self.rankings = self.folder / "rankings.jsonl"
+        self.home = self.folder / "home"
+        self.home.mkdir()
+        for change in (
+            patch.dict(os.environ, HOME=str(self.home)),
+            patch.object(score, "SETTINGS", self.folder / "round2.toml"),
+            patch.object(score, "FINAL", self.folder / "final.toml"),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
         self.corpus = {
             "datasets": [
                 {"id": "a", "title": "Rain", "chunks": [0]},
@@ -274,15 +313,15 @@ class ProgramTests(unittest.TestCase):
         self.write(
             "undecidable.json", {"turns": {"q2/1": {"undecidable": ["c"]}}}
         )
-        self.write("settings.toml", SETTINGS)
+        self.register("dev")
         self.write(
             "grades.qrels",
             "q1/1 0 a 2\nq1/1 0 b 0\nq1/1 0 c 0\nq2/1 0 a 0\nq2/1 0 b 2\n",
         )
         axes = np.eye(3, dtype=np.float32)
         self.arm("base", "base", axes, axes[[1, 0]])
-        self.arm("s1", "new", axes, axes[[0, 1]])
-        self.arm("s2", "new", axes, axes[[0, 0]])
+        self.arm("s1", "new", axes, axes[[0, 1]], seed=1)
+        self.arm("s2", "new", axes, axes[[0, 0]], seed=2)
 
     @staticmethod
     def question(key, text, language, target):
@@ -304,13 +343,18 @@ class ProgramTests(unittest.TestCase):
     def write_questions(self, split):
         self.write("questions.json", {"split": split, "cases": self.questions})
 
+    def register(self, split, settings=SETTINGS):
+        questions = load_questions(self.folder / "questions.json")
+        line = f'"{question_hash(questions)}" = "{split}"'
+        self.write("round2.toml", f"{settings}[splits]\n{line}\n")
+
     def write(self, name, value):
         path = self.folder / name
         text = value if isinstance(value, str) else json.dumps(value)
         path.write_text(text, encoding="utf-8")
         path.chmod(0o600)
 
-    def arm(self, name, recipe, documents, queries, **receipt):
+    def arm(self, name, recipe, documents, queries, seed=0, **receipt):
         texts = {
             "documents": document_texts(self.corpus)[0],
             "queries": query_texts([{"text": "rain"}, {"text": "風"}]),
@@ -328,9 +372,9 @@ class ProgramTests(unittest.TestCase):
                 **receipt,
             }
             self.write(f"{name}-{kind}.receipt.jsonl", record)
-        self.recipes = {**getattr(self, "recipes", {}), name: recipe}
+        self.arms = {**getattr(self, "arms", {}), name: (recipe, seed)}
 
-    def run_score(self, *options, groups=(), **extra):
+    def run_score(self, *options, comparisons=(("base", "new"),)):
         lines = [
             "[set]",
             'name = "fixture"',
@@ -339,28 +383,35 @@ class ProgramTests(unittest.TestCase):
             'undecidable = "undecidable.json"',
             'corpus = "corpus.json"',
             'metadata = "metadata.json"',
-            'settings = "settings.toml"',
-            'baseline = "base"',
-            *(f"{key} = {value}" for key, value in extra.items()),
+            f"comparisons = {json.dumps(comparisons)}",
         ]
-        for name, recipe in self.recipes.items():
+        for name, (recipe, seed) in self.arms.items():
             lines += [
                 "[[arm]]",
                 f'name = "{name}"',
                 f'recipe = "{recipe}"',
+                f"seed = {seed}",
                 f'documents = "{name}-documents.npy"',
                 f'queries = "{name}-queries.npy"',
             ]
-        lines += ["[groups]", *groups]
         self.write("arms.toml", "\n".join(lines))
-        output = self.folder / "out.json"
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
             status = score.main(
-                [str(self.folder / "arms.toml"), str(output), *options]
+                [str(self.folder / "arms.toml"), str(self.output), *options]
             )
-        result = json.loads(output.read_text()) if output.exists() else None
-        return status, result, errors.getvalue()
+        made = self.output.exists() and json.loads(self.output.read_text())
+        return status, made or None, errors.getvalue()
+
+    def assert_refused(self, reason, *options, **changes):
+        """Expect an error before the program has written anything."""
+        before = sorted(self.folder.rglob("*"))
+        with self.assertRaisesRegex(ValueError, reason):
+            self.run_score(
+                "--rankings", str(self.rankings), *options, **changes
+            )
+        written = set(self.folder.rglob("*")).difference(before)
+        self.assertLessEqual(written, {self.folder / "arms.toml"})
 
     def test_scores_seeds_and_comparisons(self):
         status, result, _ = self.run_score()
@@ -393,8 +444,9 @@ class ProgramTests(unittest.TestCase):
 
     def test_a_missing_grade_stops_the_scoring(self):
         self.write("grades.qrels", "q1/1 0 a 2\nq2/1 0 b 2\n")
-        rankings = self.folder / "rankings.jsonl"
-        status, result, errors = self.run_score("--rankings", str(rankings))
+        status, result, errors = self.run_score(
+            "--rankings", str(self.rankings)
+        )
         self.assertEqual((status, result), (3, None))
         missing = json.loads(errors)["ungraded_top10"]
         systems = ("base", "s1", "s2")
@@ -404,7 +456,7 @@ class ProgramTests(unittest.TestCase):
                 ["bm25", *systems, *(f"{name}+bm25" for name in systems)], 3
             ),
         )
-        first, _ = jsonl(rankings)
+        first, _ = jsonl(self.rankings)
         self.assertEqual(first["ranks"]["s1"], ["a", "b", "c"])
         self.assertEqual(first["ranks"]["bm25"], ["a", "b", "c"])
         self.assertEqual(first["ranks"]["base+bm25"], ["a", "b", "c"])
@@ -429,19 +481,17 @@ class ProgramTests(unittest.TestCase):
         turned = np.array([[0.1, 0.9, 0.42], [1, 0, 0]], dtype=np.float32)
         turned /= np.linalg.norm(turned, axis=1, keepdims=True)
         self.arm("s1", "new", axes, turned)
-        rankings = self.folder / "rankings.jsonl"
-        self.run_score("--rankings", str(rankings))
-        first, _ = jsonl(rankings)
+        self.run_score("--rankings", str(self.rankings))
+        first, _ = jsonl(self.rankings)
         self.assertEqual(first["ranks"]["s1"], ["b", "c", "a"])
         self.assertEqual(first["ranks"]["s1+bm25"], ["a", "b", "c"])
 
-    def test_compares_with_keyword_search_and_names_the_groups(self):
+    def test_compares_with_keyword_search(self):
         _, result, _ = self.run_score(
-            groups=['baselines = [["base", "bm25"], ["base", "new"]]']
+            comparisons=(("base", "new"), ("base", "bm25"))
         )
         new, bm25 = result["comparisons"]
-        self.assertEqual((new["b"], new["group"]), ("new", "baselines"))
-        self.assertEqual((bm25["b"], bm25["group"]), ("bm25", "baselines"))
+        self.assertEqual((new["b"], bm25["b"]), ("new", "bm25"))
         # The base finds a second in q1. BM25 finds it first.
         self.assertAlmostEqual(bm25["delta"], (1 - 1 / math.log2(3)) / 2)
         self.assertIn("p", bm25)
@@ -454,17 +504,27 @@ class ProgramTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "graded and undecided"):
                 self.run_score()
 
-    def test_no_ungraded_result_moves_up_for_an_undecided_one(self):
-        chunks = [f"text {i}" for i in range(13)]
-        ids = [f"d{i:02}" for i in range(13)]
+    def rank_in_order(self, count):
+        """Make a catalog that the only arm ranks by the dataset ID."""
+        ids = [f"d{i:02}" for i in range(count)]
         self.corpus = {
             "datasets": [
                 {"id": key, "title": "", "chunks": [i]}
                 for i, key in enumerate(ids)
             ],
-            "unique_chunks": chunks,
+            "unique_chunks": [f"text {i}" for i in range(count)],
         }
         self.write("corpus.json", self.corpus)
+        steps = np.linspace(0, 1, count, dtype=np.float32)
+        documents = np.stack([np.cos(steps), np.sin(steps)], axis=1)
+        self.arms = {}
+        self.arm(
+            "base", "base", documents, np.eye(2, dtype=np.float32)[[0, 0]]
+        )
+        return ids
+
+    def test_no_ungraded_result_moves_up_for_an_undecided_one(self):
+        ids = self.rank_in_order(13)
         self.write(
             "undecidable.json", {"turns": {"q1/1": {"undecidable": ["d00"]}}}
         )
@@ -476,13 +536,7 @@ class ProgramTests(unittest.TestCase):
             + "q1/1 0 d11 1\n"
             + "".join(f"q2/1 0 {key} 0\n" for key in ids),
         )
-        steps = np.linspace(0, 1, 13, dtype=np.float32)
-        documents = np.stack([np.cos(steps), np.sin(steps)], axis=1)
-        self.recipes = {}
-        self.arm(
-            "base", "base", documents, np.eye(2, dtype=np.float32)[[0, 0]]
-        )
-        status, result, _ = self.run_score()
+        status, result, _ = self.run_score(comparisons=())
         self.assertEqual(status, 0)
         base = result["arms"]["base"]
         self.assertEqual(base["vector"]["ndcg_at_10"]["mean"], 0)
@@ -491,11 +545,34 @@ class ProgramTests(unittest.TestCase):
         )
         self.assertEqual(base["ungraded_skipped"], 1)
 
+    def test_rank_51_can_take_the_place_of_an_undecided_result(self):
+        ids = self.rank_in_order(60)
+        self.write(
+            "undecidable.json", {"turns": {"q1/1": {"undecidable": ids[9:50]}}}
+        )
+        self.write(
+            "grades.qrels",
+            "".join(f"q1/1 0 {key} 0\n" for key in ids[:9])
+            + "q1/1 0 d50 1\n"
+            + "".join(f"q2/1 0 {key} 0\n" for key in ids),
+        )
+        _, result, _ = self.run_score(
+            "--rankings", str(self.rankings), comparisons=()
+        )
+        base = result["arms"]["base"]
+        self.assertAlmostEqual(
+            base["decided"]["ndcg_at_10"]["mean"], 1 / math.log2(11)
+        )
+        self.assertEqual(list(base["decided"]), ["ndcg_at_10"])
+        self.assertEqual(base["vector"]["recall_at_50"]["mean"], 0)
+        first, _ = jsonl(self.rankings)
+        self.assertEqual(first["ranks"]["base"], ids[:50])
+
     def test_repeats_the_comparison_without_undecidable_results(self):
         # In q2, "new" ranks c, b, a and "base" ranks a, b, c. Nobody could
         # decide on c. Without it, the relevant b is first only for "new".
         axes = np.eye(3, dtype=np.float32)
-        self.recipes = {}
+        self.arms = {}
         self.arm("base", "base", axes, axes[[0, 0]])
         mixed = np.array([[1, 0, 0], [0, 0.6, 0.8]], dtype=np.float32)
         self.arm("s1", "new", axes, mixed)
@@ -521,117 +598,197 @@ class ProgramTests(unittest.TestCase):
 
     def test_public_check_ranks_only_graded_datasets(self):
         self.write("grades.qrels", "q1/1 0 a 2\nq1/1 0 c 0\nq2/1 0 b 2\n")
-        self.write_questions("public")
+        self.register("public")
         status, result, _ = self.run_score()
         self.assertEqual(status, 0)
         self.assertEqual(
             result["arms"]["base"]["vector"]["ndcg_at_10"]["mean"], 1
         )
 
-    def test_the_old_held_out_set_is_not_scored_here(self):
-        self.write_questions("held-out")
-        with self.assertRaisesRegex(ValueError, "split held-out"):
-            self.run_score()
+    def test_the_registry_decides_the_split(self):
+        self.write_questions("validation")
+        _, result, _ = self.run_score()
+        self.assertEqual(result["set"]["split"], "dev")
+        self.assertFalse(result["descriptive"])
+        self.questions[0]["turns"][0]["query"] = "rain?"
+        self.write_questions("dev")
+        _, result, _ = self.run_score()
+        self.assertIsNone(result["set"]["split"])
+        self.assertTrue(result["descriptive"])
 
-    def register(self, **changes):
-        """Write the files of a test run, with one difference if asked."""
+    def test_the_hash_covers_the_ids_and_the_texts(self):
+        def written():
+            self.write_questions("dev")
+            files = [str(self.folder / name) for name in names]
+            stdout = io.StringIO()
+            with (
+                patch("sys.argv", ["inputs", *files]),
+                contextlib.redirect_stdout(stdout),
+            ):
+                inputs.main()
+            return stdout.getvalue()
+
+        names = "corpus.json", "questions.json", ""
+        first = written()
+        for name, texts in (
+            ("documents", document_texts(self.corpus)[0]),
+            ("queries", query_texts([{"text": "rain"}, {"text": "風"}])),
+        ):
+            path = self.folder / f"{name}.json"
+            self.assertEqual(sha256(path), digest(texts))
+        self.questions.reverse()
+        self.questions[0]["language"] = "ja"
+        self.assertEqual(written(), first)
+        self.questions[0]["case_id"] = "q3"
+        second = written()
+        self.questions[0]["turns"][0]["query"] = "風?"
+        self.assertEqual(len({first, second, written()}), 3)
+
+    def test_sealed_questions_must_be_registered(self):
+        self.write("round2.toml", f"{SETTINGS}[splits]\n")
+        self.output.unlink(missing_ok=True)
+        for split in ("test", "held-out"):
+            self.write_questions(split)
+            self.assert_refused(f"{split} questions aren't registered")
+
+    def test_a_comparison_names_an_arm(self):
+        self.assert_refused(
+            "no arm has the recipe typo", comparisons=(("base", "typo"),)
+        )
+
+    def prepare_test_run(self, seeds=(1, 2), **receipt):
+        """Register the files of the fixture as the test run."""
+        served = {"format": "q8_0", "batch": 1, **receipt}
         axes = np.eye(3, dtype=np.float32)
-        served = {"format": "q8_0", "batch": 1, **changes.pop("receipt", {})}
+        self.arms = {}
         self.arm("base", "base", axes, axes[[1, 0]], **served)
-        self.arm("s1", "new", axes, axes[[0, 1]], **served)
-        self.arm("s2", "new", axes, axes[[0, 0]], **served)
-        self.write_questions("test")
-        sets = {
-            f"{name}_sha256": sha256(self.folder / file)
-            for name, file in (
-                ("test", "questions.json"),
-                ("catalog", "corpus.json"),
+        for seed in seeds:
+            self.arm(
+                f"s{seed}", "new", axes, axes[[0, seed % 2]], seed, **served
             )
+        self.register("test")
+        self.write_final()
+
+    def write_final(self, groups=None):
+        """Write the hashes of all files, and the arms of the next run."""
+        files = {
+            "settings": "round2.toml",
+            "questions": "questions.json",
+            "qrels": "grades.qrels",
+            "undecidable": "undecidable.json",
+            "corpus": "corpus.json",
+            "metadata": "metadata.json",
         }
-        self.write(
-            "settings.toml",
-            f"{SETTINGS}[sets]\n"
-            + "".join(f'{key} = "{value}"\n' for key, value in sets.items()),
-        )
-        final = {
-            "settings_sha256": sha256(self.folder / "settings.toml"),
-            "qrels_sha256": sha256(self.folder / "grades.qrels"),
-            "undecidable_sha256": sha256(self.folder / "undecidable.json"),
-        } | {key: "0" for key in changes if key != "weights"}
-        weights = changes.get("weights", {n: n for n in ("base", "s1", "s2")})
-        self.write(
-            "final.toml",
-            "[final]\n"
-            + "".join(f'{key} = "{value}"\n' for key, value in final.items())
-            + "[final.weights]\n"
-            + "".join(f'{key} = "{v}"\n' for key, v in weights.items()),
-        )
-        return "--final", str(self.folder / "final.toml")
+        lines = ["[test.sha256]"]
+        for name, file in files.items():
+            lines.append(f'{name} = "{sha256(self.folder / file)}"')
+        for name, (recipe, seed) in self.arms.items():
+            lines += ["[[test.arm]]", f'recipe = "{recipe}"', f"seed = {seed}"]
+            lines.append(f'weights_sha256 = "{name}"')
+        lines += groups or [
+            "[groups.primary]",
+            '"out.json" = [["base", "new"]]',
+        ]
+        self.write("final.toml", "\n".join(lines))
 
     def test_the_test_set_is_scored_once(self):
-        with (
-            tempfile.TemporaryDirectory() as home,
-            patch.dict(os.environ, HOME=home),
-        ):
-            final = self.register()
-            for options in ((), ("--allow-ungraded",)):
-                with self.assertRaisesRegex(ValueError, "--final"):
-                    self.run_score(*options)
-            for reason, change in (
-                ("settings", {"settings_sha256": "0"}),
-                ("qrels", {"qrels_sha256": "0"}),
-                ("undecidable", {"undecidable_sha256": "0"}),
-                ("weights", {"weights": {"base": "base", "s1": "s1"}}),
-                ("format", {"receipt": {"format": "fp32"}}),
-            ):
-                self.register(**change)
-                with (
-                    self.subTest(reason=reason),
-                    self.assertRaisesRegex(ValueError, f"run: {reason}$"),
-                ):
-                    self.run_score(*final)
-            self.assertEqual(list(Path(home).iterdir()), [])
-            self.register()
-            status, result, _ = self.run_score(*final)
-            self.assertEqual(status, 0)
-            self.assertEqual(result["set"]["split"], "test")
-            (record,) = Path(home).glob("*/*.json")
-            self.assertIn("time", json.loads(record.read_text()))
-            with self.assertRaisesRegex(ValueError, "already scored"):
-                self.run_score(*final)
-
-    def test_a_test_set_is_recognized_by_its_split_or_its_hash(self):
-        self.write_questions("test")
-        with self.assertRaisesRegex(ValueError, "--final"):
-            self.run_score()
+        self.prepare_test_run()
+        status, result, _ = self.run_score("--rankings", str(self.rankings))
+        self.assertEqual(status, 0)
+        self.assertEqual(result["set"]["split"], "test")
+        self.assertFalse(result["descriptive"])
+        (record,) = self.home.glob("*/*.json")
+        run = json.loads(record.read_text())
+        self.assertEqual(run["final_sha256"], sha256(score.FINAL))
+        self.assertEqual(run["arms"]["s2"]["seed"], 2)
+        self.rankings.unlink()
+        self.assert_refused("already scored")
+        # A second run that began at the same time can't replace the record.
+        with patch.object(Path, "exists", return_value=False):
+            with self.assertRaises(FileExistsError):
+                self.run_score()
+        # Another file with the same questions is still the test set.
         self.write_questions("dev")
-        self.write(
-            "settings.toml",
-            f"{SETTINGS}[sets]\ntest_sha256 ="
-            f' "{sha256(self.folder / "questions.json")}"\n',
+        self.write_final()
+        self.assert_refused("already scored")
+
+    def test_a_test_run_must_equal_the_registered_one(self):
+        self.prepare_test_run()
+        path = self.folder
+        grades = (path / "grades.qrels").read_text().replace("b 2", "b 1")
+        undecided = json.loads((path / "undecidable.json").read_text())
+        record = {"id": "a", "title": "Rain", "notes": "wind"}
+        self.questions[0]["family_id"] = self.questions[1]["family_id"]
+        for file, reason, value in (
+            ("questions.json", "questions", {"split": "dev"}),
+            ("grades.qrels", "qrels", grades),
+            ("undecidable.json", "undecidable", {**undecided, "date": 1}),
+            ("corpus.json", "corpus", {**self.corpus, "date": 1}),
+            (
+                "metadata.json",
+                "metadata",
+                [{**record, "tags": [], "resources": []}],
+            ),
+        ):
+            before = (path / file).read_text()
+            if file == "questions.json":
+                value = {**value, "cases": self.questions}
+            self.write(file, value)
+            with self.subTest(changed=file):
+                self.assert_refused(f"run: {reason}$")
+            self.write(file, before)
+        for reason, options, comparisons in (
+            ("--allow-ungraded", ["--allow-ungraded"], [("base", "new")]),
+            ("comparisons", [], [("base", "bm25")]),
+            ("comparisons", [], []),
+        ):
+            with self.subTest(reason=reason, comparisons=comparisons):
+                self.assert_refused(
+                    f"run: {reason}$", *options, comparisons=comparisons
+                )
+        self.output = self.folder / "other.json"
+        self.assert_refused("run: comparisons$")
+
+    def test_a_test_run_needs_the_registered_checkpoints(self):
+        self.prepare_test_run()
+        registered = score.FINAL.read_text()
+        self.prepare_test_run(format="fp32")
+        self.assert_refused("run: arms$")
+        for seeds in ((1,), (1, 2, 3)):
+            self.prepare_test_run(seeds)
+            with self.subTest(seeds=seeds):
+                # Here, final.toml names the same wrong seeds.
+                self.assert_refused("run: seeds$")
+                self.write("final.toml", registered)
+                self.assert_refused("run: arms, seeds$")
+        self.prepare_test_run()
+        self.arm(
+            "c1", "base", np.eye(3), np.eye(3)[[0, 1]], format="q8_0", batch=1
         )
-        with self.assertRaisesRegex(ValueError, "--final"):
-            self.run_score()
+        self.write_final()
+        self.assert_refused("run: seeds$")
 
     def test_an_ungraded_test_set_gives_rankings_but_no_record(self):
-        with (
-            tempfile.TemporaryDirectory() as home,
-            patch.dict(os.environ, HOME=home),
-        ):
-            self.write("grades.qrels", "")
-            final = self.register()
-            rankings = self.folder / "rankings.jsonl"
-            for options in ((), final):
-                status, result, _ = self.run_score(
-                    "--rankings", str(rankings), *options
-                )
-                self.assertEqual((status, result), (3, None))
-            self.assertEqual(len(list(jsonl(rankings))), 2)
-            self.assertEqual(list(Path(home).iterdir()), [])
+        self.prepare_test_run()
+        self.write("grades.qrels", "")
+        status, result, _ = self.run_score("--rankings", str(self.rankings))
+        self.assertEqual((status, result), (3, None))
+        self.assertEqual(len(list(jsonl(self.rankings))), 2)
+        self.assertEqual(list(self.home.iterdir()), [])
+        # The rankings need the registered checkpoints, too.
+        self.rankings.unlink()
+        axes = np.eye(3, dtype=np.float32)
+        served = {"format": "q8_0", "batch": 1, "weights_sha256": "other"}
+        self.arm("s2", "new", axes, axes[[0, 0]], seed=2, **served)
+        self.assert_refused("run: arms$")
 
-    def test_the_final_mode_is_only_for_the_test_set(self):
-        with self.assertRaisesRegex(ValueError, "--final"):
-            self.run_score("--final", str(self.folder / "final.toml"))
+    def test_an_error_while_scoring_leaves_no_record(self):
+        self.prepare_test_run()
+        with patch("embedding.score.means", side_effect=ZeroDivisionError):
+            with self.assertRaises(ZeroDivisionError):
+                self.run_score()
+        self.assertEqual(list(self.home.iterdir()), [])
+        self.assertEqual(self.run_score()[0], 0)
 
     def test_refuses_an_output_in_a_checkout(self):
         (self.folder / ".git").write_text("gitdir: elsewhere")
@@ -654,10 +811,17 @@ class ProgramTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "repeats the checkpoint"):
             self.run_score()
 
-    def test_refuses_unequal_weights_of_the_fusion(self):
-        self.write("settings.toml", f"{SETTINGS}weights = [1.0, 2.0]\n")
-        with self.assertRaisesRegex(TypeError, "weights"):
-            self.run_score()
+    def test_the_weights_and_the_depth_of_the_fusion_are_fixed(self):
+        for name, value in (("weights", [1.0, 2.0]), ("depth", 1)):
+            settings = SETTINGS.replace(
+                "[fusion]", f"[fusion]\n{name} = {value}"
+            )
+            self.register("dev", settings)
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(TypeError, name),
+            ):
+                self.run_score()
 
     def test_refuses_vectors_that_do_not_belong(self):
         axes = np.eye(3, dtype=np.float32)
