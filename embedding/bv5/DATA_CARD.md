@@ -30,8 +30,9 @@ documents had a layout that the product doesn't have. B-v5 fixes these three poi
 
 - **One row** has an ID, source, language of the query, query, document, wrong documents,
   and the IDs of all documents that are known to answer the query.
-- **Documents** have the text that the product would embed. The product's own code makes
-  it, at a fixed commit. TODO pairs use a later part of a long record, not its beginning.
+- **Documents** have the text that the product would embed. The product's own code
+  makes it, at commit
+  [`45b0499`](https://github.com/ThreeMonth03/depositarAI/tree/45b04995fbedf15113f2df3777e00b22f16a96f3). TODO pairs use a later part of a long record, not its beginning.
 - **Families.** Titles that differ only in digits, such as years, are one family. Each
   portal gives at most one record for each family. Only the graded topics of NTCIR can
   have more. The largest family in the set has TODO pairs.
@@ -181,7 +182,14 @@ isn't a benchmark: a model wrote most queries, and nobody checked each pair.
 
 ## Rebuild and maintenance
 
+The steps need the folder `search/` of the product at commit
+`45b04995fbedf15113f2df3777e00b22f16a96f3` in front of the installed package. `bv5.toml`
+has the address. The installed package of this commit lacks eight data files, among them
+the tables for places and for splitting long texts. With the package alone, the steps
+stop with an error.
+
 ```
+export PYTHONPATH=PRODUCT:.               # PRODUCT holds the folder search/
 python -m embedding.bv5.fetch ROOT        # pinned files and stored snapshots
 python -m embedding.bv5.candidates ROOT
 python -m embedding.bv5.write ROOT/candidates.jsonl ROOT/written.jsonl
