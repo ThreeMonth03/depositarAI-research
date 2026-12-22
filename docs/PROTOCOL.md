@@ -98,6 +98,9 @@ have seen this collection before; we can't check that.
 - Hard negatives have the language of the query. A pair that may in truth be relevant is
   dropped, and the error rate is measured on a new blind sample.
 - Queries and documents go through the same text functions as in the product.
+- Each document names its family. In training, no document counts as a negative if it may
+  be relevant, or if it has the family or the text of such a document. So the model
+  doesn't learn to tell two years of one statistic apart.
 - The data card follows *Datasheets for Datasets*.
 
 ## 3. Metrics
@@ -112,9 +115,16 @@ have seen this collection before; we can't check that.
   a dataset that the question was written for and that has grade 2. All questions
   written for a dataset count. The report also gives the number of questions whose
   dataset didn't get grade 2, because no system can succeed there.
-- One scoring program serves all sets. During the search, a result without a grade
-  counts as zero, and the count is shown. A final comparison stops when a top-ten result
-  has no grade.
+- One scoring program serves all sets. It makes no score while a top-ten result has no
+  grade, also not during the search. An output that allows such results is marked
+  "descriptive" and can't support a claim.
+- A result on which the judges can't decide counts as zero, and the report gives the
+  number. The primary comparison is repeated without these results. No ungraded result
+  takes their place.
+- All systems rank all datasets. BM25 puts those without a match last, by ID. The fusion
+  reads the first 50 results of each system, and from BM25 only real matches.
+- The program scores the test set once. It needs a file with the hashes of the grades
+  and the checkpoints, and it writes the run down before the first score.
 - All arms of a comparison use the same number format: full precision during the search,
   the served 8-bit format for the finalists.
 - **Intervals:** 95%, from 10,000 bootstrap samples of whole families. All arms and
@@ -256,3 +266,4 @@ grading by two model families.
 | --- | --- | --- |
 | 2026-12-22 | The public check, the rule for languages, the rule for personal data and the separate limit for data work were added. | The plan for the training data showed that they were missing. No new score existed yet. |
 | 2026-12-22 | MRR@10 and success@10 were defined in section 3. | They were only named. No new score existed. |
+| 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, and for the single test run. | A review of the scoring program showed that they were open. No new score existed. |

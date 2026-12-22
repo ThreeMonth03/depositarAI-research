@@ -88,17 +88,18 @@ From a training set to a score, the steps are:
 | `embedding.encode` | Turns texts into vectors with a full-precision model |
 | `embedding.export`, `embedding.retrieve` | Convert a model to 8 bits as in the product, and make its vectors |
 | `embedding.score` | Scores any number of models on one question set, alone and together with BM25 |
+| `embedding.holm` | Corrects the p-values of all secondary comparisons in the report |
 
 `embedding.score` reads a file like this one. Its paths start at its own folder:
 
 ```toml
 [set]
 name = "dev"
-questions = "questions.json"          # cases with turns, families and languages
+questions = "questions.json"          # split, cases with turns and families
 qrels = "qrels.txt"                   # lines with question, 0, dataset, grade
 corpus = "corpus.json.gz"             # datasets and their text chunks
 metadata = "catalog-metadata.json"    # fields for BM25
-settings = "round2.toml"              # tables [bm25] and [fusion]
+settings = "round2.toml"              # tables [bm25], [fusion] and [sets]
 baseline = "base"
 
 [[arm]]
@@ -112,10 +113,15 @@ name = "r01-e1-seed1"
 recipe = "r01-e1"                     # arms with the same recipe are averaged
 documents = "r01-e1-seed1-documents.npy"
 queries = "r01-e1-seed1-queries.npy"
+
+[groups]                              # comparisons that Holm's method corrects
+baselines = [["base", "bm25"]]
 ```
 
-With `--require-grades`, it stops with status 3 if a top-ten result has no grade.
-`--rankings FILE` writes the rankings that the judges need. Both files stay private.
+It stops with status 3 if a top-ten result has no grade. `--rankings FILE` writes the
+rankings that the judges need. With `--allow-ungraded`, it counts such results as zero
+and marks the output as descriptive. The test set needs `--final`, and it is scored
+once. All these files stay private, outside of the checkout.
 
 The programs of the first round that built the chunk training set and scored the
 models are only at the tag. The
