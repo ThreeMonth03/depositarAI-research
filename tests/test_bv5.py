@@ -9,9 +9,11 @@ from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
+from embedding.artifacts import jsonl, write_jsonl
 from embedding.bv5 import (
     build,
     candidates,
+    check,
     control,
     documents,
     fetch,
@@ -401,6 +403,67 @@ class ControlTests(unittest.TestCase):
             control, "normalize_query", side_effect=control.UnsafeQuery
         ):
             self.assertIsNone(control.convert(row, 3))
+
+
+class CheckTests(Folder):
+    def judge(self, name, verdicts):
+        folder = self.root / name
+        folder.mkdir()
+        write_jsonl(
+            folder / "items.jsonl", [{"item": i} for i in range(len(verdicts))]
+        )
+        write_jsonl(
+            folder / "verdicts.jsonl",
+            [
+                {"item": i, "verdict": "bad" if letter == "b" else "good"}
+                for i, letter in enumerate(verdicts)
+                if letter != "-"
+            ],
+        )
+
+    def test_the_third_judge_decides_only_disputed_items(self):
+        self.judge("claude", "bbgggg")
+        self.judge("codex", "bgbggg")
+        check.third(self.root, "questions")
+        items = [
+            row["item"] for row in jsonl(self.root / "third" / "items.jsonl")
+        ]
+        self.assertEqual(len(items), 4)
+        self.assertLessEqual({1, 2}, set(items))
+        write_jsonl(
+            self.root / "third" / "verdicts.jsonl",
+            [
+                {"item": item, "verdict": "bad" if item == 1 else "good"}
+                for item in items
+            ],
+        )
+        found = check.result(self.root)
+        self.assertEqual((found["bad"], found["disputed"]), (2, 2))
+        self.assertEqual(found["bad for claude"], 2)
+
+    def test_the_sample_has_only_written_questions(self):
+        doc = {"id": "s/1", "title": "T", "text": "t"}
+        rows = [
+            {"id": "a", "source": "s", "query": "q", "document": doc},
+            {"id": "b", "source": "s", "query": "r", "document": doc},
+        ]
+        rows = [{**row, "negatives": [doc]} for row in rows]
+        write_jsonl(self.root / "ours.jsonl", rows)
+        write_jsonl(
+            self.root / "pairs.jsonl",
+            [{"id": "a", "pool": "s"}, {"id": "b", "pool": "s/topic"}],
+        )
+        for kind, size in (("questions", 1), ("negatives", 2)):
+            check.sample(self.root, self.root / kind, kind, "1")
+            items = jsonl(self.root / kind / "codex" / "items.jsonl")
+            self.assertEqual(len(list(items)), size)
+
+    def test_an_item_without_a_verdict_is_bad(self):
+        self.judge("claude", "g-g")
+        self.judge("codex", "g-g")
+        self.assertEqual(check.result(self.root)["bad"], 1)
+        self.assertEqual(check.kappa([True, False], [True, False]), 1.0)
+        self.assertEqual(check.kappa([True, False], [False, True]), -1.0)
 
 
 if __name__ == "__main__":
