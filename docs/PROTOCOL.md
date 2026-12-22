@@ -112,7 +112,7 @@ have seen this collection before; we can't check that.
   pilot set four rules: the choice of the writer, the limit of the automatic check, the
   rule against copied titles, and the decision not to let the model write questions in
   another language than the record. The 180 records that were judged there are left out.
-- Hard negatives have the language of the query. A pair that may in truth be relevant is
+- Hard negatives have the language of the right document. A pair that may in truth be relevant is
   dropped, and the error rate is measured on a new blind sample.
 - Queries and documents go through the same text functions as in the product.
 - Each document names its family. In training, no document counts as a negative if it may
@@ -286,3 +286,4 @@ grading by two model families.
 | 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, and for the single test run. | A review of the scoring program showed that they were open. No new score existed. |
 | 2026-12-22 | The check of the written questions got rules for the sample, for judges who disagree, and for a failure. | They were open. The questions of the full set weren't written yet, and no new score existed. |
 | 2026-12-22 | The model writes questions only in the language of the record. Questions in another language come from people: MKQA, and the names of Wikipedia articles in two languages. | In the trial and the pilot, both judges found 7 of 27 accepted questions in another language bad, but 2 of 84 in the same language. |
+| 2026-12-22 | Hard negatives have the language of the right document, not of the query. | For questions about a document in another language, the old rule would teach the model to avoid documents in the language of the question. For all other pairs, both rules are the same. |

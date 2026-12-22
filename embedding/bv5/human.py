@@ -10,7 +10,7 @@ from search.operations.catalog import chunks
 from embedding.artifacts import jsonl
 from embedding.bv5 import documents, sources
 from embedding.bv5.fetch import CONFIG, pinned
-from embedding.bv5.sampling import family, key, pick
+from embedding.bv5.sampling import JUDGED, family, key, pick
 from embedding.catalog import clean, normalized
 
 # These words point at a paragraph that a reader of the question can't see.
@@ -127,6 +127,8 @@ def mrtydi(root, language):
 def mkqa(root):
     """Questions in three languages about English articles."""
     for row in jsonl(root / "mkqa.jsonl.gz"):
+        if f"mkqa/{row['id']}" in JUDGED:
+            continue
         language = pick(("zh", "zh", "ja", "ja", "nl"), "mkqa", row["id"])
         text = chunks.split(clean(row["text"]))[0]
         doc = article("mkqa", "en", row["id"], clean(row["title"]), text)

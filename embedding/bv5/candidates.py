@@ -16,11 +16,15 @@ from search.catalog.metadata import MetadataError
 from embedding.artifacts import jsonl, private_directory, write_jsonl
 from embedding.bv5 import documents, sources
 from embedding.bv5.fetch import CONFIG, pinned
-from embedding.bv5.sampling import family, in_language, key, pick
+from embedding.bv5.sampling import (
+    JUDGED,
+    family,
+    in_language,
+    key,
+    pick,
+)
 from embedding.catalog import clean, grams, normalized, similar
 
-# Records that a judge has seen. They stay out of the set.
-JUDGED = Path(__file__).with_name("judged.txt")
 STYLES = ("sentence",) * 17 + ("keywords",) * 3
 OPEN_LICENSE = re.compile(
     r"第1版|cc-by(?:-4\.0)?\s*$|gjstu|政府標準利用規約|pdl-1\.0|"
@@ -163,7 +167,6 @@ def main():
     root = private_directory(args.root)
     titles = [row["title"] for row in jsonl(args.catalog)]
     records, blocked = excluded(root, titles)
-    judged = set(JUDGED.read_text(encoding="utf-8").splitlines())
     counts, rows = Counter(), []
     for source in CONFIG["quota"]:
         if source == "datagov":
@@ -174,7 +177,7 @@ def main():
             row
             for row in found
             if row["id"] not in records
-            and f"{source}/{row['id']}" not in judged
+            and f"{source}/{row['id']}" not in JUDGED
         ]
         rows += sample(source, found, blocked, counts)
     write_jsonl(root / "candidates.jsonl", rows)

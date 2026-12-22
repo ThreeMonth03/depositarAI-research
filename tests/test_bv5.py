@@ -245,6 +245,7 @@ class HumanTests(Folder):
             self.root / "q.gz",
             [
                 question(1, "who sings", "Ann Lee"),
+                question(3, "who hits Ann Lee", "Ann Lee"),
                 question(2, "who paints", "Bob Ray"),
             ],
         )
@@ -252,9 +253,13 @@ class HumanTests(Folder):
             stream.write("Blue_Song\nBlue\n")
         table = [
             {"query": "Who sings", "answer": "Blue Song is sung by Ann Lee."},
+            {"query": "Who hits Ann Lee", "answer": "Blue Ann Lee sings."},
             {"query": "Who paints", "answer": "Blue Song is a painting."},
         ]
-        with patch.object(mkqa.parquet, "read_table") as read:
+        with (
+            patch.object(mkqa.parquet, "read_table") as read,
+            patch.object(mkqa.chunks, "split", lambda text: [text]),
+        ):
             read.return_value.to_pylist.return_value = table
             (row,) = mkqa.rows(
                 self.root / "q.gz", self.root / "p", self.root / "t.gz"

@@ -11,23 +11,27 @@ import re
 from collections import defaultdict
 
 from pyarrow import parquet
+from search.operations.catalog import chunks
 
 from embedding.artifacts import jsonl
-from embedding.catalog import normalized
+from embedding.catalog import clean, normalized
 
 ANSWERS = {"entity", "date", "number_with_unit", "short_phrase"}
 LANGUAGES = {"zh": "zh_tw", "ja": "ja", "nl": "nl"}
 BROKEN = re.compile("â€|Ã.|Â")  # UTF-8 that was read as Latin-1
 
 
-def contains(text, answers):
-    """Look for a graded answer of at least three characters as a word."""
+def contains(text, question, answers):
+    """Look for a graded answer of at least three characters as a word.
+
+    An answer that the question names already proves nothing.
+    """
     names = {
         name
         for answer in answers
         if answer["type"] in ANSWERS
         for name in [answer.get("text"), *answer.get("aliases", [])]
-        if name and len(name) >= 3
+        if name and len(name) >= 3 and name.lower() not in question.lower()
     }
     return any(
         re.search(rf"\b{re.escape(name)}\b", text, re.I) for name in names
@@ -63,7 +67,11 @@ def rows(questions, passages, title_list):
             parts = split(passage, titles)
             if BROKEN.search(passage) or parts is None:
                 continue
-            if contains(parts[1], row["answers"]["en"]):
+            if contains(
+                chunks.split(clean(parts[1]))[0],
+                row["query"],
+                row["answers"]["en"],
+            ):
                 yield {
                     "id": str(row["example_id"]),
                     "title": parts[0],
