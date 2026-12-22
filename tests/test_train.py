@@ -324,6 +324,7 @@ class FitTests(unittest.TestCase):
             records = self.run_fit(folder)
         for record in records[1:]:
             self.assertLess(record["seconds"], 10)
+            self.assertEqual(len(record["step_seconds"]), 3)
 
     def test_a_crash_in_the_first_epoch_is_recorded(self):
         with (
