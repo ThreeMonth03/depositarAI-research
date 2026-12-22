@@ -132,7 +132,11 @@ class MaskTests(unittest.TestCase):
     def test_the_mask_covers_copies_with_another_id(self):
         rows = [
             pair("rain", doc("a", "Heavy rain", "x"), doc("n")),
-            pair("wind", doc("b", "HEAVY  rain!"), doc("c", family="x")),
+            pair(
+                "wind",
+                {**doc("b", "HEAVY  rain!"), "title": "Another title"},
+                doc("c", family="x"),
+            ),
             pair("snow", doc("d", family="b")),
         ]
         known = known_documents(rows)
@@ -176,14 +180,28 @@ class MaskTests(unittest.TestCase):
             pair(f"q{i}", doc(f"d{i}"), *(doc(f"n{i}{j}") for j in range(i)))
             for i in range(5)
         ]
-        drawn = draw_negatives(rows, 2, 1)
+        known = known_documents(rows)
+        drawn = draw_negatives(rows, known, 2, 1)
         self.assertEqual([len(r["negatives"]) for r in drawn], [0, 1, 2, 2, 2])
-        self.assertEqual(drawn, draw_negatives(rows, 2, 1))
-        self.assertNotEqual(drawn, draw_negatives(rows, 2, 2))
+        self.assertEqual(drawn, draw_negatives(rows, known, 2, 1))
+        self.assertNotEqual(drawn, draw_negatives(rows, known, 2, 2))
         for before, after in zip(rows, drawn, strict=True):
             for negative in after["negatives"]:
                 self.assertIn(negative, before["negatives"])
         self.assertEqual(len(rows[4]["negatives"]), 4)
+
+    def test_a_masked_negative_is_not_drawn(self):
+        copy_of_a = doc("c", "text a")
+        rows = [
+            pair("rain", doc("a"), copy_of_a, doc("n")),
+            pair("wind", doc("b"), doc("x"), known=["x"]),
+        ]
+        for seed in range(5):
+            drawn = draw_negatives(rows, known_documents(rows), 1, seed)
+            self.assertEqual(
+                [[d["id"] for d in row["negatives"]] for row in drawn],
+                [["n"], []],
+            )
 
 
 class LossTests(unittest.TestCase):
@@ -236,16 +254,18 @@ class LossTests(unittest.TestCase):
 class FitTests(unittest.TestCase):
     rows = tuple(
         pair(
-            f"query {i}", doc(f"d{i}", chr(65 + i)), doc(f"n{i}", chr(97 + i))
+            f"query {i}",
+            doc(f"d{i}", "ABCDEFGHIJ"[i]),
+            doc(f"n{i}", "KLMNOPQRST"[i]),
         )
         for i in range(10)
     )
 
-    def run_fit(self, folder, **changes):
+    def run_fit(self, folder, rows=rows, **changes):
         torch.manual_seed(0)
         output = Path(folder)
         encoder = ToyEncoder(dropout=0)
-        fit(encoder, list(self.rows), output, {**CONFIG, **changes}, {})
+        fit(encoder, list(rows), output, {**CONFIG, **changes}, {})
         return list(jsonl(output / "training-run.jsonl"))
 
     def test_rate_rises_in_the_warmup_and_then_falls_to_zero(self):
@@ -274,12 +294,36 @@ class FitTests(unittest.TestCase):
 
     def test_the_loss_falls_and_the_record_counts_negatives(self):
         with tempfile.TemporaryDirectory() as folder:
-            records = self.run_fit(folder, negatives=2, learning_rate=0.05)
+            records = self.run_fit(
+                folder, negatives=2, learning_rate=0.5, temperature=1
+            )
         self.assertEqual(records[0]["negatives"], 10)
         self.assertEqual(records[0]["queries_with_fewer_negatives"], 10)
         self.assertLess(
-            records[3]["training_loss"], records[1]["training_loss"]
+            records[3]["training_loss"], records[1]["training_loss"] / 2
         )
+
+    def test_the_record_leaves_out_masked_negatives(self):
+        hidden = [{**row, "known": ["n0", *row["known"]]} for row in self.rows]
+        with tempfile.TemporaryDirectory() as folder:
+            start, *_ = self.run_fit(folder, hidden, stop_epoch=1)
+        self.assertEqual(start["negatives"], 9)
+        self.assertEqual(start["queries_with_fewer_negatives"], 1)
+
+    def test_the_time_of_an_epoch_leaves_out_the_checkpoint(self):
+        def wait(seconds, result=None):
+            clock[0] += seconds
+            return clock[0] if result is None else result
+
+        clock = [0]
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("embedding.train.checkpoint", lambda *_: wait(1000, "0")),
+            patch("embedding.train.time.monotonic", lambda: wait(1)),
+        ):
+            records = self.run_fit(folder)
+        for record in records[1:]:
+            self.assertLess(record["seconds"], 10)
 
     def test_a_crash_in_the_first_epoch_is_recorded(self):
         with (
