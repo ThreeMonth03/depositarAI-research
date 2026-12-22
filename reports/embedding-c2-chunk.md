@@ -28,9 +28,9 @@ positive and negative document assignments.
 | Explicit negatives | 662 | 2 |
 
 The pinned tokenizer truncated 659 of 9,692 prompted chunk occurrences.
-The longest input after truncation was 384 tokens. Two preparations
-produced the same data digest. The private pre-fit receipt records the
-selection rule and the input, output, tokenizer and recipe digests.
+Two preparations produced the same data digest. The selection rule and the
+data, tokenizer and recipe [digests](#digests) were recorded before the
+fits.
 B-v4 inherits the public-source licenses and dev and held-out screening
 in the [Phase 1 ledger](phase-1-arm-b.md). A fresh local lexical and
 semantic check of the prepared data against 140 dev questions found
@@ -69,6 +69,29 @@ Both arms completed the two-epoch fits on a GTX 1080 Ti. Wall time includes mode
 | --- | ---: | ---: | ---: |
 | C2-chunk | 45.82 | 8.54 | 7.76 |
 | C1-refit | 32.76 | 6.48 | 5.91 |
+
+### Digests
+
+The trainer refuses to start if the training file does not match the digest
+in its recipe.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| B-v4 source pairs | `880d2c2f20759331302eac5d980ebc85095b083856a436496325d6f54e1ee3fe` |
+| Chunk pairs before screening | `4bd6d1fff10dc5d94fd14f1ed9aff929e3af009f4b7423ebd9c1eb0ea04e6663` |
+| Screening manifest | `48be13bf21a2b9d98bd33b5bbbd2cd93b597311d899ee3c0d371c169d1b99d14` |
+| C1-refit pairs | `2e5ba274021a25091693c09aca2028435ef22f25b022adf3e8b60d352395ca0f` |
+| C1-refit recipe | `c2ca5d6bb7bede3e24cc738f965c2ff376c1498ff9038efcef36380129fca5be` |
+| C2-chunk pairs | `6be4e999739f73f1ad15085a99ddfa9b572ceb370904a3d07731b971b0acb7f8` |
+| C2-chunk recipe | `57f98cfd460b6431890e10ef036ae06acc20aa5cba00cbd22254d9c0913a4559` |
+| Tokenizer | `4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4` |
+| Base FP32, training start | `197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79` |
+| C1-refit epoch one, FP32 | `579f851e967d27f150b550c0265383ab0acf969bb00f8ec041e7cc1e466bd355` |
+| C2-chunk epoch one, FP32 | `d6fb52fc613a4ebf4f296f37ddb85bc59ceef651fb39437d42e2d7a8afdf2759` |
+| Base Q8_0, evaluated | `2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135` |
+| Archived C1 Q8_0, evaluated | `6d0616c670b26201d9657267222a52a4abb09bad03f2c83d7e1ee080b84431f9` |
+| C1-refit Q8_0, evaluated | `563583b53fa50d591f3592a8a448cb08bea83b7c996a7737d81fab2dc2c87dd4` |
+| C2-chunk Q8_0, evaluated | `92c88622c1c36e8405cacd5fa7f95f70a42de1e860e335405317f41ca64fc856` |
 
 ## Development comparison
 
