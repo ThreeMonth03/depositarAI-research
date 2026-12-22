@@ -245,6 +245,8 @@ def main():
         [
             {
                 "device": args.device,
+                "format": "q8_0",
+                "batch": args.batch,
                 "inputs_sha256": sha256(args.inputs),
                 "weights_sha256": sha256(args.weights),
                 "tokenizer_sha256": sha256(args.tokenizer),

@@ -1,4 +1,4 @@
-"""Load the pinned text encoder and its retrieval prompts."""
+"""Load the pinned text encoder and encode prompted texts."""
 
 from embedding.artifacts import settings, sha256
 
@@ -30,12 +30,13 @@ class Encoder:
         )
 
     def forward(self, texts, limit):
+        """Return unit vectors. A limit of None keeps all tokens."""
         from torch.nn.functional import normalize
 
         inputs = self.tokenizer(
             texts,
             padding=True,
-            truncation=True,
+            truncation=limit is not None,
             max_length=limit,
             return_tensors="pt",
         ).to(self.device)
@@ -53,11 +54,3 @@ class Encoder:
                     for start in range(0, len(texts), batch)
                 ]
             ).numpy()
-
-
-def query_prompt(query):
-    return f"task: search result | query: {query}"
-
-
-def document_prompt(doc):
-    return f"title: {doc['title'] or 'none'} | text: {doc['text']}"

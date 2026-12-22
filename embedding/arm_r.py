@@ -75,8 +75,9 @@ def record_provenance(item, source, credit):
     # Phase 2 groups documents by ID across sources and languages.
     for doc in [item["document"], *item["negatives"]]:
         doc["id"] = namespace + doc["id"]
+        doc["family"] = namespace + doc["family"]
         doc["attribution"] = credit
-    item["excluded"] = [namespace + key for key in item["excluded"]]
+    item["known"] = [namespace + key for key in item["known"]]
 
 
 def build_source(work, source, conf):

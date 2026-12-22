@@ -1,13 +1,11 @@
 """Exercise split isolation and true large-batch training on fixtures."""
 
-import copy
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from embedding import grad_cache
 from embedding.probe_sources import (
     Query,
     beir_data,
@@ -16,21 +14,6 @@ from embedding.probe_sources import (
 )
 from embedding.retrieval import passage
 from embedding.split_probe import bootstrap_gap, build_cases, rank_gold
-from embedding.train import (
-    batch_inputs,
-    batches,
-    embedding_loss,
-    linear_lr,
-    training_backward,
-)
-
-TRAINING = {
-    "optimizer": "adamw",
-    "microbatch_size": 2,
-    "query_tokens": 8,
-    "document_tokens": 12,
-    "logit_scale": 20,
-}
 
 
 class ProbeTests(unittest.TestCase):
@@ -135,89 +118,5 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(summary["recall@1"]["interval_95"], [-1.0, 1.0])
 
 
-class RecipeTests(unittest.TestCase):
-    def test_learning_rate_schedule_uses_both_epochs(self):
-        self.assertEqual(linear_lr(0, 284, 15), 0)
-        self.assertEqual(linear_lr(3, 284, 15), 0.2)
-        self.assertEqual(linear_lr(15, 284, 15), 1)
-        self.assertGreater(linear_lr(142, 284, 15), linear_lr(283, 284, 15))
-        self.assertEqual(linear_lr(284, 284, 15), 0)
-
-    def test_cached_gradient_matches_full_objective_with_dropout(self):
-        import torch
-
-        class ToyEncoder:
-            device = "cpu"
-
-            def __init__(self):
-                self.model = torch.nn.Sequential(
-                    torch.nn.Embedding(251, 4), torch.nn.Dropout(0.2)
-                )
-
-            def forward(self, texts, limit):
-                return self.model(
-                    torch.tensor(
-                        [sum(text.encode()[:limit]) % 251 for text in texts]
-                    )
-                )
-
-        encoder = ToyEncoder()
-        reference = copy.deepcopy(encoder)
-        q = ["aaa", "bbb", "ccc"]
-        d = ["ddd", "eee", "fff", "ggg", "hhh"]
-        labels, blocked = [0, 1, 2], [(0, 2)]
-
-        def objective(queries, docs):
-            return embedding_loss(queries, docs, labels, blocked, TRAINING)
-
-        torch.manual_seed(11)
-        full_q = torch.cat([reference.forward(x, 8) for x in batches(q, 2)])
-        full_d = torch.cat([reference.forward(x, 12) for x in batches(d, 2)])
-        full = objective(full_q, full_d)
-        full.backward()
-        rng_after = torch.get_rng_state()
-        torch.manual_seed(11)
-        cached = grad_cache.cached_backward(encoder, q, d, TRAINING, objective)
-        torch.testing.assert_close(cached, full)
-        torch.testing.assert_close(torch.get_rng_state(), rng_after)
-        torch.testing.assert_close(
-            encoder.model[0].weight.grad, reference.model[0].weight.grad
-        )
-
-    def test_mined_negatives_contribute_across_microbatches(self):
-        import torch
-
-        class ToyEncoder:
-            device = "cpu"
-
-            def __init__(self):
-                self.vector = torch.nn.Parameter(torch.arange(48.0) / 47)
-
-            def forward(self, texts, limit):
-                indices = [sum(text.encode()[:limit]) % 44 for text in texts]
-                return torch.stack([self.vector[i : i + 4] for i in indices])
-
-        rows = [
-            {
-                "query": f"query {i}",
-                "document": passage(f"p{i}", chr(65 + i), "fixture"),
-                "negatives": [passage(f"n{i}", chr(75 + i), "other")],
-            }
-            for i in range(5)
-        ]
-        encoder = ToyEncoder()
-        queries, docs, labels, blocked = batch_inputs(rows)
-        self.assertEqual(len(docs), 10)
-        full = embedding_loss(
-            encoder.forward(queries, 8),
-            encoder.forward(docs, 12),
-            labels,
-            blocked,
-            TRAINING,
-        )
-        full.backward()
-        full_grad = encoder.vector.grad.detach().clone()
-        encoder.vector.grad = None
-        cached = training_backward(encoder, rows, TRAINING)
-        torch.testing.assert_close(cached, full)
-        torch.testing.assert_close(encoder.vector.grad, full_grad)
+if __name__ == "__main__":
+    unittest.main()

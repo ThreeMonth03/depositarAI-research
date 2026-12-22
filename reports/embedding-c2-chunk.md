@@ -54,6 +54,24 @@ The results for each language, which were missing:
 | Chinese mixed with another language | 70.34 | 82.70 | 83.40 | 83.59 | 5 |
 | English or other Latin script | 75.04 | 85.19 | 89.68 | 89.68 | 9 |
 
+**Added 2026-12-22: together with keyword search, no lead over the base is
+established.** The product also searches by keywords. Here, each vector ranking is
+combined with BM25 at equal weight, by reciprocal rank fusion with the constant 60
+over the first 50 results of each. BM25 alone scores 56.90.
+
+| nDCG@10 | Vectors alone | With BM25 | Lead over the base with BM25 |
+| --- | ---: | ---: | ---: |
+| Base | 75.71 | 70.60 | |
+| Archived C1 | 81.71 | 72.05 | +1.46 [−0.33, +3.37] |
+| C1-refit | 81.76 | 72.80 | +2.21 [−0.39, +5.38] |
+| C2-chunk | 82.98 | 73.00 | +2.41 [−0.08, +5.52] |
+
+So the lead of +7.27 holds for vector search only. This table doesn't show that
+fine-tuning has no use in a combined search either. The judges never saw the combined
+rankings: 165 to 184 of the 1,090 results in their top tens have no grade and count
+as not relevant, against 2 to 70 for vectors alone. The product's own weights and its
+reranker aren't part of this test.
+
 Language models wrote the questions and graded the results. No person has
 graded anything.
 
@@ -328,4 +346,6 @@ C1-refit.
 - GradCache: Gao et al., [Scaling Deep Contrastive Learning Batch Size under Memory Limited Setup](https://arxiv.org/abs/2101.06983)
 - AdamW: Loshchilov and Hutter, [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101)
 - nDCG with exponential gain: Järvelin and Kekäläinen, [Cumulated gain-based evaluation of IR techniques](https://doi.org/10.1145/582415.582418); Burges et al., [Learning to rank using gradient descent](https://doi.org/10.1145/1102351.1102363)
+- BM25: Robertson and Zaragoza, [The Probabilistic Relevance Framework: BM25 and Beyond](https://doi.org/10.1561/1500000019)
+- Fusion: Cormack et al., [Reciprocal rank fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114)
 - Bootstrap interval: Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815). The correction resamples whole families instead of single turns.

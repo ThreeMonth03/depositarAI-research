@@ -30,10 +30,10 @@ found no error in the published dev scores, but they found that:
 | Set | Content | What it may be used for |
 | --- | --- | --- |
 | Training | Public data, version B-v5 (section 2). Ready-made question sets, Arm R, as the control. | Fitting |
-| Validation | 200 new questions in 100 families | Every choice: recipe, epoch, data mix |
+| Validation | 196 new questions in 98 families | Every choice: recipe, epoch, data mix |
 | Dev | The questions of #499: 31 families | One comparison for each finalist. It supports the result but doesn't decide, because the first round was designed with it |
 | Test | 300 new questions in 150 families, sealed | One run: the final recipe against the base |
-| Public check | The test topics of NTCIR-16 Data Search 2, graded by people outside this study | One run together with the test set. It is secondary and never decides |
+| Public check | The test topics of NTCIR-16 Data Search 2, graded by people outside this study | One run, before the test set is opened. It is secondary and never decides |
 | Old held-out | The sealed part of #499 | Only the product decision in ThreeMonth03/depositarAI#698 |
 
 A **family** is a group of questions with the same intent or the same target dataset.
@@ -44,6 +44,14 @@ gives the number of removed rows. All questions are complete in themselves; none
 an earlier message. A question isn't changed or removed after any system has answered
 it. (In #499, some dev questions were rewritten because keyword search already solved
 them. That makes keyword search look worse on dev than it is.)
+
+**One exception.** On 2026-12-22, two families with four questions were removed from the
+validation set, because they asked the same as a test family in other words. BM25, the
+base, C1 and the C2-chunk model had already answered them. The test set stayed as it
+was. A new session of a language model decided this from the questions alone, and no
+score played a part. It read the 20 closest pairs of families, not all pairs, so another
+such pair may still exist. No recipe of the second round had a score at that time. After
+the first one has a score, the rule holds without an exception.
 
 **Why these sizes.** In the first round, the scores of a fine-tuned model and the base
 differed by a standard deviation of 24 points for each question, and two recipes by 7 to
@@ -56,13 +64,27 @@ differed by a standard deviation of 24 points for each question, and two recipes
 | 7 points | 85% | 99% |
 
 The validation set only has to rank recipes. With 200 instead of 300 questions, the
-chosen recipe is about 0.1 points worse on average.
+chosen recipe is about 0.1 points worse on average. It has 196 since version 2.
 
 **Who writes the questions.** Two language models, Claude and Codex, each write half of
 the new questions from real catalog records. They don't see any search result. The
 languages follow the catalog and its users: about two thirds Traditional Chinese, the
 rest English, Japanese and mixed. At least a third contain a condition on time, place or
 format, and at least a third share no important word with the title of the target.
+
+**What this means for the fusion.** The authors had to avoid the words of the title in
+half of the Chinese and mixed questions. Real users may do this less often. BM25 fails
+on such questions, so the fusion with equal weights looks worse here than it may be in
+use. The report gives the fused result for both groups. For the unchanged base model on
+the validation set, nDCG@10 is:
+
+| Chinese and mixed questions | Scored | BM25 | Base | Fused |
+| --- | --- | --- | --- | --- |
+| No important word of the title | 76 | 8.2 | 48.8 | 28.3 |
+| At least one | 67 | 83.2 | 90.3 | 90.7 |
+
+A program forms the groups. It compares pairs of Han characters and Latin words of three
+or more letters, and ignores those in more than 3% of all titles.
 
 **Who grades.** The top ten results of all compared systems, by vector search and after
 fusion, are pooled and shuffled. They are graded before a score is shown. One Claude and
@@ -98,6 +120,9 @@ have seen this collection before; we can't check that.
 - Hard negatives have the language of the query. A pair that may in truth be relevant is
   dropped, and the error rate is measured on a new blind sample.
 - Queries and documents go through the same text functions as in the product.
+- Each document names its family. In training, no document counts as a negative if it may
+  be relevant, or if it has the family or the text of such a document, whatever its title
+  is. So the model doesn't learn to tell two years of one statistic apart.
 - The data card follows *Datasheets for Datasets*.
 
 ## 3. Metrics
@@ -106,14 +131,47 @@ have seen this collection before; we can't check that.
 - **Always next to it:** the same after equal-weight fusion with BM25, recall of known
   relevant datasets at 20 after fusion (the reranker sees 20 candidates), MRR@10,
   success@10, and the primary metric for each language with its number of questions.
-- One scoring program serves all sets. During the search, a result without a grade
-  counts as zero, and the count is shown. A final comparison stops when a top-ten result
-  has no grade.
+- **MRR@10** is the mean of one divided by the rank of the first result with grade 1
+  or 2, or zero if the first ten results have none.
+- **success@10** is the share of questions with a hit in the first ten results. A hit is
+  a dataset that the question was written for and that has grade 2. All questions
+  written for a dataset count. The report also gives the number of questions whose
+  dataset didn't get grade 2, because no system can succeed there.
+- One scoring program serves all sets. It makes no score while a top-ten result has no
+  grade, also not during the search. An output that allows such results is marked
+  "descriptive" and can't support a claim.
+- A result on which the judges can't decide counts as zero, and the report gives the
+  number. The primary comparison is repeated without these results. No ungraded result
+  takes their place.
+- All systems rank all datasets. BM25 puts those without a match last, by ID. The fusion
+  reads the first 50 results of each system, and from BM25 only real matches.
+- `embedding/round2.toml` says which questions belong to which set. It knows them by a
+  hash of their IDs and texts. A result for any other questions is descriptive.
+- The test set is scored once, as described below.
 - All arms of a comparison use the same number format: full precision during the search,
   the served 8-bit format for the finalists.
 - **Intervals:** 95%, from 10,000 bootstrap samples of whole families. All arms and
   seeds score the same families, so each sample draws the same families for all of them.
   The scores of the seeds are averaged, and each seed is also shown.
+
+**The test run.** The test set is encrypted. Only the keeper of the questions can open
+it: an agent that builds no training data and no model. Nobody else starts this run.
+
+1. `embedding/final.toml` is committed. It names every model of the run with its recipe,
+   seed, checkpoint and prompts, and every input file with its hash. It also lists all
+   result files of the report with their question set, and all comparisons with their
+   group for Holm's method. After that, the dev set and the public check are scored.
+2. The keeper does a full rehearsal, in a copy of this repository where the validation
+   set takes the place of the test set. The commands, the models and the comparisons are
+   the same. The scoring and `embedding.holm` must finish.
+3. The keeper decrypts the test set and exports the rankings for the judges. After the
+   grading, the hashes of the grades are added to `embedding/final.toml`. Nothing else in
+   it changes.
+4. The keeper scores the test set once and deletes the plain copy.
+
+The program compares the run with this file before it writes a ranking or a score, and
+stops if anything differs. It writes down each attempt. A run that crashed before it
+finished may start again with the same file.
 
 ## 4. Baselines
 
@@ -249,3 +307,6 @@ grading by two model families.
 | Date | Change | Reason |
 | --- | --- | --- |
 | 2026-12-22 | The public check, the rule for languages, the rule for personal data and the separate limit for data work were added. | The plan for the training data showed that they were missing. No new score existed yet. |
+| 2026-12-22 | MRR@10 and success@10 were defined in section 3. | They were only named. No new score existed. |
+| 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, for the registered files, and for the test run and its steps. | A review of the scoring program showed that they were open. No new score existed. |
+| 2026-12-22 | Four questions were removed from the validation set (section 1). The report gives the fused result for questions with and without a word of the title. | They repeated two test families. The first grades showed how much the fusion depends on the way the questions were written. BM25, the base, C1 and the C2-chunk model had scores on this set; no recipe of the second round had one. |

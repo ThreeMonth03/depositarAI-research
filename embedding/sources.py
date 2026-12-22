@@ -65,18 +65,24 @@ def licensed_usa(url):
     return url.rstrip("/") in US_LICENSES
 
 
-def row(lang, query, key, title, text, credit="", entity=None, excluded=()):
+def row(lang, query, key, title, text, credit="", family=None, known=()):
+    """Return one training row. Every builder and the trainer use this form.
+
+    Documents of the same family count as one target. `known` lists all
+    documents that are or may be relevant to the query.
+    """
     return {
         "language": lang,
         "query": clean(query),
         "document": {
             "id": str(key),
-            "entity": str(entity or key),
+            "family": str(family or key),
             "title": clean(title),
             "text": clean(text)[:1400],
             "attribution": clean(credit),
         },
-        "excluded": sorted(set(excluded)),
+        "negatives": [],
+        "known": sorted({str(key), *map(str, known)}),
     }
 
 
@@ -294,8 +300,8 @@ def mrtydi(paths):
                     doc["docid"],
                     doc["title"],
                     doc["text"],
-                    entity=doc["title"],
-                    excluded=[p["docid"] for p in positives],
+                    family=doc["title"],
+                    known=[p["docid"] for p in positives],
                 )
 
 
@@ -311,7 +317,7 @@ def drcd(paths):
                         p["id"],
                         title,
                         p["context"],
-                        entity=title,
+                        family=title,
                     )
 
 
@@ -375,7 +381,7 @@ def itaigi(paths):
         query = r["KipUnicode"].strip()
         if target and query and not re.search(r"[;,、/]", target + query):
             yield row(
-                "nan-TW", query, r["DictWordID"], "", target, entity=target
+                "nan-TW", query, r["DictWordID"], "", target, family=target
             )
 
 
@@ -392,7 +398,7 @@ def indigenous(paths):
                 r["Seq"],
                 "",
                 f"{title} {r['所在地']}{r['鄉鎮市區']}",
-                entity=title,
+                family=title,
             )
 
 
@@ -453,8 +459,8 @@ def jqara_rows(rows):
                     r["passage_row_id"],
                     r["title"],
                     r["text"],
-                    entity=r["title"],
-                    excluded=[p["passage_row_id"] for p in judged],
+                    family=r["title"],
+                    known=[p["passage_row_id"] for p in judged],
                 )
 
 
@@ -475,7 +481,7 @@ def ntcir_rows(lang, queries, relevant, docs):
                 doc["title"],
                 "",
                 doc["attribution"],
-                excluded=[p for p, _ in pairs],
+                known=[p for p, _ in pairs],
             )
             resources = values(
                 json.dumps(d, ensure_ascii=False) for d in doc["data"]

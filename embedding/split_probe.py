@@ -21,7 +21,7 @@ from embedding.artifacts import (
 )
 from embedding.catalog import normalized
 from embedding.mine import BM25
-from embedding.model import document_prompt, query_prompt
+from embedding.prompts import document_prompt, query_prompt
 from embedding.retrieval import contains_answer
 from embedding.retrieve import LlamaEncoder, verify_host
 from embedding.train import batches
@@ -82,7 +82,7 @@ def gold_document(query, docs, language, seed):
 
 def candidate_ids(query, target, known, pool, index, language, config):
     titles = {normalized(doc["title"]) for doc in known} - {""}
-    entities = {doc["entity"] for doc in known}
+    families = {doc["family"] for doc in known}
     seen_texts = {normalized(doc["text"]) for doc in known}
     scores = index.scores(query.text)
     order = sorted(
@@ -100,7 +100,7 @@ def candidate_ids(query, target, known, pool, index, language, config):
         text = normalized(doc["text"])
         if (
             doc["id"] in query.positives
-            or doc["entity"] in entities
+            or doc["family"] in families
             or normalized(doc["title"]) in titles
             or text in seen_texts
             or contains_answer(doc["text"], query.answers, language)
@@ -317,9 +317,8 @@ def save_scores(work, name, label, identity, query_embed, doc_embed, config):
 
 
 def score_baseline(args, work, names, config):
-    evaluation = CONFIG.with_name("evaluation.toml")
     identity = sha256(args.weights)
-    if identity != tomllib.loads(evaluation.read_text())["baseline_sha256"]:
+    if identity != config["baseline_sha256"]:
         raise ValueError("Phase 2 baseline checksum mismatch")
     if sha256(args.tokenizer) != config["baseline_tokenizer_sha256"]:
         raise ValueError("Phase 2 tokenizer checksum mismatch")

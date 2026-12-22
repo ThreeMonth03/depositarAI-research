@@ -14,6 +14,7 @@ from embedding.dedup import Lexical, fields, main, newest_mirrors, questions
 from embedding.mine import BM25, aliases, eligible
 from embedding.sources import (
     european_text,
+    jqara_rows,
     licensed_usa,
     ntcir,
     ntcir_licensed,
@@ -23,6 +24,24 @@ from embedding.sources import (
 
 
 class ArmBTests(unittest.TestCase):
+    def test_numeric_ids_of_a_source_become_strings(self):
+        passages = [
+            {
+                "q_id": "q",
+                "question": "雨?",
+                "answers": ["雨"],
+                "passage_row_id": key,
+                "title": f"title {key}",
+                "text": "雨が降る",
+                "label": 1,
+            }
+            for key in (10, 11)
+        ]
+        first, second = jqara_rows(passages)
+        self.assertEqual(first["known"], ["10", "11"])
+        self.assertEqual(first["known"], second["known"])
+        self.assertEqual(second["document"]["id"], "11")
+
     def test_portal_uses_full_record_and_scope_conflict(self):
         args = (
             "en",
@@ -46,7 +65,7 @@ class ArmBTests(unittest.TestCase):
         (mirror, _) = portal("en", "3", "Bird Count 2024", args[3], args[4])
         mirror["source"] = "fixture"
         self.assertFalse(eligible(title, mirror))
-        other["document"]["entity"] = title["document"]["entity"]
+        other["document"]["family"] = title["document"]["family"]
         self.assertFalse(eligible(title, other))
         self.assertTrue(
             licensed_usa("https://creativecommons.org/publicdomain/zero/1.0/")
@@ -126,32 +145,32 @@ class ArmBTests(unittest.TestCase):
             (pair,) = ntcir(paths)
         self.assertEqual(pair["query"], "bird counts")
         self.assertEqual(pair["document"]["id"], "open")
-        self.assertEqual(set(pair["excluded"]), {"open", "closed", "partly"})
+        self.assertEqual(set(pair["known"]), {"open", "closed", "partly"})
 
-    def test_negative_must_be_a_different_unjudged_entity(self):
+    def test_negative_must_be_a_different_unjudged_family(self):
         anchor = row(
             "en",
             "Bird Count",
             "1",
             "",
             "Birds",
-            entity="birds",
-            excluded=["2"],
+            family="birds",
+            known=["2"],
         )
         anchor["source"] = "portal"
-        for key, entity, source in (
+        for key, family, source in (
             ("2", "unrelated", "portal"),
             ("3", "birds", "portal"),
             ("3", "unrelated", "mirror"),
         ):
-            candidate = row("en", "Trees", key, "", "Elm", entity=entity)
+            candidate = row("en", "Trees", key, "", "Elm", family=family)
             candidate["source"] = source
             self.assertFalse(eligible(anchor, candidate))
         candidate["source"] = "portal"
         self.assertTrue(eligible(anchor, candidate))
         excluded = row("en", "Tree search", "2", "Elm", "Different text")
         self.assertFalse(eligible(anchor, candidate, {"2": aliases(excluded)}))
-        candidate["document"]["entity"] = "2"
+        candidate["document"]["family"] = "2"
         self.assertFalse(eligible(anchor, candidate))
 
     def test_bm25_ranks_source_text(self):

@@ -90,7 +90,6 @@ name = "Training code never touches evaluation questions"
 type = "forbidden"
 source_modules = ["embedding.train"]
 forbidden_modules = [
-    "embedding.evaluate",
-    "embedding.holdout",
-    "embedding.pool",
+    "embedding.inputs",
+    "embedding.score",
 ]
