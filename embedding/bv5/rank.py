@@ -80,7 +80,10 @@ class Reranker:
         if sha256(path / "model.safetensors") != RERANKER_SHA256:
             raise ValueError("reranker checksum mismatch")
         self.tokenizer = AutoTokenizer.from_pretrained(
-            path, local_files_only=True, padding_side="left"
+            path,
+            local_files_only=True,
+            trust_remote_code=True,
+            padding_side="left",
         )
         self.model = (
             AutoModelForSequenceClassification.from_pretrained(
