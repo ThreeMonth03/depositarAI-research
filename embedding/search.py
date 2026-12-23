@@ -34,6 +34,7 @@ any other error, such as a lost connection, start the same command again:
     [data]                 # here: one training file for each name in
                            # round2.toml
     [set]                  # here: the validation set for embedding.score
+    [finals]               # for embedding.finals, after the search
 """
 
 import argparse
@@ -49,12 +50,12 @@ import sys
 import time
 import tomllib
 from dataclasses import dataclass
-from itertools import combinations, takewhile
+from itertools import combinations, product, takewhile
 from pathlib import Path, PurePosixPath
 from statistics import correlation, median
 
 from embedding.artifacts import sha256
-from embedding.inputs import load_questions, question_hash
+from embedding.inputs import load_questions, question_hash, read_json
 from embedding.score import load_undecidable
 from embedding.train import FIXED
 
@@ -63,7 +64,7 @@ REPO = Path(__file__).parents[1]
 REFERENCE = "c2"
 GRADES_MISSING = 3
 EPOCHS = (1, 2, 3)
-NO_PATHS = {"ssh", "cpus", "poll_seconds", "python", "data", "set", "name"}
+NO_PATHS = {"ssh", "cpus", "poll_seconds", "python", "server", "name"}
 RUN_COLUMNS = ("run", "attempt", "stage", "name", "seed", "data", "stop_epoch")
 SETTINGS = (
     "learning_rate",
@@ -279,10 +280,19 @@ def search(spec, lab):
         rows = [lab.run(plan(3, name, s, "ours", stop), True) for s in more]
         arms += [(row, stop, name) for row in (full[name], *rows)]
     pairs = [(REFERENCE, winner), ("base", REFERENCE), ("base", winner)]
-    lead = lab.score("stage-3", arms, pairs)["comparisons"][0]
-    final = winner if lead["interval_95"][0] > 0 else REFERENCE
+    final = decide(lab.score("stage-3", arms, pairs), (first, *more))
     run_ablations(spec, lab, final, stops[final], arms)
     return final
+
+
+def decide(result, seeds):
+    """Return the final recipe: the best new one, if its lead is clear."""
+    lead = result["comparisons"][0]
+    made = {(arm["recipe"], arm["seed"]) for arm in result["arms"].values()}
+    needed = {*product((REFERENCE, lead["b"]), seeds)}
+    if lead["a"] != REFERENCE or not needed <= made:
+        raise Stop("stage 3 needs both recipes with all seeds")
+    return lead["b"] if lead["interval_95"][0] > 0 else REFERENCE
 
 
 def run_ablations(spec, lab, final, stop, arms):
@@ -310,14 +320,24 @@ class Lab:
         self.folder = Path(site["folder"])
         self.table = self.folder / "runs.csv"
         self.spec_sha256 = sha256(spec_file)
-        self.commit = git("rev-parse", "HEAD").decode().strip()
+        self.commit = clean_commit()
         self.gpu_folder = PurePosixPath(site["remote"])
-        paths = {**site, **site["data"], **site["set"]}
-        for name in paths.keys() - NO_PATHS:
-            if not os.path.isabs(paths[name]):
-                raise Stop(f"{name} isn't an absolute path")
-        if git("status", "--porcelain"):
-            raise Stop("commit the code first: each row names its commit")
+        check_paths(site)
+
+    def same_inputs(self):
+        """Refuse other settings, another catalog and other questions."""
+        files = {name: Path(path) for name, path in self.site["set"].items()}
+        for name, key in (("corpus", "catalog"), ("metadata", "metadata")):
+            if sha256(files[name]) != self.spec["sets"][f"{key}_sha256"]:
+                raise Stop(f"{name} isn't the registered file")
+        questions = question_hash(load_questions(files["questions"]))
+        if self.spec["splits"].get(questions) != "validation":
+            raise Stop("these aren't the registered validation questions")
+        if any(
+            row["stage"] != "0" and row["spec_sha256"] != self.spec_sha256
+            for row in self.rows()
+        ):
+            raise Stop("round2.toml changed after the first fit")
 
     def rows(self):
         if not self.table.exists():
@@ -351,7 +371,7 @@ class Lab:
                     reason = "failed twice" if twice else "is over the budget"
                     raise Stop(f"{run.key} {reason}")
                 values = {key: getattr(run, key) for key in RUN_COLUMNS[2:]}
-                values |= {key: run.settings[key] for key in SETTINGS}
+                values |= {k: run.settings.get(k, "") for k in SETTINGS}
                 number = str(len(rows) + 1)
                 rows.append(self.add(run.key, number, "started", **values))
             rows[-1] = self.follow(run, rows[-1])
@@ -376,14 +396,18 @@ class Lab:
         if row["status"] == "failed":
             self.keep(row, None)
             return row
+        self.finish(run, row)
+        row["status"] = "done"
+        self.write(row)
+        return row
+
+    def finish(self, run, row):
+        """Make what a score needs, and delete what nobody needs."""
         row["time_ratio"] = self.time_ratio(run, row)
         for epoch in run.encoded:
             self.encode_questions(row, epoch)
         if run.stage != 2:
             self.keep(row, run.stop_epoch if run.stage == 3 else None)
-        row["status"] = "done"
-        self.write(row)
-        return row
 
     def training_time(self, row):
         """Return the documents of a fit and the time of each step."""
@@ -478,21 +502,26 @@ class Lab:
             self.send(path.read_bytes(), self.gpu_folder / name)
 
     def start(self, run, row, remote):
-        folder = quote(remote)
-        self.remote(f"umask 077; mkdir -p {folder}")
+        self.remote(f"umask 077; mkdir -p {quote(remote)}")
         self.send(recipe(self.spec, run).encode(), remote / "recipe.toml")
-        site = self.site
+        self.launch(
+            row,
+            "embedding-fit.sh",
+            self.gpu_folder / f"{run.data}.jsonl",
+            self.site["base"],
+            self.gpu_folder / "documents.json",
+            self.site["remote_python"],
+            *run.encoded,
+        )
+
+    def launch(self, row, script, *args):
+        """Start a script in the folder of an attempt, with this lock."""
+        folder = quote(self.gpu_folder / folder_name(row))
         code = self.gpu_folder / f"code-{row['commit']}"
         job = [
-            *("taskset", "-c", site["cpus"]),
-            *("flock", site["gpu_lock"], "bash"),
-            code / "scripts" / "embedding-fit.sh",
-            code,
-            self.gpu_folder / f"{run.data}.jsonl",
-            site["base"],
-            self.gpu_folder / "documents.json",
-            site["remote_python"],
-            *run.encoded,
+            *("taskset", "-c", self.site["cpus"]),
+            *("flock", self.site["gpu_lock"], "bash"),
+            *(code / "scripts" / script, code, *args),
         ]
         # The job inherits the lock, so state() sees it from the first moment.
         self.remote(
@@ -578,8 +607,15 @@ class Lab:
                     raise
                 raise Stop(f"grade {rankings}, then start again") from error
             (self.folder / "used-grades.txt").write_text("\n".join(grades))
-        result = json.loads(output.read_text(encoding="utf-8"))
+        result = self.result(name)
         self.fill(result["arms"], arms)
+        return result
+
+    def result(self, name):
+        """Read a score of the search. Only the validation set may decide."""
+        result = read_json(self.folder / f"{name}.json")
+        if result["descriptive"] or result["set"]["split"] != "validation":
+            raise Stop(f"{name}.json isn't a score of the validation set")
         return result
 
     def grades(self):
@@ -628,13 +664,32 @@ class Lab:
         self.write(*(row for row, *_ in arms))
 
 
+def clean_commit():
+    """Return the commit that has the code and the settings of this run."""
+    if git("status", "--porcelain"):
+        raise Stop("commit all changes first: each result names its commit")
+    return git("rev-parse", "HEAD").decode().strip()
+
+
+def check_paths(site):
+    """Refuse a relative path or a space, also in the tables of the file."""
+    for name in site.keys() - NO_PATHS:
+        if isinstance(site[name], dict):
+            check_paths(site[name])
+        elif site[name].split() != [site[name]] or site[name][0] != "/":
+            raise Stop(f"{name} isn't an absolute path without spaces")
+
+
 def folder_name(row):
     """The commit fixes the code and the settings of a fit."""
     return f"{row['run']}-a{row['attempt']}-{row['commit'][:12]}"
 
 
 def toml_table(head, values):
-    lines = [f"{key} = {json.dumps(value)}" for key, value in values.items()]
+    lines = [
+        f"{json.dumps(key) if '.' in key else key} = {json.dumps(value)}"
+        for key, value in values.items()
+    ]
     return "\n".join([head, *lines]) + "\n"
 
 
@@ -686,18 +741,7 @@ def check(spec_file, lab):
         raise Stop("the recipes aren't c2 and the drawn ones")
     if spec["fixed"] != {**FIXED, "microbatch_size": 4, "query_tokens": 96}:
         raise Stop("a fixed setting differs from the protocol")
-    files = {name: Path(path) for name, path in lab.site["set"].items()}
-    for name, key in (("corpus", "catalog"), ("metadata", "metadata")):
-        if sha256(files[name]) != spec["sets"][f"{key}_sha256"]:
-            raise Stop(f"{name} isn't the registered file")
-    questions = question_hash(load_questions(files["questions"]))
-    if spec["splits"].get(questions) != "validation":
-        raise Stop("these aren't the registered validation questions")
-    if any(
-        row["stage"] != "0" and row["spec_sha256"] != lab.spec_sha256
-        for row in lab.rows()
-    ):
-        raise Stop("round2.toml changed after the first fit")
+    lab.same_inputs()
 
 
 def work(command, spec, site):

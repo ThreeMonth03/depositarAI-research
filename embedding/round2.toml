@@ -116,11 +116,12 @@ sha256 = "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
 q8_0_sha256 = "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"
 
 [baselines.c1] # first round, one fit
+sha256 = "ef147044a9e14ba906f2fd21e09860b5edce469825f3adc9b545474565d6b1bc"
 q8_0_sha256 = "6d0616c670b26201d9657267222a52a4abb09bad03f2c83d7e1ee080b84431f9"
 
 # The two encoders below were chosen by origin, licence, size and published
 # benchmark scores, not by a score on our questions. They are compared with the
-# base in full precision on both sides.
+# final recipe on dev, in full precision on both sides.
 [baselines.similar] # 268M parameters, Gemma 3 architecture, MIT
 model = "microsoft/harrier-oss-v1-270m"
 revision = "31de22b673913c7d658c0f03f792d77c2dcf8ebd"
@@ -141,9 +142,24 @@ pooling = "mean"
 start = "identity"
 shared = true # the same matrix for questions and documents
 data = "ours"
-loss = "that of the final recipe, with its temperature and negatives"
-learning_rate = [1e-4, 1e-3, 1e-2] # the best on validation
-epochs = 10
+loss = "that of the final recipe, with its temperature, negatives and batch"
+optimizer = "AdamW with 5% warm-up, then linear to zero, as for the recipes"
+weight_decay = 0.0 # it would pull the matrix to zero, not to the identity
+epochs = 10 # validation chooses one of them, as for the recipes
+seed = 1
+learning_rate = [1e-4, 1e-3, 1e-2] # validation chooses here, too
+
+# From a checkpoint to the 8-bit file. With these, somebody else gets the same
+# file, byte for byte, from the published checkpoint.
+[export]
+converter = "d270642232e6a6c92a5d4522a163b95efd842b1a" # commit of llama.cpp
+converter_sha256 = "86090f2184eb238a6de3cccdf780855345f022d3319d5f35f7b6f36c4113dd84" # its source archive
+llama_cpp = "b12532" # release that quantizes and encodes
+llama_cpp_sha256 = "b8054decd73c7b62ee0b96dd932bd98c558e3fa2244cd17ce73d8c2d18e00c8b" # llama-b12532-bin-ubuntu-cuda-12.8-x64.tar.gz
+llama_cpp_cpu_sha256 = "887205c688f0f1a8829d2b74be1a1c20978c2afe45201a2659a7bea213220d15" # llama-b12532-bin-ubuntu-x64.tar.gz, for the questions
+type = "Q8_0" # embedding.export keeps one projection in BF16, as the product does
+name = "embeddinggemma-2-depositar" # the converter would write the folder name
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4" # tokenizer.json
 
 [grading]
 # The written guide of ThreeMonth03/depositarAI#499, unchanged.
