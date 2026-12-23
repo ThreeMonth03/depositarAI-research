@@ -102,7 +102,7 @@ def main():
     parser.add_argument("written", type=Path)
     parser.add_argument("input", type=Path, help="reranker, or its scores")
     parser.add_argument("output", type=Path)
-    parser.add_argument("--server", default="http://127.0.0.1:38871")
+    parser.add_argument("--server", default="http://localhost:38871")
     args = parser.parse_args()
     rows = list(usable(args.candidates, args.written))
     with args.output.open("x", encoding="utf-8") as stream:

@@ -359,7 +359,7 @@ class PairTests(unittest.TestCase):
         people = [{"id": f"p{i}", "pool": "egov/topic"} for i in range(4)]
         with patch.dict(pairs.QUOTA, {"egov": {"pairs": 3}}):
             found = list(pairs.selected([*rows, *people]))
-            again = list(pairs.selected([*people, *rows[::-1]]))
+            again = list(pairs.selected([*people, *reversed(rows)]))
         self.assertEqual(len(found), 7)
         self.assertEqual(found, again)
 

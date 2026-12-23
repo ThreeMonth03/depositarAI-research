@@ -15,6 +15,7 @@ import math
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urljoin
 
 from embedding.bv5.questions import reject
 from embedding.bv5.sampling import pick
@@ -99,7 +100,7 @@ def chat(server, text, **options):
         **options,
     }
     request = urllib.request.Request(
-        f"{server}/v1/chat/completions",
+        urljoin(server, "v1/chat/completions"),
         json.dumps(body).encode(),
         {"Content-Type": "application/json"},
     )
@@ -181,7 +182,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidates", type=Path)
     parser.add_argument("output", type=Path, help="continued if it exists")
-    parser.add_argument("--server", default="http://127.0.0.1:38871")
+    parser.add_argument("--server", default="http://localhost:38871")
     parser.add_argument("--slots", type=int, default=4)
     args = parser.parse_args()
     lines = args.candidates.read_text(encoding="utf-8").splitlines()
