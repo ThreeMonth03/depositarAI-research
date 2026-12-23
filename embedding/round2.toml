@@ -62,8 +62,8 @@ ours = { pairs = "TODO", sha256 = "TODO" } # B-v5, at most 15,000 pairs
 # Both parts are drawn from ours with "search subset": each source and language
 # keeps its share. ours_cut leaves out rows without a hard negative.
 stage1 = { pairs = 5000, sha256 = "TODO" }
-ours_cut = { pairs = 8996, sha256 = "TODO" }
-arm_r = { pairs = 8996, sha256 = "TODO" } # one hard negative for each query
+ours_cut = { pairs = 8994, sha256 = "TODO" }
+arm_r = { pairs = 8994, sha256 = "dcb0588bd00e683e119e274b15a41b4f75cd28ed34eacfe1adf1fb65082c5a64" } # one hard negative for each query
 plain = { pairs = "TODO", sha256 = "TODO" } # ours with titles and keywords
 
 [sets]

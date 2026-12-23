@@ -307,7 +307,7 @@ report gives the real time.
 The **ablations** change one thing in the final recipe. They compare three seeds with
 three seeds on the validation set:
 
-1. **Data source:** Arm R against our data, both cut to the same 8,996 pairs. Arm R has
+1. **Data source:** Arm R against our data, both cut to the same 8,994 pairs. Arm R has
    one hard negative for each query, so both sides use one, or none if the final recipe
    has none. This needs six fits. Without equal sizes, it would test the amount of data.
 2. **Hard negatives:** none. If the final recipe has none, then one.
@@ -407,3 +407,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-23 | The baselines in full precision are scored on dev only. The settings of the projection and of the 8-bit export are written down. | They were open. No score of the second round existed yet. |
 | 2026-12-23 | The first look at the test set fixes `final.toml`, not only the score. The grades aren't in that file any more. The rules for questions without a relevant dataset, for p-values, for the rehearsal and for the pool are written down. | A review of the program for stage 4 showed that the rankings could still have changed the plan, and that these rules were open. No score of the second round existed yet. |
 | 2026-12-23 | The steps of the test run say where the results, the journals and the grades are, what the pool has, and what is kept (section 3). Section 1 says how a third judgment settles a difference, and which words of a title don't count. | The keeper read the text before the first rehearsal and found these points open. No score of the second round existed yet. |
+| 2026-12-23 | The ablation of the data source uses 8,994 pairs instead of 8,996. The file of Arm R is registered. | The product refuses two questions of Arm R, so they can't go through the same text functions as our data. No score of the second round existed yet. |
