@@ -17,11 +17,13 @@ JUDGES = ("claude", "codex")
 RUBRICS = Path(__file__).with_name("rubrics")
 
 
-def questions(rows):
-    """Written questions with their document."""
+def questions(rows, styles):
+    """Written questions with their document and what the rubric names."""
     for row in rows:
         if row["pool"] == row["source"]:
-            yield row["id"], row["query"], row["document"]
+            style = styles[row["document"]["id"]]
+            shown = {"language": row["language"], "style": style}
+            yield row["id"], row["query"], row["document"], shown
 
 
 def negatives(rows):
@@ -31,7 +33,7 @@ def negatives(rows):
             doc = min(
                 row["negatives"], key=lambda doc: key("check", doc["id"])
             )
-            yield row["id"], row["query"], doc
+            yield row["id"], row["query"], doc, {}
 
 
 def give(folder, items, rubric):
@@ -44,7 +46,14 @@ def sample(root, folder, kind, attempt):
     rows = list(jsonl(root / "ours.jsonl"))
     pools = {row["id"]: row["pool"] for row in jsonl(root / "pairs.jsonl")}
     rows = [{**row, "pool": pools[row["id"]]} for row in rows]
-    found = questions(rows) if kind == "questions" else negatives(rows)
+    if kind == "questions":
+        records = jsonl(root / "candidates.jsonl")
+        found = questions(
+            rows,
+            {f"{row['source']}/{row['id']}": row["style"] for row in records},
+        )
+    else:
+        found = negatives(rows)
     chosen = sorted(found, key=lambda row: key(kind, attempt, row[0]))[:SIZE]
     items = [
         {
@@ -52,8 +61,9 @@ def sample(root, folder, kind, attempt):
             "text": query,
             "record_title": doc["title"],
             "record_text": doc["text"],
+            **shown,
         }
-        for index, (_, query, doc) in enumerate(chosen)
+        for index, (_, query, doc, shown) in enumerate(chosen)
     ]
     for judge in JUDGES:
         give(folder / judge, items, kind)

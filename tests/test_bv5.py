@@ -472,16 +472,21 @@ class CheckTests(Folder):
             {"id": "a", "source": "s", "query": "q", "document": doc},
             {"id": "b", "source": "s", "query": "r", "document": doc},
         ]
-        rows = [{**row, "negatives": [doc]} for row in rows]
+        rows = [{**row, "language": "en", "negatives": [doc]} for row in rows]
         write_jsonl(self.root / "ours.jsonl", rows)
+        write_jsonl(
+            self.root / "candidates.jsonl",
+            [{"source": "s", "id": "1", "style": "keywords"}],
+        )
         write_jsonl(
             self.root / "pairs.jsonl",
             [{"id": "a", "pool": "s"}, {"id": "b", "pool": "s/topic"}],
         )
         for kind, size in (("questions", 1), ("negatives", 2)):
             check.sample(self.root, self.root / kind, kind, "1")
-            items = jsonl(self.root / kind / "codex" / "items.jsonl")
-            self.assertEqual(len(list(items)), size)
+            items = list(jsonl(self.root / kind / "codex" / "items.jsonl"))
+            self.assertEqual(len(items), size)
+            self.assertEqual("style" in items[0], kind == "questions")
 
     def test_an_item_without_a_verdict_is_bad(self):
         self.judge("claude", "g-g")
