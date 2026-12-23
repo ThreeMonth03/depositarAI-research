@@ -1,8 +1,9 @@
 """Score the final models: stage 4 of docs/PROTOCOL.md.
 
 "build" makes the 8-bit models and the catalog vectors on the training machine,
-copies them to this host and prints embedding/final.toml. It reads the private
-file of embedding.search, with one more table:
+copies them to this host and prints embedding/final.toml. In between, it trains
+the projection. As in the search, new results of that need a grade first. It
+reads the private file of embedding.search, with one more table:
 
     [finals]
     models             # here: a folder, mode 0700. base-0/model.gguf and
@@ -47,10 +48,17 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from statistics import median_low
 
+from embedding import projection
 from embedding.artifacts import jsonl, private_directory, sha256
 from embedding.holm import FINAL, load_results, planned
-from embedding.inputs import document_texts, payload, query_texts, read_json
-from embedding.score import QuestionSet, score_set
+from embedding.inputs import (
+    digest,
+    document_texts,
+    payload,
+    query_texts,
+    read_json,
+)
+from embedding.score import QuestionSet, load_vectors, score_set
 from embedding.search import (
     REFERENCE,
     REPO,
@@ -105,7 +113,9 @@ def plan(final, ablations):
         "baselines": {
             "test.json": test,
             "dev.json": gain + test,
-            "dev-fp32.json": [(name, final) for name in OTHERS],
+            "dev-fp32.json": [
+                (name, final) for name in (*OTHERS, "projection")
+            ],
             "public.json": gain,
         },
     }
@@ -137,6 +147,11 @@ class Finals(Lab):
                 scores[arm["seed"]] = arm["vector"]["ndcg_at_10"]["mean"]
         middle = median_low(scores.values())
         self.median_seed = next(s for s in scores if scores[s] == middle)
+        self.pairs = list(jsonl(Path(site["data"]["ours"])))
+        # The projection sees the texts and the token limits of the recipes.
+        limits = (spec["fixed"][f"{x}_tokens"] for x in ("query", "document"))
+        texts = projection.pair_texts(self.pairs)
+        self.pair_texts = dict(zip(limits, texts, strict=True))
 
     def checkpoint(self, row, epoch):
         weights = self.gpu_folder / folder_name(row) / "weights"
@@ -144,6 +159,8 @@ class Finals(Lab):
 
     def jobs(self):
         """List for the training machine: a model, its source, its texts."""
+        pairs = (f"pairs_{limit}" for limit in self.pair_texts)
+        yield "base-0-fp32", self.site["base"], *pairs
         yield "base-0", "base-0.gguf", "documents", "public"
         yield "c1-0", "c1-0.gguf", "documents"
         for row, epoch, _ in self.finalists:
@@ -170,6 +187,8 @@ class Finals(Lab):
             template = self.spec["baselines"][name]["document_prompt"]
             texts, _ = document_texts(corpus, template)
             files[f"documents-{name}.json"] = payload(texts)
+        for limit, texts in self.pair_texts.items():
+            files[f"pairs_{limit}.json"] = payload(texts)
         return files
 
     def sums(self, sent):
@@ -207,8 +226,71 @@ class Finals(Lab):
         """The budget keeps hours free for this stage."""
         return True
 
+    def keep(self, row, epoch):
+        """Delete nothing in this stage."""
+
+    def wait(self, run, row):
+        """Wait for the job, or train a projection here.
+
+        If its folder exists before that, this attempt has crashed.
+        """
+        if run.data != "ours":
+            return super().wait(run, row)
+        folder = self.folder / folder_name(row)
+        if folder.exists():
+            return 1, 0
+        folder.mkdir(mode=0o700)
+        fixed = (self.pairs, self.frozen, self.identity)
+        projection.train(*fixed, run.settings, folder)
+        return 0, 0
+
     def finish(self, run, row):
-        """Files are collected later, also from a job of an earlier start."""
+        """Apply a projection after each epoch. The job has no epochs."""
+        base = self.vectors(self.pilot, "base")
+        for epoch in range(1, run.stop_epoch + 1):
+            documents, _, queries, _ = self.vectors(row, epoch)
+            matrix = documents.with_name(f"epoch-{epoch}.safetensors")
+            projection.apply(matrix, base[0], documents)
+            projection.apply(matrix, base[2], queries)
+
+    def project(self):
+        """Train the projection with each rate, and keep the best epoch.
+
+        The validation set decides, as for the recipes.
+        """
+        self.frozen, receipts = {}, []
+        for limit, texts in self.pair_texts.items():
+            path = self.models / "base-0-fp32" / f"pairs_{limit}.npy"
+            vectors, receipt = load_vectors(path, texts)
+            self.frozen[limit] = texts, vectors
+            receipts.append(receipt)
+        known = self.spec["data"]["ours"]["sha256"]
+        self.identity = {"pairs_sha256": known, "vectors": receipts}
+        shared = projection.recipe(self.spec, self.final)
+        # Other vectors or another final recipe give another name.
+        name = f"projection-{digest([self.identity, shared])[:12]}"
+        arms = []
+        for rate in self.spec["baselines"]["projection"]["learning_rate"]:
+            config = {**shared, "learning_rate": rate}
+            seed, stop = config["seed"], config["stop_epoch"]
+            run = Run(4, f"{name}-{rate}", seed, "ours", stop, config)
+            row = self.run(run, needed=True)
+            arms += [(row, e, f"{rate}-e{e}") for e in range(1, stop + 1)]
+        scores = self.score(name, arms)["arms"]
+
+        def quality(arm):
+            score = scores[f"{arm[0]['run']}-e{arm[1]}"]
+            return score["vector"]["ndcg_at_10"]["mean"]
+
+        row, epoch, _ = max(arms, key=quality)
+        vectors, receipt = self.vectors(row, epoch)[:2]
+        folder = self.models / "projection-0-fp32"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        shutil.copy(vectors, folder / "documents.npy")
+        shutil.copy(receipt, folder / "documents.receipt.jsonl")
+        matrix = vectors.with_name(f"epoch-{epoch}.safetensors")
+        shutil.copy(matrix, folder / "model.safetensors")
+        self.projection = f"{name}.json"
 
     def start(self, run, row, remote):
         folder = quote(remote)
@@ -285,11 +367,13 @@ class Finals(Lab):
             served.append(self.arm(f"{row['name']}-{row['seed']}", known))
         full = [f"{name}-0-fp32" for name in OTHERS]
         full += [name for name, *_ in self.fp32()]
+        # The last one, because it multiplies the vectors of the base.
+        full.append("projection-0-fp32")
         return served, list(map(self.arm, full))
 
     def final_toml(self, test_questions, dev_questions):
         """Name all models, input files, result files and comparisons."""
-        stages, rows = ["stage-3.json"], []
+        stages, rows = ["stage-3.json", self.projection], []
         if (self.folder / "stage-5.json").exists():
             stages.append("stage-5.json")
             rows = self.result("stage-5")["comparisons"]
@@ -356,6 +440,10 @@ def encode(job, arm, questions, folder):
     if output.exists() and output.with_suffix(".receipt.jsonl").exists():
         return output
     output.unlink(missing_ok=True)
+    if arm["recipe"] == "projection":
+        base = folder / "base-0-fp32.npy"
+        projection.apply(weights_of(job, arm), base, output)
+        return output
     prompt = arm.get("query_prompt")
     texts.write_bytes(payload(query_texts(questions, prompt)))
     weights = weights_of(job, arm)
@@ -457,6 +545,7 @@ def build(spec, site, *questions):
         with contextlib.redirect_stdout(sys.stderr):
             lab.prepare()
             lab.collect(lab.make())
+            lab.project()
     print(lab.final_toml(*questions))
 
 

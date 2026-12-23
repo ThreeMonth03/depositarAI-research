@@ -655,7 +655,8 @@ class Lab:
         )
 
     def fill(self, scores, arms):
-        """Add the scores of these arms to the table."""
+        """Add the scores of these arms to the table, which has 3 epochs."""
+        arms = [arm for arm in arms if arm[1] in EPOCHS]
         for row, epoch, _ in arms:
             arm = scores[f"{row['run']}-e{epoch}"]
             row[f"vector_{epoch}"] = arm["vector"]["ndcg_at_10"]["mean"]

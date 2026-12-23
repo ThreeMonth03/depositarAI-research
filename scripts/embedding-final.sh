@@ -49,16 +49,21 @@ while read -r -u 3 model source texts; do
         [[ -e $weights ]] || export_model "$source" "$weights"
     fi
     for text in $texts; do
-        # The other encoders have prompts of their own.
+        # documents-larger has the prompts of that encoder. pairs_96 has texts
+        # of training pairs that the fine-tuning cuts after 96 tokens.
         vectors=$made/${text%-*}
         if [[ -e $vectors.receipt.jsonl && -e $vectors.npy ]]; then
             continue
         fi
         rm -f "$vectors.npy"
         if [[ $model == *-fp32 ]]; then
+            other=(--baseline "${model%%-*}")
+            if [[ $model == base-* ]]; then
+                other=(--limit "${text#pairs_}")
+            fi
             "$python" -B -m embedding.encode "$text.json" \
                 "$source/model.safetensors" "$source" "$vectors.npy" \
-                --device cuda --baseline "${model%%-*}"
+                --device cuda "${other[@]}"
         else
             "$python" -B -m embedding.retrieve gpu "$text.json" \
                 "$weights" "$base/tokenizer.json" "$vectors.npy" \

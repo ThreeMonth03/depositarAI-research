@@ -25,6 +25,7 @@ from embedding.inputs import (
     document_texts,
     load_questions,
     payload,
+    query_texts,
     question_hash,
 )
 from tests.finals_stand_in import make_vectors
@@ -79,6 +80,7 @@ class FinalTests(unittest.TestCase):
         self.settings = self.register()
         for patch in (
             mock.patch.object(search, "git", self.git),
+            mock.patch.object(search, "REPO", self.repo),
             mock.patch.object(finals, "SPEC", self.settings),
             mock.patch.object(score, "SETTINGS", self.settings),
             mock.patch.object(finals, "FINAL", self.final),
@@ -141,6 +143,9 @@ class FinalTests(unittest.TestCase):
         write(folder / "metadata.json", [])
         texts = payload(document_texts(CORPUS)[0]).decode()
         write(folder / "documents.json", texts)
+        questions = load_questions(folder / "questions.json")
+        texts = payload(query_texts(questions)).decode()
+        write(folder / "queries.json", texts)
         files = {
             **finals.PUBLIC_FILES,
             "undecidable": "undecidable.json",
@@ -161,6 +166,16 @@ class FinalTests(unittest.TestCase):
         tools = self.root / "tools"
         write(tools / "llama" / "llama-quantize", 'cp "$1" "$2"\n', 0o700)
         write(tools / "source" / "convert.py", "")
+        rows = [
+            {
+                "query": f"about {title}",
+                "document": self.document(title),
+                "negatives": [self.document(other)],
+                "known": [title],
+            }
+            for title, other in ((f"t{i}", f"t{69 - i}") for i in range(70))
+        ]
+        write(self.root / "ours.jsonl", "\n".join(map(json.dumps, rows)))
         for name in ("llama", "source"):
             command = ["tar", "-czf", f"{name}.tar.gz", name]
             subprocess.run(command, cwd=tools, check=True)
@@ -176,7 +191,7 @@ class FinalTests(unittest.TestCase):
             "python": [str(self.python)],
             "local_base": str(self.root / "base"),
             "inputs": str(self.root / "validation"),
-            "data": {},
+            "data": {"ours": str(self.root / "ours.jsonl")},
             "set": self.sets["validation"],
             "finals": {
                 "models": str(self.root / "models"),
@@ -187,6 +202,11 @@ class FinalTests(unittest.TestCase):
                 "llama": str(tools / "llama.tar.gz"),
             },
         }
+
+    @staticmethod
+    def document(key):
+        text = f"text of {key}"
+        return {"id": key, "family": key, "title": key, "text": text}
 
     def register(self):
         """Put the hashes of the made-up files into the copy of round2.toml."""
@@ -211,6 +231,9 @@ class FinalTests(unittest.TestCase):
             questions = load_questions(Path(files["questions"]))
             changes[splits[name]] = question_hash(questions)
         changes["fit_seeds = [1, 2, 3]"] = "fit_seeds = [1, 2]"
+        ours = 'ours = { pairs = "TODO", sha256 = "{}" }'
+        known = sha256(self.root / "ours.jsonl")
+        changes[ours.replace("{}", "TODO")] = ours.replace("{}", known)
         text = path.read_text()
         for old, new in changes.items():
             self.assertIn(old, text)
@@ -246,14 +269,15 @@ class FinalTests(unittest.TestCase):
                     # The first seed is the better one.
                     "vector": {"ndcg_at_10": {"mean": 1 / seed}},
                 }
-            make_vectors(
-                self.root / "validation" / "documents.json",
-                weights,
-                self.root / "base" / "tokenizer.json",
-                here / f"documents-{epoch}.npy",
-                "fp32",
-                32,
-            )
+            for texts in ("documents", "queries"):
+                make_vectors(
+                    self.root / "validation" / f"{texts}.json",
+                    weights,
+                    self.root / "base" / "tokenizer.json",
+                    here / f"{texts}-{epoch}.npy",
+                    "fp32",
+                    32,
+                )
         head = {"descriptive": False}
         head["set"] = {"split": "validation", "sha256": {}}
         lead = {"a": "c2", "b": "r03", "interval_95": [0.01, 1]}
@@ -323,7 +347,7 @@ class FinalTests(unittest.TestCase):
         rows = list(correct(tomllib.loads(text), self.output))
         self.assertEqual(
             [(row["group"], row["tests"]) for row in rows],
-            [("primary", 1)] + [("baselines", 10)] * 10 + [("ablations", 1)],
+            [("primary", 1)] + [("baselines", 11)] * 11 + [("ablations", 1)],
         )
 
     def test_only_the_files_of_the_same_input_are_used_again(self):
@@ -350,6 +374,15 @@ class FinalTests(unittest.TestCase):
         self.assertEqual(self.build()[0], 0)
         self.assertEqual(self.calls.read_text(), first + more)
 
+    def test_a_projection_gets_a_second_attempt_and_no_third(self):
+        crash = mock.Mock(side_effect=MemoryError)
+        with mock.patch.object(finals.projection, "train", crash):
+            for _ in range(2):
+                with self.assertRaises(MemoryError):
+                    self.build()
+            self.assertIn("failed twice", self.build()[1])
+        self.assertEqual(crash.call_count, 2)
+
     def test_stage_3_must_have_used_the_validation_set(self):
         path = self.root / "lab" / "stage-3.json"
         path.write_text(path.read_text().replace("validation", "dev"))
@@ -364,7 +397,8 @@ class FinalTests(unittest.TestCase):
         # The first one crashed.
         self.assertEqual(sum("embedding.export" in x for x in lines), 5)
         self.assertEqual(sum("embedding.retrieve gpu" in x for x in lines), 9)
-        self.assertEqual(sum("embedding.encode" in x for x in lines), 2)
+        self.assertEqual(sum("embedding.encode" in x for x in lines), 4)
+        self.assertIn("--device cuda --limit 384", self.calls.read_text())
         for path in (self.root / "gpu").rglob("*"):
             if path.is_file() and "code-abc" not in path.parts:
                 self.assertNotIn(b"private", path.read_bytes())
@@ -381,7 +415,9 @@ class FinalTests(unittest.TestCase):
             for arm in final["dev-fp32"]["arm"]
         }
         others = {("similar", 0), ("larger", 0), ("base", 0)}
+        others.add(("projection", 0))
         self.assertEqual(set(full), others | {("r03", 1), ("r03", 2)})
+        self.check_projection(final["search"], full["projection", 0])
         for seed in (1, 2):
             arm = arms["r03", seed]
             self.assertEqual(arm["checkpoint_sha256"], full["r03", seed])
@@ -389,6 +425,19 @@ class FinalTests(unittest.TestCase):
             self.assertEqual(arm["weights_sha256"], sha256(model))
             name = tomllib.loads(self.settings.read_text())["export"]["name"]
             self.assertEqual(model.read_text(), f"r03-{seed} {name}")
+
+    def check_projection(self, scores, chosen):
+        """Validation chooses among all epochs of all rates."""
+        (name,) = (key for key in scores if key.startswith("projection"))
+        self.assertEqual(scores[name], sha256(self.root / "lab" / name))
+        arms = json.loads((self.root / "lab" / name).read_text())["arms"]
+        quality = {
+            arm["weights_sha256"]: arm["vector"]["ndcg_at_10"]["mean"]
+            for arm in arms.values()
+        }
+        # The score has the base, too.
+        self.assertEqual(len(quality), 1 + 3 * 10)
+        self.assertEqual(quality[chosen], max(list(quality.values())[1:]))
 
     def check_refusals(self):
         """A wrong file is found before a question is encoded."""

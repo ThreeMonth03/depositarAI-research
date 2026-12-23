@@ -37,8 +37,8 @@ def batches(lengths, batch):
             start = end
 
 
-def encode(encoder, texts, batch):
-    """Encode all tokens of each text, the short texts first."""
+def encode(encoder, texts, batch, limit=None):
+    """Encode each text up to a token limit, the short texts first."""
     import numpy as np
 
     lengths = [len(ids) for ids in encoder.tokenizer(texts)["input_ids"]]
@@ -46,7 +46,7 @@ def encode(encoder, texts, batch):
     ordered = [texts[index] for index in order]
     vectors = np.concatenate(
         [
-            encoder.encode(ordered[part], None, batch)
+            encoder.encode(ordered[part], limit, batch)
             for part in batches(sorted(lengths), batch)
         ]
     )
@@ -62,6 +62,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--device", choices=("cuda", "cpu"), required=True)
     parser.add_argument("--batch", type=int, default=32)
+    parser.add_argument("--limit", type=int, help="most tokens of a text")
     parser.add_argument(
         "--baseline",
         choices=("similar", "larger"),
@@ -79,7 +80,7 @@ def main():
     private_directory(args.output.absolute().parent)
     texts = read_texts(args.inputs)
     encoder = load(args.weights, args.base, args.device, other)
-    np.save(args.output, encode(encoder, texts, args.batch))
+    np.save(args.output, encode(encoder, texts, args.batch, args.limit))
     write_jsonl(
         args.output.with_suffix(".receipt.jsonl"),
         [
@@ -88,6 +89,7 @@ def main():
                 "format": "fp32",
                 "batch": args.batch,
                 "most_tokens": MOST_TOKENS,
+                "limit": args.limit,
                 "inputs_sha256": sha256(args.inputs),
                 "weights_sha256": sha256(args.weights),
                 "vocabulary_sha256": sha256(args.base / "tokenizer.json"),
