@@ -200,9 +200,14 @@ class RuleTests(unittest.TestCase):
             "hours_per_1000_documents": 0.041,
             "hours_per_encoding": 0.25,
         }
-        for name in ("ours", "plain", "ours_cut", "arm_r"):
-            whole = name in ("ours", "plain")
-            self.spec["data"][name]["pairs"] = 15000 if whole else 8090
+        sizes = {
+            "ours": 15000,
+            "people": 4870,
+            "ours_cut": 8090,
+            "arm_r": 8090,
+        }
+        for name, pairs in sizes.items():
+            self.spec["data"][name]["pairs"] = pairs
 
     def search(self, **options):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -232,7 +237,7 @@ class RuleTests(unittest.TestCase):
                 "stage-5": [
                     ("arm-r", "ours-cut"),
                     ("r03", "other-negatives"),
-                    ("r03", "plain-queries"),
+                    ("r03", "people-only"),
                     ("r03", "192-tokens"),
                 ],
             },

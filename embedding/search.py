@@ -218,7 +218,7 @@ def ablations(spec, final, stop):
                 )
             },
         ),
-        ((final, "plain-queries"), {"plain-queries": ("plain", base)}),
+        ((final, "people-only"), {"people-only": ("people", base)}),
         (
             (final, "192-tokens"),
             {"192-tokens": ("ours", {**base, "document_tokens": 192})},

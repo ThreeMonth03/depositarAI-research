@@ -144,9 +144,10 @@ have seen this collection before; we can't check that.
   with as many undisputed ones, and isn't told which are which. A pair without a verdict
   is bad. The report gives the result, the count of each judge, their agreement and
   Cohen's kappa. The check of the hard negatives uses the same rule and the same limit.
-- **If the check fails,** no pair is repaired or removed by hand. A rule may change once,
-  for all questions, and a new sample is drawn. The report gives both results. After a
-  second failure, no written question is used, and the fallback applies.
+- **If the check fails,** no pair is repaired or removed by hand. A rule may change
+  once, for all questions, and a new sample is drawn. The report gives both results.
+  After a second failure, no written question is used, and the fallback applies. It also
+  applies if the revision misses the bar of its own test before the second check.
 - **If the check of the hard negatives fails,** the limit for their score may change once,
   from 8 to 12 points below the right document. After a second failure, all recipes and
   both sides of the comparison with Arm R train without hard negatives, and the ablation
@@ -160,15 +161,16 @@ have seen this collection before; we can't check that.
 - **If the second check passes** and at least 8,000 pairs remain, the study goes on with
   them. With fewer than 8,000, the fallback applies. The number counts the whole set,
   with the pairs from people.
-- **The fallback** was fixed before the second check had a result. The set is then the
-  pairs from people and the catalog records with their own titles or keywords as
-  queries. The ablation "Query style" already planned such queries. No model writes
-  them, but they aren't whole sentences. The sources, quotas, screens and limits for the
-  size stay the same. The hard negatives are chosen again for these queries, with the
-  same rule and the same check. The report names the weakness of such a pair: the title
-  also stands in its own document, so the pair is easy. It also gives both checks with
-  their numbers and intervals. The first one found 31 of 200 bad, with a 95% interval
-  from 11% to 21%.
+- **The fallback** was fixed before the second check. It applies since 2026-12-23,
+  because the revision missed its bar. The set is the pairs from people and the catalog
+  records with their own titles or keywords as queries. The ablation "Query style"
+  already planned such queries. No model writes them, but they aren't whole sentences.
+  The sources, quotas, screens and limits for the size stay the same. The hard negatives
+  are chosen again for these queries, with the same rule and the same check. The report
+  names the weakness of such a pair: the title also stands in its own document, so the
+  pair is easy. It also gives the first check and the test of the revision with their
+  numbers and intervals. The first check found 31 of 200 bad, with a 95% interval from
+  11% to 21%.
 - **Verdicts never select, drop or change a single pair.** Those of the trial and the
   pilot set four rules: the choice of the writer, the limit of the automatic check, the
   rule against copied titles, and the decision not to let the model write questions in
@@ -363,13 +365,14 @@ recipe:
    none. The two sides got their negatives in different ways, so this compares data and
    mining together. It needs six fits.
 2. **Hard negatives:** none. If the final recipe has none, then one.
-3. **Query style:** titles and keywords instead of written questions, for the same
-   records. The pairs from people stay as they are. They are 32% to 60% of the
-   set, so this ablation finds only larger effects than the others. In the fallback of
-   section 2, **"People only"** takes its place: only the pairs from people. It shows
-   whether the catalog records help. It can't tell their content from the larger amount
-   of data.
+3. **People only:** only the pairs from people, without the catalog records. It shows
+   whether the records help. It can't tell their content from the larger amount of data.
+   In the fallback of section 2, it takes the place of "Query style", which compared
+   written questions with titles and keywords.
 4. **Length:** 192 tokens.
+
+An exploratory ablation with the written questions that pass the revised filters is left
+out, because the dearest case would then need up to 126 hours.
 
 They can find effects of about 2.5 to 4 points. A smaller difference is reported as "not
 measured", not as "no effect". The model has no dropout, so a seed changes the order of
@@ -483,3 +486,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-23 | ThreeMonth03/depositarAI#698 may start after stage 3, under the conditions of section 6. | After stage 3, the recipe, the stopping point and the product candidate are fixed, and the ablations choose nothing. The conditions keep its result out of the rest of this study. No recipe of the second round had a score. |
 | 2026-12-23 | If the second check passes, the study goes on with at least 8,000 pairs. With fewer, the fallback applies. The target for the data work stays at 10,000. | The protocol didn't say what happens between a passed check and 10,000 pairs. Pairs that passed the check are worth more than titles used as queries. With 8,000 pairs, at least 3,166 are written questions about our kind of data. The second check had no result yet, and no recipe of the second round had a score. |
 | 2026-12-23 | Written down: what is fixed before the judging, a failed check of the hard negatives, the screens as the last step, the clock of the 26 hours, and the file names of the test run. The goal of 1,000 later parts replaces the 1,500 of an earlier row. | A review of this page found these points open. The second check had no result yet, and no recipe of the second round had a score. |
+| 2026-12-23 | The fallback also applies if the revision misses the bar of its own test, and it applies now. "People only" replaces "Query style". | Before the second check, the revised filters were tested on the 200 judged questions. Of 84 accepted questions, 6 were bad (7%): 2 of 47 in the half on which the filters were chosen, and 4 of 37 in the half that was counted once (11%, 95% interval from 4% to 25%). The bar of about 3% was agreed before this count, but not published. The share is also twice the 5.5% that the check itself allows. The second half wasn't completely new to the author of the filters. At 7%, the second check would still pass in about one of four cases, by luck, so it didn't run. No recipe of the second round had a score. |
