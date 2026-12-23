@@ -21,6 +21,7 @@ from embedding.bv5 import (
     mkqa,
     pairs,
     questions,
+    rank,
     sampling,
     sources,
     wikipedia,
@@ -342,6 +343,31 @@ class BuildTests(unittest.TestCase):
             after = [row["id"] for row in build.selected(rows, {before[0]})]
         self.assertEqual(len(after), 3)
         self.assertEqual(after[:2], before[1:])
+
+    def test_a_listed_text_is_left_out_under_every_id(self):
+        def pair(name, query, text):
+            return {
+                "id": name,
+                "query": query,
+                "document": {"id": f"d{name}", "text": text},
+            }
+
+        pairs = [
+            pair("1", "Tides?", "Sea level"),
+            pair("2", "tides", "Waves"),
+            pair("3", "rain", "sea level"),
+            pair("4", "wind", "Storms"),
+            pair("5", "snow", "Ice"),
+        ]
+        pool = [{"id": "e1", "text": "Sea level"}, {"id": "e2", "text": "ice"}]
+        dropped, gone = build.left_out(pairs, pool, {"1", "e2"})
+        self.assertEqual(dropped, {"1", "2", "3", "5"})
+        self.assertEqual(gone, {"1", "d1", "d3", "e1", "e2", "d5"})
+
+    def test_a_topic_without_a_wrong_document_has_no_negatives(self):
+        pair = {"id": "1"}
+        found = list(rank.candidates([pair], [], None))
+        self.assertEqual(found, [(pair, {"bm25": [], "dense": []})])
 
     def test_negatives(self):
         pool = {

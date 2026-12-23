@@ -1,8 +1,8 @@
 """Select the final pairs with their hard negatives, and count everything.
 
-`dropped.txt` lists pairs to leave out, without a reason: some overlap with a
-question set, others are random. The next pair of the same source in the
-seeded order takes the place.
+`dropped.txt` lists pairs and documents to leave out, without a reason: some
+overlap with a question set, others are random. The next pair of the same
+source in the seeded order takes the place.
 """
 
 import argparse
@@ -15,11 +15,31 @@ from pathlib import Path
 from embedding.artifacts import jsonl, private_directory, sha256, write_jsonl
 from embedding.bv5.fetch import CONFIG
 from embedding.bv5.sampling import key, pick
-from embedding.catalog import clean
+from embedding.catalog import clean, normalized
 
 RULE = CONFIG["negatives"]
 # Their texts come from Wikipedia, so they need a file under CC BY-SA.
 WIKIPEDIA = ("drcd", "mkqa", "mrtydi", "names")
+
+
+def left_out(pairs, pool, listed):
+    """Return the IDs of all pairs and of all documents to leave out.
+
+    A text on the list is left out under every other ID, too.
+    """
+    hits = [pair for pair in pairs if pair["id"] in listed]
+    queries = {normalized(pair["query"]) for pair in hits}
+    docs = [*pool, *(pair["document"] for pair in pairs)]
+    gone = listed | {pair["document"]["id"] for pair in hits}
+    texts = {normalized(doc["text"]) for doc in docs if doc["id"] in gone}
+    gone |= {doc["id"] for doc in docs if normalized(doc["text"]) in texts}
+    dropped = {
+        pair["id"]
+        for pair in pairs
+        if pair["document"]["id"] in gone
+        or normalized(pair["query"]) in queries
+    }
+    return dropped, gone
 
 
 def selected(pairs, dropped):
@@ -79,7 +99,6 @@ def main():
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
     root = private_directory(args.root)
-    dropped = set((root / "dropped.txt").read_text().split())
     records = {
         f"{row['source']}/{row['id']}": row
         for row in jsonl(root / "candidates.jsonl")
@@ -87,10 +106,8 @@ def main():
     pool = {doc["key"]: doc for doc in jsonl(root / "pool.jsonl")}
     ranked = {row["id"]: row for row in jsonl(root / "ranked.jsonl")}
     pairs = list(jsonl(root / "pairs.jsonl"))
-    # A document that was dropped isn't used as a negative either.
-    gone = dropped | {
-        pair["document"]["id"] for pair in pairs if pair["id"] in dropped
-    }
+    listed = set((root / "dropped.txt").read_text().split())
+    dropped, gone = left_out(pairs, pool.values(), listed)
     ours, plain, counts = [], [], defaultdict(Counter)
     for pair in selected(pairs, dropped):
         found = counts[f"{pair['source']} {pair['language']}"]

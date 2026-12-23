@@ -1,7 +1,7 @@
 # B-v5 data card
 
 B-v5 is the training set for the second round of the embedding study
-([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)). It holds TODO
+([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)). It holds 14,313
 pairs of a search query and a document that answers it, with up to four wrong documents
 for each query. All sources are public. The card follows
 [Datasheets for Datasets](https://arxiv.org/abs/1803.09010) (Gebru et al.).
@@ -17,25 +17,26 @@ documents had a layout that the product doesn't have. B-v5 fixes these three poi
 
 | Source | Pairs | Query | Document |
 | --- | ---: | --- | --- |
-| Taiwan open-data portal | TODO | Chinese, written by a model | Chinese record |
-| DataCite, eight repositories | TODO | English, written by a model | English record |
-| Data.gov | TODO | English, written by a model | English record |
-| Japan e-Gov | TODO | Japanese, written by a model | Japanese record |
-| Netherlands data.overheid.nl | TODO | Dutch, written by a model | Dutch record |
-| NTCIR-16 Data Search 2, training topics | TODO | English and Japanese, by people, graded by people | Data.gov and e-Stat records |
-| DRCD | TODO | Chinese, by people | Chinese Wikipedia |
-| Mr. TyDi | TODO | English and Japanese, by people | Wikipedia in the same language |
-| MKQA with Natural Questions | TODO | Chinese, Japanese and Dutch, translated by people | English Wikipedia |
-| Names of Wikipedia articles | TODO | English and Japanese names | Chinese Wikipedia |
+| Taiwan open-data portal | 5,000 | Chinese, written by a model | Chinese record |
+| DataCite, eight repositories | 2,574 | English, written by a model | English record |
+| Data.gov | 899 | English, written by a model | English record |
+| Japan e-Gov | 750 | Japanese, written by a model | Japanese record |
+| Netherlands data.overheid.nl | 256 | Dutch, written by a model | Dutch record |
+| NTCIR-16 Data Search 2, training topics | 556 | English and Japanese, by people, graded by people | Data.gov and e-Stat records |
+| DRCD | 1,195 | Chinese, by people | Chinese Wikipedia |
+| Mr. TyDi | 995 | English and Japanese, by people | Wikipedia in the same language |
+| MKQA with Natural Questions | 1,310 | Chinese, Japanese and Dutch, translated by people | English Wikipedia |
+| Names of Wikipedia articles | 778 | English and Japanese names | Chinese Wikipedia |
 
 - **One row** has an ID, source, language of the query, query, document, wrong documents,
   and the IDs of all documents that are known to answer the query.
 - **Documents** have the text that the product would embed. The product's own code
   makes it, at commit
-  [`45b0499`](https://github.com/ThreeMonth03/depositarAI/tree/45b04995fbedf15113f2df3777e00b22f16a96f3). TODO pairs use a later part of a long record, not its beginning.
+  [`45b0499`](https://github.com/ThreeMonth03/depositarAI/tree/45b04995fbedf15113f2df3777e00b22f16a96f3). 1,637 pairs use a later part
+  of a long record, not its beginning.
 - **Families.** Titles that differ only in digits, such as years, are one family. Each
   portal gives at most one record for each family. Only the graded topics of NTCIR can
-  have more. The largest family in the set has TODO pairs.
+  have more. The largest family in the set has 9 pairs.
 - **15% of the written queries are search words,** the others are sentences.
 
 ## Sources and licences
@@ -90,9 +91,33 @@ under CC BY-SA. The other rows are in a second file.
 5. **Screens.** Pairs that overlap with a question set of the study were left out.
    Another agent ran this check and gave back only IDs, mixed with random ones. A document
    of a pair that was left out isn't used as a wrong document either. The exclusion list
-   has TODO IDs in total.
+   has 53 IDs in total. The section "Overlap screen" has the rules.
 
 **Time on the GPU:** TODO hours of one GTX 1080 Ti. The limit was 16.
+
+### Overlap screen
+
+Every training row was compared with all question sets of this study. Texts are compared
+by their character pieces, without spaces and punctuation (in-house rules). A row is
+removed if one of these holds:
+
+- Its query shares at least 40% of the three-character pieces with a question, or at
+  least half of the six-character pieces of one stand in the other.
+- Its query or its document title shares at least 50% of the three-character pieces with
+  the title of a relevant dataset.
+- At least half of the six-character pieces of a question stand in its document.
+- Its document and the description of a relevant dataset share at least 50% of the
+  three-character pieces, or at least half of the six-character pieces of one stand in
+  the other.
+
+Texts with fewer than eight six-character pieces don't count for the rules with "half".
+Descriptions under 60 characters aren't compared. The thresholds were fixed before the
+training data existed. The rows were removed together with random rows, so that the list
+doesn't show which rows are close to a question. The same text under another ID was
+removed too.
+
+The screen compares characters, not meaning. So it can't find a question that asks the
+same in other words or in another language.
 
 ### Decisions during the work
 
@@ -160,7 +185,7 @@ public persons.
 
 ## Known weaknesses
 
-- **A model wrote about TODO% of the queries.** They show what a model thinks people ask.
+- **A model wrote about two thirds of the queries** (9,479). They show what a model thinks people ask.
   No search log was used.
 - **Queries across languages** are about general knowledge and have English documents, or
   they are names of articles and not questions. No English or Japanese *question* about a

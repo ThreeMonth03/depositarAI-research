@@ -48,6 +48,10 @@ def candidates(pairs, pool, encoder):
     """Yield each pair with the positions of its candidates in the pool."""
     import numpy as np
 
+    if not pool:
+        # People graded no document of this topic as wrong.
+        yield from ((pair, {"bm25": [], "dense": []}) for pair in pairs)
+        return
     vectors = encoder.encode([document_prompt(doc) for doc in pool], TOKENS)
     queries = encoder.encode(
         [query_prompt(pair["query"]) for pair in pairs], TOKENS
