@@ -67,9 +67,9 @@ ours_cut = { pairs = "TODO", sha256 = "TODO" } # from ours
 arm_r = { pairs = "TODO", sha256 = "TODO" } # from arm_r_source
 people = { pairs = "TODO", sha256 = "TODO" } # the rows of ours that come from people
 
-[arm_r_source] # the whole control set, of which 8,090 rows have such a negative
-pairs = 8994
-sha256 = "dcb0588bd00e683e119e274b15a41b4f75cd28ed34eacfe1adf1fb65082c5a64"
+[arm_r_source] # the whole control set, of which 8,038 rows have such a negative
+pairs = 8936
+sha256 = "ca4bb1f3a4d52b0cfa8155d18b75a6fe01a6fcb70a68789bb8f6c497dde0cc00"
 
 [sets]
 catalog_sha256 = "7a54d8d02e2038f8caf907511f98bdbaac5d8e55951c4d3be47dcf4ca8710e28"

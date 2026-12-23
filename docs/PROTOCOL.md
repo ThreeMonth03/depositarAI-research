@@ -359,8 +359,8 @@ three seeds on the validation set. The seeds and the stopping epoch are those of
 recipe:
 
 1. **Data source and mining:** Arm R against our data, with the same number of pairs. A
-   pair counts only if it has a hard negative that the loss doesn't mask. Arm R has 8,090
-   such pairs of 8,994. `embedding.search subset` cuts both sides to the smaller number,
+   pair counts only if it has a hard negative that the loss doesn't mask. Arm R has 8,038
+   such pairs of 8,936. `embedding.search subset` cuts both sides to the smaller number,
    with the registered seed. Both use one hard negative, or none if the final recipe has
    none. The two sides got their negatives in different ways, so this compares data and
    mining together. It needs six fits.
@@ -487,3 +487,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-23 | If the second check passes, the study goes on with at least 8,000 pairs. With fewer, the fallback applies. The target for the data work stays at 10,000. | The protocol didn't say what happens between a passed check and 10,000 pairs. Pairs that passed the check are worth more than titles used as queries. With 8,000 pairs, at least 3,166 are written questions about our kind of data. The second check had no result yet, and no recipe of the second round had a score. |
 | 2026-12-23 | Written down: what is fixed before the judging, a failed check of the hard negatives, the screens as the last step, the clock of the 26 hours, and the file names of the test run. The goal of 1,000 later parts replaces the 1,500 of an earlier row. | A review of this page found these points open. The second check had no result yet, and no recipe of the second round had a score. |
 | 2026-12-23 | The fallback also applies if the revision misses the bar of its own test, and it applies now. "People only" replaces "Query style". | Before the second check, the revised filters were tested on the 200 judged questions. Of 84 accepted questions, 6 were bad (7%): 2 of 47 in the half on which the filters were chosen, and 4 of 37 in the half that was counted once (11%, 95% interval from 4% to 25%). The bar of about 3% was agreed before this count, but not published. The share is also twice the 5.5% that the check itself allows. The second half wasn't completely new to the author of the filters. At 7%, the second check would still pass in about one of four cases, by luck, so it didn't run. No recipe of the second round had a score. |
+| 2026-12-23 | Arm R has 8,936 pairs instead of 8,994. Of these, 8,038 have a hard negative that the loss doesn't mask. | The overlap screens now ran on Arm R too, with the question sets of the second round. They removed 58 rows. As for our set, some of these are random, so that the list doesn't show which rows are close to a question. No recipe of the second round had a score. |
