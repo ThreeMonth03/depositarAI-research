@@ -1,0 +1,531 @@
+"""Check stage 4 without a GPU, from the checkpoints to the corrected values.
+
+As in the rehearsal of the protocol, a copy of the repository has its own
+round2.toml and final.toml.
+"""
+
+import contextlib
+import fcntl
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from embedding import finals, holm, score, search
+from embedding.artifacts import jsonl, sha256
+from embedding.holm import correct
+from embedding.inputs import (
+    document_texts,
+    load_questions,
+    payload,
+    query_texts,
+    question_hash,
+)
+from tests.finals_stand_in import make_vectors
+
+STAND_IN = Path(__file__).with_name("finals_stand_in.py")
+PYTHON = f"""#!/usr/bin/env bash
+PYTHONPATH={search.REPO} exec {sys.executable} \
+    {STAND_IN} "$@"
+"""
+CORPUS = {
+    "datasets": [
+        {"id": "a", "title": "Rain", "chunks": [0]},
+        {"id": "b", "title": "Wind", "chunks": [1]},
+        {"id": "c", "title": "Snow", "chunks": [2, 0]},
+    ],
+    "unique_chunks": ["rain data", "wind data", "snow data"],
+}
+GRADES = "{q}1/1 0 a 2\n{q}1/1 0 b 0\n{q}1/1 0 c 0\n{q}2/1 0 b 1\n"
+
+
+def write(path, value, mode=0o600):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    text = value if isinstance(value, str) else json.dumps(value)
+    path.write_text(text, encoding="utf-8")
+    path.chmod(mode)
+    return path
+
+
+class FinalTests(unittest.TestCase):
+    """The training machine is another folder, reached through bash."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.repo = self.root / "repo"
+        self.final = self.repo / "embedding" / "final.toml"
+        self.calls = write(self.root / "calls", "")
+        packages = self.root / "packages"
+        (packages / "nvidia" / "cublas" / "lib").mkdir(parents=True)
+        self.output = self.root / "out"
+        for name in ("home", "lab", "gpu", "out", "models"):
+            (self.root / name).mkdir(mode=0o700)
+        for name in ("embedding", "scripts"):
+            shutil.copytree(search.REPO / name, self.repo / name)
+        write(self.root / "bin" / "nvidia-smi", "#!/usr/bin/env bash\n", 0o700)
+        self.python = write(self.root / "python", PYTHON, 0o700)
+        self.status = b""
+        names = ("validation", "dev", "public", "test")
+        self.sets = {name: self.write_set(name) for name in names}
+        self.site = self.write_site()
+        self.settings = self.register()
+        for patch in (
+            mock.patch.object(search, "git", self.git),
+            mock.patch.object(search, "REPO", self.repo),
+            mock.patch.object(finals, "SPEC", self.settings),
+            mock.patch.object(score, "SETTINGS", self.settings),
+            mock.patch.object(finals, "FINAL", self.final),
+            mock.patch.object(holm, "FINAL", self.final),
+            mock.patch.object(finals, "REPO", self.repo),
+            mock.patch.object(finals, "NO_NETWORK", ()),
+            mock.patch.dict(
+                os.environ,
+                PATH=f"{self.root / 'bin'}:{os.environ['PATH']}",
+                HOME=str(self.root / "home"),
+                CALLS=str(self.calls),
+                CRASH=str(self.root / "crash"),
+                PACKAGES=str(packages),
+            ),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.write_search()
+
+    def git(self, *args):
+        if args[0] == "archive":
+            command = ["tar", "-c", "embedding", "scripts"]
+            return subprocess.run(
+                command,
+                cwd=search.REPO,
+                check=True,
+                stdout=subprocess.PIPE,
+            ).stdout
+        return {"rev-parse": b"abc\n", "status": self.status}[args[0]]
+
+    def write_set(self, name):
+        """Write two questions with their grades and the catalog."""
+        folder = self.root / name
+        cases = [
+            {
+                "case_id": f"{name}{number}",
+                "family_id": f"{name}{number}",
+                "language": "en",
+                "turns": [
+                    {
+                        "turn": 1,
+                        "query": f"private {name} {text}",
+                        "expected": {
+                            "behavior": "search",
+                            "datasets": [
+                                {"dataset_id": key, "role": "anchor"}
+                            ],
+                        },
+                    }
+                ],
+            }
+            for number, text, key in ((1, "rain", "a"), (2, "wind", "b"))
+        ]
+        write(folder / "questions.json", {"split": name, "cases": cases})
+        grades = GRADES.format(q=name)
+        write(folder / "qrels.txt", grades)
+        turns = {f"{name}2/1": {"undecidable": ["a", "c"]}}
+        write(folder / "undecidable.json", {"turns": turns})
+        write(folder / "corpus.json", CORPUS)
+        write(folder / "metadata.json", [])
+        texts = payload(document_texts(CORPUS)[0]).decode()
+        write(folder / "documents.json", texts)
+        questions = load_questions(folder / "questions.json")
+        texts = payload(query_texts(questions)).decode()
+        write(folder / "queries.json", texts)
+        files = {
+            **finals.PUBLIC_FILES,
+            "undecidable": "undecidable.json",
+        }
+        return {
+            "name": name,
+            **{key: str(folder / file) for key, file in files.items()},
+        }
+
+    def write_site(self):
+        """Write both models' folders, the archives and the private file."""
+        for name in ("base", "similar", "larger"):
+            write(self.root / name / "tokenizer.json", "tokenizer")
+            write(self.root / name / "model.safetensors", name)
+        for name in finals.OLDER:
+            file = self.root / "models" / f"{name}-0" / "model.gguf"
+            write(file, f"old {name}")
+        tools = self.root / "tools"
+        write(tools / "llama" / "llama-quantize", 'cp "$1" "$2"\n', 0o700)
+        write(tools / "source" / "convert.py", "")
+        rows = [
+            {
+                "query": f"about {title}",
+                "document": self.document(title),
+                "negatives": [self.document(other)],
+                "known": [title],
+            }
+            for title, other in ((f"t{i}", f"t{69 - i}") for i in range(70))
+        ]
+        write(self.root / "ours.jsonl", "\n".join(map(json.dumps, rows)))
+        for name in ("llama", "source"):
+            command = ["tar", "-czf", f"{name}.tar.gz", name]
+            subprocess.run(command, cwd=tools, check=True)
+        return {
+            "ssh": ["bash", "-c"],
+            "remote": str(self.root / "gpu"),
+            "remote_python": str(self.python),
+            "base": str(self.root / "base"),
+            "gpu_lock": str(self.root / "gpu.lock"),
+            "cpus": str(min(os.sched_getaffinity(0))),
+            "poll_seconds": 0.05,
+            "folder": str(self.root / "lab"),
+            "python": [str(self.python)],
+            "local_base": str(self.root / "base"),
+            "inputs": str(self.root / "validation"),
+            "data": {"ours": str(self.root / "ours.jsonl")},
+            "set": self.sets["validation"],
+            "finals": {
+                "models": str(self.root / "models"),
+                "public": str(self.root / "public"),
+                "similar": str(self.root / "similar"),
+                "larger": str(self.root / "larger"),
+                "converter": str(tools / "source.tar.gz"),
+                "llama": str(tools / "llama.tar.gz"),
+            },
+        }
+
+    @staticmethod
+    def document(key):
+        text = f"text of {key}"
+        return {"id": key, "family": key, "title": key, "text": text}
+
+    def register(self):
+        """Put the hashes of the made-up files into the copy of round2.toml."""
+        path = self.repo / "embedding" / "round2.toml"
+        spec = tomllib.loads(path.read_text())
+        splits = {name: key for key, name in spec["splits"].items()}
+        baselines, export = spec["baselines"], spec["export"]
+        models = self.root / "models"
+        catalog = self.root / "validation"
+        paths = {
+            spec["sets"]["catalog_sha256"]: catalog / "corpus.json",
+            spec["sets"]["metadata_sha256"]: catalog / "metadata.json",
+            spec["sets"]["documents_sha256"]: catalog / "documents.json",
+            baselines["base"]["q8_0_sha256"]: models / "base-0/model.gguf",
+            baselines["c1"]["q8_0_sha256"]: models / "c1-0/model.gguf",
+            export["converter_sha256"]: self.root / "tools/source.tar.gz",
+            export["llama_cpp_sha256"]: self.root / "tools/llama.tar.gz",
+            export["vocabulary_sha256"]: self.root / "base/tokenizer.json",
+        }
+        changes = {old: sha256(file) for old, file in paths.items()}
+        for name, files in self.sets.items():
+            questions = load_questions(Path(files["questions"]))
+            changes[splits[name]] = question_hash(questions)
+        changes["fit_seeds = [1, 2, 3]"] = "fit_seeds = [1, 2]"
+        text = path.read_text()
+        (ours,) = [x for x in text.splitlines() if x.startswith("ours = ")]
+        known = sha256(self.root / "ours.jsonl")
+        changes[ours] = f'ours = {{ pairs = 70, sha256 = "{known}" }}'
+        for old, new in changes.items():
+            self.assertIn(old, text)
+            text = text.replace(old, new)
+        path.write_text(text)
+        return path
+
+    def write_search(self):
+        """Write what the search leaves behind: r03 stopped after epoch 1."""
+        spec = tomllib.loads(self.settings.read_text())
+        lab = search.Lab(spec, self.site, self.settings)
+        runs = [(0, "pilot", 0), (2, "r01", 1), (2, "r03", 1), (2, "c2", 1)]
+        runs += [(3, "r03", 2), (3, "c2", 2)]
+        arms = {}
+        for stage, name, seed in runs:
+            stop = {"r03": 1, "c2": 2}.get(name, 3)
+            values = {"stage": stage, "name": name, "seed": seed}
+            values["stop_epoch"] = 3 if stage == 2 else stop
+            key = f"s{stage}-{name}-{seed}"
+            row = lab.add(key, "1", "done", **values)
+            here = lab.folder / search.folder_name(row)
+            here.mkdir(mode=0o700)
+            weights = self.root / "base" / "model.safetensors"
+            epoch = stop if stage else "base"
+            if stage:
+                there = self.root / "gpu" / here.name / "weights"
+                weights = there / f"epoch-{epoch}.safetensors"
+                write(weights, f"{name}-{seed}")
+                arms[f"{key}-e{epoch}"] = {
+                    "recipe": name,
+                    "seed": seed,
+                    "weights_sha256": sha256(weights),
+                    # The first seed is the better one.
+                    "vector": {"ndcg_at_10": {"mean": 1 / seed}},
+                }
+            for texts in ("documents", "queries"):
+                make_vectors(
+                    self.root / "validation" / f"{texts}.json",
+                    weights,
+                    self.root / "base" / "tokenizer.json",
+                    here / f"{texts}-{epoch}.npy",
+                    "fp32",
+                    32,
+                )
+        head = {"descriptive": False}
+        head["set"] = {"split": "validation", "sha256": {}}
+        lead = {"a": "c2", "b": "r03", "interval_95": [0.01, 1]}
+        stage = {**head, "arms": arms, "comparisons": [lead]}
+        write(lab.folder / "stage-3.json", stage)
+        pair = {**lead, "a": "r03", "b": "192-tokens"}
+        ablation = {**pair, "n": 2, "families": 2, "delta": 0.1, "p": 0.01}
+        stage = {**head, "comparisons": [ablation]}
+        for folder in (self.output, lab.folder):
+            write(folder / "stage-5.json", stage)
+
+    def main(self, *args):
+        """Return the exit code and the output, or the error message."""
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", ["finals", *map(str, args)]),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = finals.main()
+        return code, (err if code else out).getvalue()
+
+    def build(self):
+        site = {**self.site}
+        nested = [(f"[{k}]", site.pop(k)) for k in ("set", "data", "finals")]
+        tables = [("", site), *nested]
+        text = "\n".join(search.toml_table(*table) for table in tables)
+        path = write(self.root / "site.toml", text)
+        files = [self.sets[name]["questions"] for name in ("test", "dev")]
+        return self.main("build", path, *map(sha256, map(Path, files)))
+
+    def score(self, name, output, **changes):
+        job = {
+            "models": str(self.root / "models"),
+            "python": [str(self.python)],
+            "server": ["llama-server"],
+        }
+        encoders = {n: str(self.root / n) for n in ("base", *finals.OTHERS)}
+        files = {**self.sets[name], **changes}
+        tables = [("", job), ("[encoders]", encoders), ("[set]", files)]
+        text = "\n".join(search.toml_table(*table) for table in tables)
+        path = write(self.root / "job.toml", text)
+        return self.main("run", path, self.output / output)
+
+    def test_from_the_checkpoints_to_the_corrected_values(self):
+        (self.root / "crash").touch()
+        code, text = self.build()
+        self.assertEqual(code, 0)
+        self.check_training_machine()
+        # A finished job isn't repeated.
+        calls = self.calls.read_text()
+        self.assertEqual(self.build(), (0, text))
+        self.assertEqual(self.calls.read_text(), calls)
+        self.final.write_text(text)
+        self.check_models(tomllib.loads(text))
+        self.check_refusals()
+        with self.assertRaisesRegex(FileNotFoundError, "dev.json"):
+            self.score("test", "test.json")
+        self.assertEqual(self.journal(), [])
+        for name, output in (
+            ("dev", "dev.json"),
+            ("dev", "dev-fp32.json"),
+            ("public", "public.json"),
+        ):
+            self.assertEqual(self.score(name, output)[0], 0, output)
+        self.check_test_run()
+        rows = list(correct(tomllib.loads(text), self.output))
+        self.assertEqual(
+            [(row["group"], row["tests"]) for row in rows],
+            [("primary", 1)] + [("baselines", 11)] * 11 + [("ablations", 1)],
+        )
+
+    def test_only_the_files_of_the_same_input_are_used_again(self):
+        self.assertEqual(self.build()[0], 0)
+        first = self.calls.read_text()
+        public = self.root / "public" / "documents.json"
+        texts = public.read_text()
+        public.write_text(texts.replace("rain", "hail"))
+        # Without its vectors, a receipt is worth nothing.
+        (remote,) = (self.root / "gpu").glob("s4-finals-*")
+        (remote / "c1-0" / "documents.npy").unlink()
+        # A damaged copy on this host is replaced.
+        model = self.root / "models" / "c2-1" / "model.gguf"
+        model.write_text("damaged")
+        self.assertEqual(self.build()[0], 0)
+        self.assertNotEqual(model.read_text(), "damaged")
+        more = self.calls.read_text().removeprefix(first)
+        self.assertEqual(more.count("embedding.export"), 2)
+        self.assertEqual(more.count("documents.json"), 4)
+        self.assertEqual(more.count("public.json"), 3)
+        self.assertNotIn("embedding.encode", more)
+        # The older job still has its own files.
+        public.write_text(texts)
+        self.assertEqual(self.build()[0], 0)
+        self.assertEqual(self.calls.read_text(), first + more)
+
+    def test_a_projection_gets_a_second_attempt_and_no_third(self):
+        crash = mock.Mock(side_effect=MemoryError)
+        with mock.patch.object(finals.projection, "train", crash):
+            for _ in range(2):
+                with self.assertRaises(MemoryError):
+                    self.build()
+            self.assertIn("failed twice", self.build()[1])
+        self.assertEqual(crash.call_count, 2)
+
+    def test_stage_3_must_have_used_the_validation_set(self):
+        path = self.root / "lab" / "stage-3.json"
+        path.write_text(path.read_text().replace("validation", "dev"))
+        code, message = self.build()
+        self.assertEqual((code, message.split()[0]), (2, "stage-3.json"))
+        self.site["set"] = self.sets["dev"]
+        self.assertIn("registered validation questions", self.build()[1])
+
+    def check_training_machine(self):
+        """It makes each file once, and sees no question."""
+        lines = self.calls.read_text().splitlines()
+        # The first one crashed.
+        self.assertEqual(sum("embedding.export" in x for x in lines), 5)
+        self.assertEqual(sum("embedding.retrieve gpu" in x for x in lines), 9)
+        self.assertEqual(sum("embedding.encode" in x for x in lines), 4)
+        self.assertIn("--device cuda --limit 384", self.calls.read_text())
+        for path in (self.root / "gpu").rglob("*"):
+            if path.is_file() and "code-abc" not in path.parts:
+                self.assertNotIn(b"private", path.read_bytes())
+
+    def check_models(self, final):
+        """An 8-bit model names the checkpoint that it was made from."""
+        arms = {(a["recipe"], a["seed"]): a for a in final["test"]["arm"]}
+        names = {("base", 0), ("c1", 0)}
+        names |= {(name, seed) for name in ("c2", "r03") for seed in (1, 2)}
+        self.assertEqual(set(arms), names)
+        self.assertEqual(final["product"], {"recipe": "r03", "seed": 2})
+        full = {
+            (arm["recipe"], arm["seed"]): arm["weights_sha256"]
+            for arm in final["dev-fp32"]["arm"]
+        }
+        others = {("similar", 0), ("larger", 0), ("base", 0)}
+        others.add(("projection", 0))
+        self.assertEqual(set(full), others | {("r03", 1), ("r03", 2)})
+        self.check_projection(final["search"], full["projection", 0])
+        for seed in (1, 2):
+            arm = arms["r03", seed]
+            self.assertEqual(arm["checkpoint_sha256"], full["r03", seed])
+            model = self.root / "models" / f"r03-{seed}" / "model.gguf"
+            self.assertEqual(arm["weights_sha256"], sha256(model))
+            name = tomllib.loads(self.settings.read_text())["export"]["name"]
+            self.assertEqual(model.read_text(), f"r03-{seed} {name}")
+
+    def check_projection(self, scores, chosen):
+        """Validation chooses among all epochs of all rates."""
+        (name,) = (key for key in scores if key.startswith("projection"))
+        self.assertEqual(scores[name], sha256(self.root / "lab" / name))
+        arms = json.loads((self.root / "lab" / name).read_text())["arms"]
+        quality = {
+            arm["weights_sha256"]: arm["vector"]["ndcg_at_10"]["mean"]
+            for arm in arms.values()
+        }
+        # The score has the base, too.
+        self.assertEqual(len(quality), 1 + 3 * 10)
+        self.assertEqual(quality[chosen], max(list(quality.values())[1:]))
+
+    def check_refusals(self):
+        """A wrong file is found before a question is encoded."""
+        calls = self.calls.read_text()
+        other = str(write(self.root / "other.json", {**CORPUS, "date": 1}))
+        empty = str(write(self.root / "empty.json", [{"id": "none"}]))
+        model = self.root / "models" / "r03-2" / "model.gguf"
+        for name, output, changes, message in (
+            ("dev", "test.json", {}, "isn't planned"),
+            ("test", "dev.json", {}, "isn't planned"),
+            ("dev", "other.json", {}, "isn't planned"),
+            ("dev", "dev.json", {"corpus": other}, "corpus isn't the file"),
+            ("test", "test.json", {"metadata": empty}, "metadata isn't"),
+            ("dev", "dev.json", {"qrels": "qrels.txt"}, "absolute path"),
+        ):
+            with self.subTest(message=message):
+                code, text = self.score(name, output, **changes)
+                self.assertEqual(code, 2)
+                self.assertIn(message, text)
+        path = Path(self.sets["dev"]["questions"])
+        questions, made = path.read_text(), model.read_text()
+        path.write_text(questions.replace('_id": "dev2", "l', '_id": "x", "l'))
+        self.assertIn("questions isn't", self.score("dev", "dev.json")[1])
+        path.write_text(questions)
+        model.write_text("another")
+        self.assertIn("r03-2 isn't", self.score("dev", "dev.json")[1])
+        model.write_text(made)
+        self.status = b" M embedding/final.toml"
+        self.assertIn("commit", self.score("dev", "dev.json")[1])
+        self.status = b""
+        self.assertEqual(self.calls.read_text(), calls)
+
+    def journal(self):
+        """List what the journal of the test set says."""
+        questions = load_questions(Path(self.sets["test"]["questions"]))
+        folder = self.root / "home" / finals.JOURNALS
+        self.record = folder / f"{question_hash(questions)}.jsonl"
+        return [line["state"] for line in jsonl(self.record)]
+
+    def score_alone(self, *args, **options):
+        """Score, while a second call has to wait for the journal."""
+        with self.record.open() as other, self.assertRaises(BlockingIOError):
+            fcntl.flock(other, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return score.score_set(*args, **options)
+
+    def check_test_run(self):
+        """The rankings come first, then the grades, then the only score."""
+        names = ("qrels", "undecidable")
+        files = {name: Path(self.sets["test"][name]) for name in names}
+        graded = {name: path.read_text() for name, path in files.items()}
+        files["qrels"].write_text("")
+        files["undecidable"].write_text('{"turns": {}}')
+        final = sha256(self.final)
+        folder = self.output / f"test-{final[:12]}"
+        folder.symlink_to(self.root / "models")
+        with self.assertRaisesRegex(ValueError, "non-symlink"):
+            self.score("test", "test.json")
+        folder.unlink()
+        self.assertEqual(self.score("test", "test.json")[0], 3)
+        self.assertTrue((folder / "rankings.jsonl").exists())
+        for name, path in files.items():
+            path.write_text(graded[name])
+        # From here on, no other plan and no other place for the result.
+        calls, text = self.calls.read_text(), self.final.read_text()
+        self.final.write_text(f"{text}\n")
+        self.assertIn("another plan", self.score("test", "test.json")[1])
+        self.final.write_text(text)
+        (self.output / "a").mkdir(mode=0o700)
+        self.assertIn("another plan", self.score("test", "a/test.json")[1])
+        with mock.patch.object(finals, "score_set", self.score_alone):
+            code, made = self.score("test", "test.json")
+        self.assertEqual((code, json.loads(made)["final_sha256"]), (0, final))
+        # A crash before the last line of the journal is no second score.
+        states = ["started"] * 3 + ["scored"]
+        self.assertEqual(self.journal(), states)
+        lines = self.record.read_text().splitlines(keepends=True)
+        for left in (lines, lines[:-1]):
+            self.record.write_text("".join(left))
+            with mock.patch.object(finals, "score_set") as scorer:
+                self.assertEqual(self.score("test", "test.json"), (0, made))
+            scorer.assert_not_called()
+            self.assertEqual(self.journal(), states)
+        self.assertEqual(self.calls.read_text(), calls)
+        result = self.output / "test.json"
+        result.rename(self.root / "away")
+        self.assertIn("is gone", self.score("test", "test.json")[1])
+        (self.root / "away").rename(result)
+
+
+if __name__ == "__main__":
+    unittest.main()

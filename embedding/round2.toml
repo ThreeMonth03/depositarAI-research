@@ -1,0 +1,179 @@
+# Fixed settings of the second embedding study. docs/PROTOCOL.md explains them.
+# The value TODO marks what isn't known yet. The search refuses to start while
+# one is left, and it refuses to go on when this file changes after a score.
+
+[budget]
+hours = 110
+reserve = 6 # dev and test runs, and the baselines
+
+[cost]
+# Measured by the pilot. A document is one positive or one hard negative.
+hours_per_1000_documents = "TODO"
+hours_per_encoding = "TODO"
+
+[search]
+recipe_seed = 26
+subset_seed = 26
+fit_seeds = [1, 2, 3] # stages 1 and 2 use the first one
+keep = 4
+
+[space]
+learning_rate = [5e-6, 1e-4] # log-uniform, rounded to two digits
+temperature = [0.01, 0.02, 0.03, 0.05]
+negatives = [0, 1, 2]
+batch_size = [64, 128]
+
+[fixed]
+epochs = 3 # length of the learning rate schedule
+microbatch_size = 4
+# 48 tokens cut 2.8% of the queries of the first round, 96 tokens cut 0.03%.
+query_tokens = 96
+document_tokens = 384
+weight_decay = 0.01
+warmup_fraction = 0.05
+
+[recipes]
+# The C2-chunk recipe. In the first round, 95% of its pairs had no hard
+# negative, so it has none here. Its schedule had two epochs. Here it has three,
+# like all others.
+c2 = { learning_rate = 2e-5, temperature = 0.05, negatives = 0, batch_size = 64 }
+# Drawn by "python -m embedding.search draw": the least tied of 1,000 random
+# Latin hypercubes from recipe_seed.
+r01 = { learning_rate = 4.3e-05, temperature = 0.05, negatives = 2, batch_size = 64 }
+r02 = { learning_rate = 6.2e-05, temperature = 0.03, negatives = 2, batch_size = 128 }
+r03 = { learning_rate = 9e-05, temperature = 0.01, negatives = 0, batch_size = 64 }
+r04 = { learning_rate = 1.7e-05, temperature = 0.02, negatives = 1, batch_size = 64 }
+r05 = { learning_rate = 1.4e-05, temperature = 0.03, negatives = 2, batch_size = 64 }
+r06 = { learning_rate = 1.9e-05, temperature = 0.01, negatives = 1, batch_size = 128 }
+r07 = { learning_rate = 2.5e-05, temperature = 0.02, negatives = 0, batch_size = 64 }
+r08 = { learning_rate = 2.8e-05, temperature = 0.02, negatives = 1, batch_size = 128 }
+r09 = { learning_rate = 7.3e-06, temperature = 0.05, negatives = 0, batch_size = 128 }
+r10 = { learning_rate = 7.5e-05, temperature = 0.03, negatives = 0, batch_size = 128 }
+r11 = { learning_rate = 1.1e-05, temperature = 0.05, negatives = 0, batch_size = 128 }
+r12 = { learning_rate = 6.2e-06, temperature = 0.05, negatives = 1, batch_size = 64 }
+r13 = { learning_rate = 3.3e-05, temperature = 0.03, negatives = 0, batch_size = 64 }
+r14 = { learning_rate = 5.9e-06, temperature = 0.01, negatives = 1, batch_size = 128 }
+r15 = { learning_rate = 5.2e-05, temperature = 0.02, negatives = 2, batch_size = 128 }
+r16 = { learning_rate = 9.3e-06, temperature = 0.01, negatives = 2, batch_size = 64 }
+
+# Training files. The runner sends only these to the training machine.
+[data]
+ours = { pairs = "TODO", sha256 = "TODO" } # B-v5, 8,000 to 15,000 pairs
+# The next three are drawn with "search subset" and subset_seed: each source and
+# language keeps its share. ours_cut and arm_r have the same size, and only rows
+# with a hard negative that the loss doesn't mask.
+stage1 = { pairs = 5000, sha256 = "TODO" } # from ours
+ours_cut = { pairs = "TODO", sha256 = "TODO" } # from ours
+arm_r = { pairs = "TODO", sha256 = "TODO" } # from arm_r_source
+plain = { pairs = "TODO", sha256 = "TODO" } # ours with titles and keywords
+
+[arm_r_source] # the whole control set, of which 8,090 rows have such a negative
+pairs = 8994
+sha256 = "dcb0588bd00e683e119e274b15a41b4f75cd28ed34eacfe1adf1fb65082c5a64"
+
+[sets]
+catalog_sha256 = "7a54d8d02e2038f8caf907511f98bdbaac5d8e55951c4d3be47dcf4ca8710e28"
+metadata_sha256 = "ca9c1679c5c2dfe8d4be1cfb6eab8dc3bf3134fc1d0d5fbc998610a3823c6849" # fields for BM25
+documents_sha256 = "2db56a69a6afaa68f9e0383bceb2c1c2d5a1f892aef91846cff20251e9c45b91" # texts that embedding.inputs writes from the catalog
+
+# From the hash of the IDs and texts, as embedding.inputs prints it, to the use.
+# The grades grow with each stage, so each result names its grade file.
+[splits]
+"c35c1816992d8653af05dc529ffb1e0319b31e9deb2e732b2011f48d8db2e21c" = "validation"
+"a350e3fbf1d788dbf4aa78da55900e5194771372304cc2107c6cfbea93dca258" = "dev" # the questions of ThreeMonth03/depositarAI#499
+"d89f4fbb011016cf59127621f6bb3939adfeeabfc64faaf749ca5b0d83287faf" = "test" # sealed
+"ec5ff61ffcc52284b439e09d13a7ad8bf0c0695b4c929637298242b8b26b9310" = "public" # NTCIR-16, both languages in one set
+
+[public_check] # NTCIR-16 Data Search 2, graded by people. Secondary.
+dataset = "mpkato/ntcir_data_search"
+revision = "ecf8ed660fc228f4279d58591cd5655b5dc0ebc3"
+metric = "nDCG@10 of vector search among the graded datasets of a topic"
+arms = "the base and all three seeds of the final recipe, in 8-bit format"
+topics = { en = 58, ja = 72 }
+# Without a relevant dataset, nDCG is undefined. Those topics are left out, and
+# the report gives their number. 104 topics stay.
+topics_without_relevant = { en = 15, ja = 11 }
+# The training set has pairs from the training topics of this collection, but
+# none from its test topics: same collection, other topics.
+training_pairs_from_collection = "TODO"
+
+[public_check.sha256]
+"data_search_2_e_test_topics.tsv" = "f2a07d811a974f6a4abcbef73905afe681619a4117aec2026f8e9c5b2622e519"
+"data_search_2_e_test_qrels.txt" = "d55475d3677a6ac0fa88edcad10a15880f4f37520226483ee2506bdcb47b5559"
+"data_search_e_collection.jsonl.bz2" = "5902767fb04d90b22a233f8bc54631753017c578431d5be55f9ac18aa71f5a97"
+"data_search_2_j_test_topics.tsv" = "11f198f8d5b06f82f627485ec6fb883223224124c971eaf017cba24a0798a217"
+"data_search_2_j_test_qrels.txt" = "9d2b9a5734892480d9d82f19fc9d02be0f17c077b5ab656d079c0e15a3406a11"
+"data_search_j_collection.jsonl.bz2" = "6700cbf64f7686da2225e5de02c96242b7fd80a4c24ae1a72fa5ee15b58336d8"
+
+[bm25] # keyword search of ThreeMonth03/depositarAI#499
+tokenizer = "han-bigram" # pairs of Han characters, otherwise whole words
+k1 = 1.2
+b = 0.75
+fields = { title = 3.0, notes = 1.0, tags = 2.0, resources = 1.5 }
+
+[fusion] # reciprocal rank fusion with equal weights, as in the product
+constant = 60
+
+[baselines.base]
+model = "google/embeddinggemma-2"
+revision = "f9972ac22e696a105c482202646979e33e4b5a1e"
+sha256 = "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+q8_0_sha256 = "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"
+
+[baselines.c1] # first round, one fit
+sha256 = "ef147044a9e14ba906f2fd21e09860b5edce469825f3adc9b545474565d6b1bc"
+q8_0_sha256 = "6d0616c670b26201d9657267222a52a4abb09bad03f2c83d7e1ee080b84431f9"
+
+# The two encoders below were chosen by origin, licence, size and published
+# benchmark scores, not by a score on our questions. They are compared with the
+# final recipe on dev, in full precision on both sides.
+[baselines.similar] # 268M parameters, Gemma 3 architecture, MIT
+model = "microsoft/harrier-oss-v1-270m"
+revision = "31de22b673913c7d658c0f03f792d77c2dcf8ebd"
+sha256 = "90933b6826b61afd9331e0ebe3c0598b421a32eda5fb301a114fe36f306cb51a"
+query_prompt = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: {query}"
+document_prompt = "{title}\n{text}"
+pooling = "last"
+
+[baselines.larger] # 1.14B parameters, from Ministral 3, OpenMDW-1.1
+model = "nvidia/Nemotron-3-Embed-1B-BF16"
+revision = "0cdc5d16d358570653f9cbc2cff1f15cdf47cbdb"
+sha256 = "f959c3b04e66b42de280bfb97c140cb7e0bfe25e3ecb0b4464c68a8436b2d04f"
+query_prompt = "query: {query}"
+document_prompt = "passage: {title}\n{text}"
+pooling = "mean"
+
+[baselines.projection] # in-house: one matrix on the frozen base vectors
+start = "identity"
+shared = true # the same matrix for questions and documents
+data = "ours"
+loss = "that of the final recipe, with its temperature, negatives and batch"
+optimizer = "AdamW with 5% warm-up, then linear to zero, as for the recipes"
+weight_decay = 0.0 # it would pull the matrix to zero, not to the identity
+epochs = 10 # validation chooses one of them, as for the recipes
+seed = 1
+learning_rate = [1e-4, 1e-3, 1e-2] # validation chooses here, too
+
+# From a checkpoint to the 8-bit file. With these, somebody else gets the same
+# file, byte for byte, from the published checkpoint.
+[export]
+converter = "d270642232e6a6c92a5d4522a163b95efd842b1a" # commit of llama.cpp
+converter_sha256 = "86090f2184eb238a6de3cccdf780855345f022d3319d5f35f7b6f36c4113dd84" # its source archive
+llama_cpp = "b12532" # release that quantizes and encodes
+llama_cpp_sha256 = "b8054decd73c7b62ee0b96dd932bd98c558e3fa2244cd17ce73d8c2d18e00c8b" # llama-b12532-bin-ubuntu-cuda-12.8-x64.tar.gz
+llama_cpp_cpu_sha256 = "887205c688f0f1a8829d2b74be1a1c20978c2afe45201a2659a7bea213220d15" # llama-b12532-bin-ubuntu-x64.tar.gz, for the questions
+type = "Q8_0" # embedding.export keeps one projection in BF16, as the product does
+name = "embeddinggemma-2-depositar" # the converter would write the folder name
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4" # tokenizer.json
+
+[grading]
+# The written guide of ThreeMonth03/depositarAI#499, unchanged.
+guide = "embedding/judge-guide.zh-TW.md"
+guide_sha256 = "87ad49883c064aa651b04d68229dd64d4ba7102f9e74e0b9951688cb0c812731"
+# After each stage, the new top-ten results are pooled, shuffled together with
+# some results that already have a grade, and graded. Scores come after that.
+missing = "no score is computed while a top-ten result has no grade"
+undecided = """
+"Can't decide" (null) isn't a missing grade. It counts as 0. The report gives
+the number of such results for each system, and repeats the primary comparison
+without those results. If the direction differs, the first paragraph says so."""

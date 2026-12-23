@@ -32,6 +32,7 @@ train = [
     { include-group = "product" },
     "numpy==2.5.5",
     "safetensors==0.8.0",
+    "sentencepiece==0.2.1", # the converter of llama.cpp reads the tokenizer
     "tokenizers==0.23.3",
     "torch==2.14.1",
     "transformers==5.27.0",

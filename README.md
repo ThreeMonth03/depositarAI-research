@@ -89,6 +89,9 @@ From a training set to a score, the steps are:
 | `embedding.export`, `embedding.retrieve` | Convert a model to 8 bits as in the product, and make its vectors |
 | `embedding.score` | Scores any number of models on one question set, alone and together with BM25 |
 | `embedding.holm` | Corrects the p-values of all comparisons in the report |
+| `embedding.search` | Runs the whole recipe search of the [protocol](docs/PROTOCOL.md): it starts the fits on the training machine, scores them and keeps one table of all runs. [`round2.toml`](embedding/round2.toml) has all settings. |
+| `embedding.finals` | Makes the 8-bit files of the final models, then encodes and scores one question set with them |
+| `embedding.projection` | Trains the cheapest baseline, one matrix on the frozen vectors of the base. `embedding.finals build` calls it. |
 
 `embedding.score` reads a file like this one. Its paths start at its own folder:
 
@@ -104,6 +107,7 @@ comparisons = [["base", "r01"], ["base", "bm25"]]
 [[arm]]
 name = "base"
 recipe = "base"
+seed = 0
 documents = "base-documents.npy"
 queries = "base-queries.npy"
 
@@ -120,31 +124,23 @@ rankings that the judges need. With `--allow-ungraded`, it counts such results a
 and marks the output as descriptive. All these files stay private, outside of the
 checkout.
 
-Two files in this repository say what a run must be. Neither exists yet:
+Two files say what a run must be:
 
-- `embedding/round2.toml` comes with the recipe search. It holds the settings of BM25 and
-  the fusion, and the split of each question set. `embedding.inputs` prints the hash that
-  stands there for a set. Without this file, the program doesn't start.
-- `embedding/final.toml` is written before the test set is opened. The test set is scored
-  once, and only if everything is as in this file. `embedding.holm` reads the groups of
-  comparisons from it:
+- `embedding/round2.toml` has all settings, and the split of each question set.
+  `embedding.inputs` prints the hash that stands there for a set.
+- `embedding/final.toml` doesn't exist yet. After the search, `embedding.finals build`
+  prints it, with every model and comparison of the report. Only `embedding.finals run`
+  can score the test set, and it does so once. The
+  [protocol](docs/PROTOCOL.md#3-metrics) describes the steps.
 
-```toml
-[test.sha256]                         # also qrels, undecidable, corpus, metadata
-settings = "..."                      # round2.toml
-questions = "..."
+Two more programs belong to the grading and to the report:
 
-[[test.arm]]                          # one for each arm of the test run
-recipe = "r01"
-seed = 1
-weights_sha256 = "..."
-
-[groups.primary]                      # result file and its comparisons
-"test.json" = [["base", "r01"]]
-
-[groups.baselines]
-"dev.json" = [["base", "r01"], ["base", "bm25"]]
-```
+- `embedding.pool` packs all results without a grade for the judges, in random order.
+  It adds the dataset that each question was written for, and some pairs that already
+  have a grade. The packets don't show which system found a result.
+- `embedding.title_words` splits the Chinese and mixed questions into two groups: those
+  that share a word with the title they ask for, and those that don't. It gives the
+  means of each group, but only for the ranking file that the scored result names.
 
 The programs of the first round that built the chunk training set and scored the
 models are only at the tag. The

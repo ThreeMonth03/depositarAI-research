@@ -32,8 +32,8 @@ found no error in the published dev scores, but they found that:
 | Training | Public data, version B-v5 (section 2). Ready-made question sets, Arm R, as the control. | Fitting |
 | Validation | 196 new questions in 98 families | Every choice: recipe, epoch, data mix |
 | Dev | The questions of #499: 31 families | One comparison for each finalist. It supports the result but doesn't decide, because the first round was designed with it |
-| Test | 300 new questions in 150 families, sealed | One run: the final recipe against the base |
-| Public check | The test topics of NTCIR-16 Data Search 2, graded by people outside this study | One run together with the test set. It is secondary and never decides |
+| Test | 300 new questions in 150 families, sealed | One run. It answers one primary question: the final recipe against the base. The comparisons with BM25, C1 and the C2-chunk recipe are secondary |
+| Public check | The test topics of NTCIR-16 Data Search 2, graded by people outside this study | One run, before the test set is opened. It is secondary and never decides |
 | Old held-out | The sealed part of #499 | Only the product decision in ThreeMonth03/depositarAI#698 |
 
 A **family** is a group of questions with the same intent or the same target dataset.
@@ -83,15 +83,28 @@ the validation set, nDCG@10 is:
 | No important word of the title | 76 | 8.2 | 48.8 | 28.3 |
 | At least one | 67 | 83.2 | 90.3 | 90.7 |
 
-A program forms the groups. It compares pairs of Han characters and Latin words of three
-or more letters, and ignores those in more than 3% of all titles.
+`embedding.title_words` forms the groups. It compares pairs of Han characters and Latin
+words of three or more letters. It ignores those in more than 3% of all titles, and a
+short list of English words such as "the" and "data", which stands in
+`embedding/title_words.py`.
 
 **Who grades.** The top ten results of all compared systems, by vector search and after
 fusion, are pooled and shuffled. They are graded before a score is shown. One Claude and
 one Codex judge grade each pair (0, 1 or 2) without seeing the system or the other
-grade. A third judgment settles differences. The report gives the agreement. **No person
-has graded the questions of this study, and every report says so.** Agreement between
-two models shows that the grades are consistent, not that they are right.
+grade. If they differ, there is a third judgment, and the grade that two of three give
+counts. For 0, 1 and 2 it is 1. If one judge can't decide and the other two differ, the
+lower grade counts. If two of three can't decide, the result stays undecided. The report
+gives the agreement. **No person has graded the questions of this study, and every
+report says so.** Agreement between two models shows that the grades are consistent, not
+that they are right.
+
+The judges use the [written guide](../embedding/judge-guide.zh-TW.md) of the first round
+without a change. After each stage of the search, the new top-ten results are graded
+together with some that already have a grade. The scores of the stage come after that.
+A later stage only adds grades. A grade that a stage has used stays as it is.
+A judge can also say "can't decide". Section 3 has the rule for such results. If the
+primary comparison without them has another direction, the first paragraph of the report
+says so.
 
 **The public check** is the only part with grades from people. Three crowd workers
 graded each English pair of NTCIR-16 and five each Japanese pair. Their agreement was
@@ -116,7 +129,11 @@ have seen this collection before; we can't check that.
 - Most queries for catalog records are whole sentences. A local open-weight model writes
   them from the record and may not copy the title. Before they are used, two blind
   judges check 200 random pairs. The set is used only if at most 11 are bad (5.5%): then
-  the upper end of the 95% interval is below 10%.
+  the upper end of the 95% interval (Wilson) is below 10%.
+- **Fixed before the judges see a question,** in a public comment in #26: the commit of
+  the filters, the writing model with its hash, the seed of the draw, and the hashes of
+  the instruction, the thresholds, the judges' rubric and the file from which the sample
+  is drawn.
 - **The sample** is drawn with a fixed seed from the written questions alone, after all
   filters. Questions that people wrote aren't in it, because they would hide errors of
   the model. It has no record that a judge saw before.
@@ -128,14 +145,36 @@ have seen this collection before; we can't check that.
   is bad. The report gives the result, the count of each judge, their agreement and
   Cohen's kappa. The check of the hard negatives uses the same rule and the same limit.
 - **If the check fails,** no pair is repaired or removed by hand. A rule may change once,
-  for all questions, and a new sample is drawn. The report gives both results. A second
-  failure stops the work on this set.
+  for all questions, and a new sample is drawn. The report gives both results. After a
+  second failure, no written question is used, and the fallback applies.
+- **If the check of the hard negatives fails,** the limit for their score may change once,
+  from 8 to 12 points below the right document. After a second failure, all recipes and
+  both sides of the comparison with Arm R train without hard negatives, and the ablation
+  "Hard negatives" is left out.
+- **The screens** against all question sets run last, on Arm R and on the finished file:
+  after the last change of a query or a hard negative, also in the fallback. A row that
+  they find is removed and not replaced. All sizes of our set count after them.
+- **Later parts.** At least 1,000 queries should belong to a later part of a long record:
+  any part after the first one, as the product splits it. If there are fewer, the report
+  says so.
+- **If the second check passes** and at least 8,000 pairs remain, the study goes on with
+  them. With fewer than 8,000, the fallback applies. The number counts the whole set,
+  with the pairs from people.
+- **The fallback** was fixed before the second check had a result. The set is then the
+  pairs from people and the catalog records with their own titles or keywords as
+  queries. The ablation "Query style" already planned such queries. No model writes
+  them, but they aren't whole sentences. The sources, quotas, screens and limits for the
+  size stay the same. The hard negatives are chosen again for these queries, with the
+  same rule and the same check. The report names the weakness of such a pair: the title
+  also stands in its own document, so the pair is easy. It also gives both checks with
+  their numbers and intervals. The first one found 31 of 200 bad, with a 95% interval
+  from 11% to 21%.
 - **Verdicts never select, drop or change a single pair.** Those of the trial and the
   pilot set four rules: the choice of the writer, the limit of the automatic check, the
   rule against copied titles, and the decision not to let the model write questions in
   another language than the record. The 180 records that were judged there are left out.
-- Hard negatives have the language of the right document. A pair that may in truth be relevant is
-  dropped, and the error rate is measured on a new blind sample.
+- Hard negatives have the language of the right document. A pair that may in truth be
+  relevant is dropped, and the error rate is measured on a new blind sample.
 - Queries and documents go through the same text functions as in the product.
 - Each document names its family. In training, no document counts as a negative if it may
   be relevant, or if it has the family or the text of such a document, whatever its title
@@ -148,8 +187,11 @@ have seen this collection before; we can't check that.
 - **Always next to it:** the same after equal-weight fusion with BM25, recall of known
   relevant datasets at 20 after fusion (the reranker sees 20 candidates), MRR@10,
   success@10, and the primary metric for each language with its number of questions.
-- **MRR@10** is the mean of one divided by the rank of the first result with grade 1
-  or 2, or zero if the first ten results have none.
+- **MRR@10** is the mean of one divided by the rank of the first relevant result, one
+  with grade 1 or 2. It is zero for a question where the first ten results have none.
+- A question for which no dataset at all is relevant has no nDCG, no MRR and no recall.
+  The means and the comparisons leave it out. The report gives the number of questions
+  behind each mean.
 - **success@10** is the share of questions with a hit in the first ten results. A hit is
   a dataset that the question was written for and that has grade 2. All questions
   written for a dataset count. The report also gives the number of questions whose
@@ -159,21 +201,76 @@ have seen this collection before; we can't check that.
   "descriptive" and can't support a claim.
 - A result on which the judges can't decide counts as zero, and the report gives the
   number. The primary comparison is repeated without these results. No ungraded result
-  takes their place.
+  takes their place. A grade for a dataset outside of the catalog stops the program.
 - All systems rank all datasets. BM25 puts those without a match last, by ID. The fusion
   reads the first 50 results of each system, and from BM25 only real matches.
 - `embedding/round2.toml` says which questions belong to which set. It knows them by a
   hash of their IDs and texts. A result for any other questions is descriptive.
-- The test set is scored once. Before that, `embedding/final.toml` is committed. It names
-  every file and every checkpoint of this run, with recipe and seed. It also lists all
-  comparisons of the report, with their result files and their groups for Holm's method.
-  The program stops any other run before it writes a ranking or a score. The judges need
-  the rankings first, so only the hashes of the grades may be added after that export.
+- The test set is scored once, as described below.
 - All arms of a comparison use the same number format: full precision during the search,
   the served 8-bit format for the finalists.
 - **Intervals:** 95%, from 10,000 bootstrap samples of whole families. All arms and
   seeds score the same families, so each sample draws the same families for all of them.
   The scores of the seeds are averaged, and each seed is also shown.
+- **p-values:** two-sided, from the same samples. k is the number of samples at or below
+  zero, or at or above zero, whichever is smaller. Then p = 2 (k + 1) / 10,001, and at
+  most 1. The fits don't vary in the samples, so intervals and p-values speak about new
+  questions, not about new fits. If no question can be compared, there is no p-value.
+  Such a comparison counts as p = 1 in Holm's method, and the report calls it "not
+  measured".
+
+**The test run.** The test set is encrypted. Only the keeper of the questions can open
+it: an agent that builds no training data and no model. Nobody else starts this run. All
+agents work under one account, so file permissions don't separate them. The checks below
+prevent mistakes. Against somebody who deletes the journal or takes the questions, only
+the keeper and the encryption help.
+
+1. `embedding.finals build` prints `embedding/final.toml`, and it is committed. It names
+   every model with its recipe, seed, checkpoint, tokenizer and prompts, and has the
+   hash of every question file, of the settings and of the scores that chose the recipe.
+   It also lists all result files of the report with their question set, and all
+   comparisons with their group for Holm's method.
+2. The dev set and the public check are scored. `embedding.finals run` is the command
+   for every set. It stops once for the missing grades. The two dev results get one
+   pool, so both use the same grades. The dev set (`dev.json` with the questions,
+   `dev.qrels` and `dev.undecidable.json` with the grades) moves to a permanent private
+   folder. The hash of its questions stays the registered one.
+3. The keeper does a full rehearsal in another clone. In its `embedding/round2.toml`,
+   the validation set has the name "test". Its `embedding/final.toml` has the hashes of
+   this file and of the validation questions. All else stays: the commands, the models
+   and the comparisons. Dev and the public check are scored there again, because a
+   result belongs to one `final.toml`. The rehearsal reads a copy of the validation set,
+   and pairs without a grade are graded in that copy. Each try has a new output folder,
+   with a copy of `stage-5.json` if `final.toml` lists it, and a new home folder
+   (`HOME`) for the journals. So it can be repeated after a fix. The scoring and
+   `embedding.holm` must finish. The journals of all tries are kept, because the report
+   lists each run on dev.
+4. The keeper makes a private folder for the test run and copies all other results that
+   `final.toml` lists into it. The program looks for them next to `test.json`. Then the
+   keeper decrypts the test set and starts the run. The program goes on only if
+   `final.toml` is committed and all of these results exist. Before it encodes a
+   question, it writes the time, the commit and the hash of `final.toml` into the
+   journal. From then on, it accepts no other `final.toml`. It writes the rankings and
+   stops.
+5. From the rankings, `embedding.pool` builds the pool for the judges: the top ten of
+   all systems and, as in the validation set, the dataset that each question was written
+   for. Each pair is there once. For ten new pairs, there is one of the validation set
+   that already has a grade, because the test set has none. The order is random. The
+   judges don't see the system, the rank or an older grade. The keeper adds the new
+   grades to the grade file. The result will have the hashes of that file and of the
+   rankings.
+6. The same command now scores the test set, once. A repeated command only prints this
+   result. It has only means, intervals and counts, so it is kept next to the other
+   results. Before anything is deleted, `embedding.title_words` computes the fused
+   result for the two groups of section 1, from the questions, the rankings and the
+   grades. It stops if its means for all questions aren't those of `test.json`. The
+   rankings and the grades are then kept encrypted. The keeper deletes the plain copy,
+   the folder of the run and the folder of the grading. The last two have the questions,
+   too.
+
+A run that crashed goes on with the same command. The program compares all files with
+`final.toml` before it encodes a question, and the vectors again before it scores. Each
+result has the hash of its `final.toml`, and `embedding.holm` accepts no other.
 
 ## 4. Baselines
 
@@ -181,6 +278,26 @@ BM25; the unchanged base model; C1; the C2-chunk recipe on the new data; one mor
 off-the-shelf encoder of similar size and one larger one; and a linear projection
 trained on the frozen vectors of the base. The last one shows how much a very cheap
 method gets.
+
+**Two number formats.** The base, C1, the C2-chunk recipe and the final recipe are
+compared in the 8-bit format of the product, on dev and on the test set. The two other
+encoders and the projection have no such format. They are compared with the final recipe
+in full precision, and only on dev. The final recipe was chosen on the validation set,
+so that set would favour it. Dev was already used in the first round, so these numbers
+are secondary.
+
+**The projection** is one matrix for questions and documents. It starts as the identity
+and is trained for 10 epochs with the loss, temperature, negatives, batch and text
+limits of the final recipe. As for the recipes, the validation score chooses the
+learning rate (1e-4, 1e-3 or 1e-2) and the epoch after which it stops.
+`embedding/round2.toml` has the rest.
+
+**The 8-bit files** can be rebuilt. `embedding/round2.toml` names the version of the
+converter, the format, the tokenizer and the name inside of the file.
+`embedding/final.toml` names the checkpoint of each file. The same checkpoint then gives
+the same file, byte for byte. The files of the base and of C1 come from the first round.
+A new export of the base has the same 413 tensors. Only names and the chat template in
+its header differ.
 
 ## 5. Hyperparameters
 
@@ -196,11 +313,20 @@ Fixed: 384 tokens, AdamW with weight decay 0.01, 5% warm-up, all layers, the pro
 the product.
 
 **Search:** random search with successive halving. One recorded seed draws the 16
-recipes before the first run.
+recipes before the first run. They form a Latin hypercube: each setting is spread evenly
+over its range. In 16 random recipes, two settings can still move together by chance, for
+example a large batch and a low learning rate. So the seed draws 1,000 sets, and the one
+with the smallest correlation between settings is used.
+
+The **C2-chunk recipe** has learning rate 2e-5, temperature 0.05, batch 64 and no hard
+negatives, because 95% of its pairs had none in the first round. Two things differ from
+the first round: the learning rate falls over three epochs instead of two, as for all
+recipes, and queries are cut at 96 tokens instead of 48. The old limit cut 2.8% of the
+training queries.
 
 | Stage | Runs | Data | Hours |
 | --- | --- | --- | --- |
-| 1 | 16 random recipes and the C2-chunk recipe | A random 5,000 pairs | 35 |
+| 1 | 16 random recipes and the C2-chunk recipe | A random 5,000 pairs, in which each source and language keeps its share | 35 |
 | 2 | The best 4 and the C2-chunk recipe | All pairs | 22 |
 | 3 | The best 1 and the C2-chunk recipe, two more seeds each, up to the chosen epoch | All pairs | 11 |
 | 4 | Dev and test runs, baselines | | 6 |
@@ -213,21 +339,36 @@ The total is about 104 hours. With two hard negatives in the final recipe it is 
 126 hours, and the last ablations don't fit.
 
 **Budget: 110 hours** on one GTX 1080 Ti. A short pilot measures the real speed on the
-new data before stage 1. It computes no score. The training set has at most 15,000
-pairs, so that the plan fits. A run starts only if its expected time still fits. If time
-runs out, the last ablations are left out, and the report says so. Stages 1 to 4 are
-never shortened. Writing the questions and choosing the hard negatives isn't part of
-this budget. It has its own limit of 16 hours, and the report gives the real time.
+new data before stage 1. It computes no score. The training set has 8,000 to 15,000
+pairs, so that the plan fits. If a smaller set needs fewer hours, they buy no more
+recipes and no more seeds. A run starts only if its expected time still fits, also when
+it repeats a crashed run. If time runs out, the last ablations are left out, and the
+report says so. An ablation without all its seeds isn't scored. Stages 1 to 4 are never
+shortened: stage 1 starts only if the dearest case of stages 1 to 3 fits. The ablations
+run before stage 4, so that every planned comparison is known before the test set is
+opened. Six hours stay free for stage 4. Writing the questions and choosing the hard
+negatives isn't part of this budget. It has its own limit: 26 hours in which its jobs
+hold the card, from the first trial of the writers on 2026-12-22, with all checks and the
+fallback. Two of them stay free for the fallback. If the others are used up before the
+second check has passed, the fallback applies. The report gives the real time.
 
 The **ablations** change one thing in the final recipe. They compare three seeds with
-three seeds on the validation set:
+three seeds on the validation set. The seeds and the stopping epoch are those of the final
+recipe:
 
-1. **Data source:** Arm R against our data, both cut to the same 8,996 pairs and with
-   the same number of hard negatives. This needs six fits. Without equal sizes, it would
-   test the amount of data.
+1. **Data source and mining:** Arm R against our data, with the same number of pairs. A
+   pair counts only if it has a hard negative that the loss doesn't mask. Arm R has 8,090
+   such pairs of 8,994. `embedding.search subset` cuts both sides to the smaller number,
+   with the registered seed. Both use one hard negative, or none if the final recipe has
+   none. The two sides got their negatives in different ways, so this compares data and
+   mining together. It needs six fits.
 2. **Hard negatives:** none. If the final recipe has none, then one.
 3. **Query style:** titles and keywords instead of written questions, for the same
-   records.
+   records. The pairs from people stay as they are. They are 32% to 60% of the
+   set, so this ablation finds only larger effects than the others. In the fallback of
+   section 2, **"People only"** takes its place: only the pairs from people. It shows
+   whether the catalog records help. It can't tell their content from the larger amount
+   of data.
 4. **Length:** 192 tokens.
 
 They can find effects of about 2.5 to 4 points. A smaller difference is reported as "not
@@ -236,22 +377,29 @@ the pairs and the choice of negatives. The report calls it that.
 
 ## 6. Decision
 
-1. The **winner** of the search is the recipe with the best validation score after stage
-   2. After stage 3, it becomes the final recipe if the interval of its lead over the
-      C2-chunk recipe, over three seeds each, is above zero. If not, the C2-chunk recipe
-      is the final one.
+1. The **best new recipe** is the one with the best validation score after stage 2. The
+   C2-chunk recipe doesn't count here. In stage 3, both get three seeds. The best new
+   recipe becomes the final recipe if the interval of its lead over the C2-chunk recipe
+   is above zero. If not, the C2-chunk recipe stays and is the final one.
 2. **"Fine-tuning improves vector search on new questions that language models wrote
    from catalog records and graded"** is the full sentence that the study can support.
    It needs an interval above zero for the final recipe against the base **on the test
    set**. This is the only primary test. The test scores all three seeds in one run,
    because the claim is about the recipe and not about one lucky fit.
-3. Dev, the public check, the baselines and the ablations are secondary. Holm's method
-   corrects them in two groups: comparisons with the base and other baselines, and
-   ablations. If dev and test disagree, the report says so, and the test counts.
+3. All other comparisons are secondary, on every set. Holm's method corrects them in two
+   groups: comparisons with the base and other baselines, and ablations. If dev and test
+   disagree, the report says so, and the test counts. The comparison in stage 3 only
+   chooses the recipe. It supports no claim, so it is in neither group.
 4. **"Fine-tuning improves the product"** needs the end-to-end comparison in
    ThreeMonth03/depositarAI#698. Vector scores never support this sentence. The product
-   candidate is the seed with the median validation score, named before the test set is
-   opened.
+   candidate is the seed of the final recipe with the median validation score in stage
+   3. `embedding/final.toml` names it before the test set is opened.
+
+   That comparison may start after stage 3, before the ablations. The candidate is
+   published first, with its seed and the hash of its 8-bit file. The result stays closed
+   until `embedding/final.toml` is committed, which also lists the ablations that ran. It
+   changes nothing in this study. Its use of the dev questions stands in the report, and
+   its new grades stay out of the dev set of this study.
 
 **How often these rules are wrong.** The simulation assumes 70% agreement between the
 ranking with 5,000 pairs and with all pairs. We don't know the real value; stage 2 shows
@@ -260,15 +408,18 @@ it for five recipes.
 | If in truth ... | then ... |
 | --- | --- |
 | all recipes are equally good | the search replaces the C2-chunk recipe in about 6% of studies |
-| recipes differ by 1 point (standard deviation) | the winner is truly better in 95%, and replaces the C2-chunk recipe in 37% |
-| recipes differ by 2 points | the winner is truly better in 98%, and replaces it in 78% |
+| recipes differ by 1 point (standard deviation) | the best new recipe is truly better in 95%, and replaces the C2-chunk recipe in 37% |
+| recipes differ by 2 points | the best new recipe is truly better in 98%, and replaces it in 78% |
 | fine-tuning doesn't help | the primary test claims a gain in about 3% |
 
 ## 7. The report always contains
 
 - every run, also failed and stopped ones, with its settings and scores;
 - each seed, all ablations and all baselines;
-- the number of ungraded results, and each occasion on which dev or test was read;
+- the steps of each run, because fewer pairs also shorten the schedule, and the number of
+  hard negatives that it really used;
+- the number of ungraded results, and each run on dev and test, from the journals, and
+  the use of dev in ThreeMonth03/depositarAI#698;
 - examples of errors, described without quoting questions;
 - if nothing improves: the upper end of the interval, as "a gain above X points is
   unlikely with this data and budget".
@@ -285,6 +436,7 @@ seeds.
 | Paper | What this protocol takes from it |
 | --- | --- |
 | Bergstra and Bengio, [Random Search for Hyper-Parameter Optimization](https://www.jmlr.org/papers/v13/bergstra12a.html) | Random instead of grid search |
+| McKay et al., [A Comparison of Three Methods for Selecting Values of Input Variables in the Analysis of Output from a Computer Code](https://doi.org/10.1080/00401706.1979.10489755) | Latin hypercube for the 16 recipes |
 | Jamieson and Talwalkar, [Non-stochastic Best Arm Identification and Hyperparameter Optimization](https://arxiv.org/abs/1502.07943) | Successive halving |
 | Karpukhin et al., [Dense Passage Retrieval for Open-Domain Question Answering](https://arxiv.org/abs/2004.04906) | Range for hard negatives and batch size |
 | Wang et al., [Text Embeddings by Weakly-Supervised Contrastive Pre-training](https://arxiv.org/abs/2212.03533) | Range for temperature and learning rate (E5) |
@@ -295,14 +447,17 @@ seeds.
 | Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815) | Intervals; here whole families are resampled |
 | Cormack et al., [Reciprocal rank fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114) | Fusion with BM25 |
 | Kato et al., [A Test Collection for Ad-hoc Dataset Retrieval](https://doi.org/10.1145/3404835.3463261) | The public check (NTCIR Data Search) |
+| Schechter Vera et al., [EmbeddingGemma 2: Unified and Efficient Multimodal Representations](https://arxiv.org/abs/2610.37364) | The base model |
+| Babakhin et al., [Nemotron 3.5 Embed and Rerank: Open State-of-the-Art Models for Multimodal and Multilingual Retrieval](https://arxiv.org/abs/2612.02850) | The larger encoder in the comparison |
+| Microsoft, [model card of harrier-oss-v1-270m](https://huggingface.co/microsoft/harrier-oss-v1-270m), without a paper | The encoder of similar size in the comparison |
 | Bonifacio et al., [InPars: Data Augmentation for Information Retrieval using Large Language Models](https://arxiv.org/abs/2202.05144) | Training questions written by a language model |
 | Dai et al., [Promptagator: Few-shot Dense Retrieval From 8 Examples](https://arxiv.org/abs/2209.11755) | The same |
 | Qu et al., [RocketQA: An Optimized Training Approach to Dense Passage Retrieval for Open-Domain Question Answering](https://arxiv.org/abs/2010.08191) | A reranker removes hard negatives that may be relevant |
 | Gebru et al., [Datasheets for Datasets](https://arxiv.org/abs/1803.09010) | The data card |
 | Mitchell et al., [Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993) | The model card |
 
-In-house method: ranking a dataset by its best chunk, the overlap screens, and the
-grading by two model families.
+In-house method: keeping the least correlated of 1,000 hypercubes, ranking a dataset by
+its best chunk, the overlap screens, and the grading by two model families.
 
 ## Changes
 
@@ -310,9 +465,21 @@ grading by two model families.
 | --- | --- | --- |
 | 2026-12-22 | The public check, the rule for languages, the rule for personal data and the separate limit for data work were added. | The plan for the training data showed that they were missing. No new score existed yet. |
 | 2026-12-22 | MRR@10 and success@10 were defined in section 3. | They were only named. No new score existed. |
-| 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, for the registered files, and for the single test run. | A review of the scoring program showed that they were open. No new score existed. |
+| 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, for the registered files, and for the test run and its steps. | A review of the scoring program showed that they were open. No new score existed. |
 | 2026-12-22 | Four questions were removed from the validation set (section 1). The report gives the fused result for questions with and without a word of the title. | They repeated two test families. The first grades showed how much the fusion depends on the way the questions were written. BM25, the base, C1 and the C2-chunk model had scores on this set; no recipe of the second round had one. |
+| 2026-12-22 | The 16 recipes are drawn as a Latin hypercube. The C2-chunk recipe, the query limit and the cuts of the training data are written down. | A first plain draw tied the batch size to the learning rate. The other points were open. No new score existed yet. |
+| 2026-12-22 | The results of each stage are graded before the stage is scored, with the written guide of the first round. | Without a grade, a recipe that finds new relevant datasets would lose points in the search. No new score existed yet. |
 | 2026-12-22 | The check of the written questions got rules for the sample, for judges who disagree, and for a failure. | They were open. The questions of the full set weren't written yet, and no new score existed. |
 | 2026-12-22 | The model writes questions only in the language of the record. Questions in another language come from people: MKQA, and the names of Wikipedia articles in two languages. | In the trial and the pilot, both judges found 7 of 27 accepted questions in another language bad, but 2 of 84 in the same language. |
 | 2026-12-22 | Hard negatives have the language of the right document, not of the query. | For questions about a document in another language, the old rule would teach the model to avoid documents in the language of the question. For all other pairs, both rules are the same. |
+| 2026-12-23 | The baselines in full precision are scored on dev only. The settings of the projection and of the 8-bit export are written down. | They were open. No score of the second round existed yet. |
+| 2026-12-23 | The first look at the test set fixes `final.toml`, not only the score. The grades aren't in that file any more. The rules for questions without a relevant dataset, for p-values, for the rehearsal and for the pool are written down. | A review of the program for stage 4 showed that the rankings could still have changed the plan, and that these rules were open. No score of the second round existed yet. |
+| 2026-12-23 | The steps of the test run say where the results, the journals and the grades are, what the pool has, and what is kept (section 3). Section 1 says how a third judgment settles a difference, and which words of a title don't count. | The keeper read the text before the first rehearsal and found these points open. No score of the second round existed yet. |
 | 2026-12-23 | More records were drawn from DataCite and Data.gov: at most 1,300 and 80 for each publisher, before 950 and 60. All records drawn before stay. | Fewer queries than expected passed the filters, so only 1,468 came from a later part of a long record. The plan needs 1,500. No check of the queries had started, and no recipe of the second round had a score. |
+| 2026-12-23 | **The first check of the written questions failed:** 31 of 200 were bad, and at most 11 are allowed. Claude found 18 bad, Codex 31, and 17 were bad for both. Kappa is 0.65. The filters now change once, for all questions: a wider rule against questions that talk about "this data", and a stronger check in which the model compares the question with the record. A new sample of 200 decides, with the same judges, the same counting and the same limit. The 200 judged records leave the set. | In the pilot, both judges found none of 64 questions bad. That number was too good, because the limit of the automatic check had been set on the same questions. No training run had used the set, and no recipe of the second round had a score. |
+| 2026-12-23 | The set may be smaller: at least 10,000 pairs, 1,000 of them with a later part of a record. The plan had up to 15,000 and at least 1,500. The limit for the data work rises from 16 to 26 hours. | The stricter filters accept fewer questions, and checking them takes time. A smaller set with better questions is preferred to new questions. The decision was made after the first check and before the second one. |
+| 2026-12-23 | The ablation of the data source counts only pairs with a hard negative that the loss doesn't mask, and cuts both sides to the same number. Arm R has 8,994 pairs instead of 8,996, and its file is registered. | In 904 pairs of Arm R, the loss masks the negative because it may be relevant. In 850 of them, it belongs to the same article as the right passage. Without this rule, Arm R would train with fewer hard negatives than our side. The product refuses two questions of Arm R. The number of our pairs wasn't known yet. |
+| 2026-12-23 | The fallback for a second failed check is fixed. Hours that become free buy no more recipes and no more seeds. | The first check had failed, and the second one had no result yet. So this choice can't depend on it. No training run had used the set, and no recipe of the second round had a score. |
+| 2026-12-23 | ThreeMonth03/depositarAI#698 may start after stage 3, under the conditions of section 6. | After stage 3, the recipe, the stopping point and the product candidate are fixed, and the ablations choose nothing. The conditions keep its result out of the rest of this study. No recipe of the second round had a score. |
+| 2026-12-23 | If the second check passes, the study goes on with at least 8,000 pairs. With fewer, the fallback applies. The target for the data work stays at 10,000. | The protocol didn't say what happens between a passed check and 10,000 pairs. Pairs that passed the check are worth more than titles used as queries. With 8,000 pairs, at least 3,166 are written questions about our kind of data. The second check had no result yet, and no recipe of the second round had a score. |
+| 2026-12-23 | Written down: what is fixed before the judging, a failed check of the hard negatives, the screens as the last step, the clock of the 26 hours, and the file names of the test run. The goal of 1,000 later parts replaces the 1,500 of an earlier row. | A review of this page found these points open. The second check had no result yet, and no recipe of the second round had a score. |

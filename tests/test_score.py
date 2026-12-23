@@ -4,7 +4,6 @@ import contextlib
 import io
 import json
 import math
-import os
 import random
 import tempfile
 import unittest
@@ -13,6 +12,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from embedding import holm as program
 from embedding import inputs, score
 from embedding.artifacts import jsonl, private_directory, sha256
 from embedding.bm25 import BM25, records, tokens
@@ -40,9 +40,6 @@ b = 0.75
 fields = { title = 3.0, notes = 1.0, tags = 2.0, resources = 1.5 }
 [fusion]
 constant = 60
-[search]
-fit_seeds = [1, 2]
-[baselines.base]
 """
 
 
@@ -230,33 +227,44 @@ class CorrectionTests(unittest.TestCase):
             np.testing.assert_allclose(holm(raw), expected)
 
     def test_a_group_spans_several_files(self):
-        groups = {
-            "primary": {"test.json": [["base", "new"]]},
-            "baselines": {
-                "test.json": [["base", "bm25"]],
-                "dev.json": [["base", "new"]],
+        final = {
+            "search": {},
+            "results": {"test.json": "test", "dev.json": "dev"},
+            "groups": {
+                "primary": {"test.json": [["base", "new"]]},
+                "baselines": {
+                    "test.json": [["base", "bm25"]],
+                    "dev.json": [["base", "new"]],
+                },
             },
         }
         values = {"n": 9, "families": 3, "delta": 0.1, "interval_95": [0, 1]}
 
-        def write(name, descriptive=False, **tests):
-            rows = [
-                {"a": "base", "b": b, "p": p, **values}
-                for b, p in tests.items()
-            ]
-            result = {"descriptive": descriptive, "comparisons": rows}
-            (folder / name).write_text(json.dumps(result))
+        def write(name, *tests, **changes):
+            result = {
+                "descriptive": False,
+                "final_sha256": sha256(program.FINAL),
+                "set": {"split": name.removesuffix(".json"), "sha256": {}},
+                "comparisons": [
+                    {"a": "base", "b": b, "p": p, **values} for b, p in tests
+                ],
+            }
+            (folder / name).write_text(json.dumps({**result, **changes}))
 
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
-            write("test.json", new=0.001, bm25=0.03)
+            change = patch.object(program, "FINAL", folder / "final.toml")
+            change.start()
+            self.addCleanup(change.stop)
+            program.FINAL.write_text("")
+            write("test.json", ("new", 0.001), ("bm25", 0.03))
             with self.assertRaisesRegex(FileNotFoundError, "dev.json"):
-                list(correct(groups, folder))
-            write("dev.json", new=0.04)
+                list(correct(final, folder))
+            write("dev.json", ("new", 0.04))
             self.assertEqual(
                 [
                     (line["group"], line["result"], line["b"], line["p_holm"])
-                    for line in correct(groups, folder)
+                    for line in correct(final, folder)
                 ],
                 [
                     ("primary", "test.json", "new", 0.001),
@@ -264,17 +272,43 @@ class CorrectionTests(unittest.TestCase):
                     ("baselines", "dev.json", "new", 0.06),
                 ],
             )
-            for reason, wrong in (
-                ("listed", {}),
-                ("listed", {"new": 0.04, "other": 0.5}),
-                ("descriptive", {"new": 0.04, "descriptive": True}),
+            new = ("new", 0.04)
+            for reason, tests, changes in (
+                ("listed", [], {}),
+                ("listed", [new, ("other", 0.5)], {}),
+                ("listed", [new, new], {}),
+                ("for the set dev", [new], {"descriptive": True}),
+                ("for the set dev", [new], {"set": {"split": "test"}}),
+                ("another final.toml", [new], {"final_sha256": "0"}),
             ):
-                write("dev.json", **wrong)
+                write("dev.json", *tests, **changes)
                 with (
-                    self.subTest(wrong=wrong),
+                    self.subTest(tests=tests, changes=changes),
                     self.assertRaisesRegex(ValueError, f"dev.json.*{reason}"),
                 ):
-                    list(correct(groups, folder))
+                    list(correct(final, folder))
+            # The scores of the search are older than final.toml.
+            write("dev.json", new, final_sha256=None)
+            final["search"]["dev.json"] = sha256(folder / "dev.json")
+            self.assertEqual(len(list(correct(final, folder))), 3)
+            write("dev.json", new)
+            with self.assertRaisesRegex(ValueError, "another final.toml"):
+                list(correct(final, folder))
+            final["search"] = {}
+            # A value that isn't defined still counts as a test.
+            write("dev.json", ("new", None))
+            *_, last = correct(final, folder)
+            self.assertEqual((last["p"], last["p_holm"]), (None, 1))
+            other = {"split": "dev", "sha256": {"qrels": "0"}}
+            final["results"]["again.json"] = "dev"
+            write("again.json", set=other)
+            with self.assertRaisesRegex(ValueError, "other grades"):
+                list(correct(final, folder))
+            del final["results"]["again.json"]
+            write("dev.json", new, new)
+            final["groups"]["again"] = {"dev.json": [["base", "new"]]}
+            with self.assertRaisesRegex(ValueError, "listed"):
+                list(correct(final, folder))
 
 
 class ProgramTests(unittest.TestCase):
@@ -286,15 +320,9 @@ class ProgramTests(unittest.TestCase):
         self.folder = Path(temporary.name)
         self.output = self.folder / "out.json"
         self.rankings = self.folder / "rankings.jsonl"
-        self.home = self.folder / "home"
-        self.home.mkdir()
-        for change in (
-            patch.dict(os.environ, HOME=str(self.home)),
-            patch.object(score, "SETTINGS", self.folder / "round2.toml"),
-            patch.object(score, "FINAL", self.folder / "final.toml"),
-        ):
-            change.start()
-            self.addCleanup(change.stop)
+        change = patch.object(score, "SETTINGS", self.folder / "round2.toml")
+        change.start()
+        self.addCleanup(change.stop)
         self.corpus = {
             "datasets": [
                 {"id": "a", "title": "Rain", "chunks": [0]},
@@ -354,10 +382,13 @@ class ProgramTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         path.chmod(0o600)
 
-    def arm(self, name, recipe, documents, queries, seed=0, **receipt):
+    def arm(
+        self, name, recipe, documents, queries, seed=0, prompt=None, **receipt
+    ):
+        questions = [{"text": "rain"}, {"text": "風"}]
         texts = {
             "documents": document_texts(self.corpus)[0],
-            "queries": query_texts([{"text": "rain"}, {"text": "風"}]),
+            "queries": query_texts(questions, prompt),
         }
         for kind, vectors in (("documents", documents), ("queries", queries)):
             path = self.folder / f"{name}-{kind}.npy"
@@ -366,13 +397,16 @@ class ProgramTests(unittest.TestCase):
                 "inputs_sha256": digest(texts[kind]),
                 "vectors_sha256": sha256(path),
                 "weights_sha256": name,
-                "tokenizer_sha256": "t",
+                "vocabulary_sha256": "t",
                 "format": "fp32",
                 "batch": 32,
                 **receipt,
             }
             self.write(f"{name}-{kind}.receipt.jsonl", record)
-        self.arms = {**getattr(self, "arms", {}), name: (recipe, seed)}
+        lines = [f'recipe = "{recipe}"', f"seed = {seed}"]
+        if prompt:
+            lines.append(f"query_prompt = {json.dumps(prompt)}")
+        self.arms = {**getattr(self, "arms", {}), name: lines}
 
     def run_score(self, *options, comparisons=(("base", "new"),)):
         lines = [
@@ -385,12 +419,11 @@ class ProgramTests(unittest.TestCase):
             'metadata = "metadata.json"',
             f"comparisons = {json.dumps(comparisons)}",
         ]
-        for name, (recipe, seed) in self.arms.items():
+        for name, fit in self.arms.items():
             lines += [
                 "[[arm]]",
                 f'name = "{name}"',
-                f'recipe = "{recipe}"',
-                f"seed = {seed}",
+                *fit,
                 f'documents = "{name}-documents.npy"',
                 f'queries = "{name}-queries.npy"',
             ]
@@ -464,6 +497,11 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertTrue(result["descriptive"])
         self.assertEqual(result["arms"]["s1"]["ungraded_top10"], 3)
+        self.assertIsNone(result["rankings_sha256"])
+        _, result, _ = self.run_score(
+            "--allow-ungraded", "--rankings", str(self.rankings)
+        )
+        self.assertEqual(result["rankings_sha256"], sha256(self.rankings))
 
     def test_a_set_without_a_relevant_result_has_no_difference(self):
         keys = "q1/1", "q2/1"
@@ -524,17 +562,20 @@ class ProgramTests(unittest.TestCase):
         return ids
 
     def test_no_ungraded_result_moves_up_for_an_undecided_one(self):
-        ids = self.rank_in_order(13)
+        ids = self.rank_in_order(16)
+        undecided = {"q1/1": ["d00", "d01", "d12"], "q2/1": ["d00"]}
         self.write(
-            "undecidable.json", {"turns": {"q1/1": {"undecidable": ["d00"]}}}
+            "undecidable.json",
+            {"turns": {k: {"undecidable": v} for k, v in undecided.items()}},
         )
-        # In q1, d10 has no grade. The relevant d11 takes the place of d00,
-        # so d12 stays below the top ten and isn't counted.
+        # In q1, d11 and the relevant d13 take the two free places. Of the
+        # results without a grade, d10 is passed, and d14 stays below both.
+        # In q2, no graded dataset is left for the free place.
         self.write(
             "grades.qrels",
-            "".join(f"q1/1 0 {key} 0\n" for key in ids[1:10])
-            + "q1/1 0 d11 1\n"
-            + "".join(f"q2/1 0 {key} 0\n" for key in ids),
+            "".join(f"q1/1 0 {key} 0\n" for key in [*ids[2:10], "d11", "d15"])
+            + "q1/1 0 d13 1\n"
+            + "".join(f"q2/1 0 {key} 0\n" for key in ids[1:10]),
         )
         status, result, _ = self.run_score(comparisons=())
         self.assertEqual(status, 0)
@@ -656,139 +697,21 @@ class ProgramTests(unittest.TestCase):
             "no arm has the recipe typo", comparisons=(("base", "typo"),)
         )
 
-    def prepare_test_run(self, seeds=(1, 2), **receipt):
-        """Register the files of the fixture as the test run."""
-        served = {"format": "q8_0", "batch": 1, **receipt}
-        axes = np.eye(3, dtype=np.float32)
-        self.arms = {}
-        self.arm("base", "base", axes, axes[[1, 0]], **served)
-        for seed in seeds:
-            self.arm(
-                f"s{seed}", "new", axes, axes[[0, seed % 2]], seed, **served
-            )
+    def test_another_program_opens_the_test_set(self):
         self.register("test")
-        self.write_final()
+        self.assert_refused("only embedding.finals")
 
-    def write_final(self, groups=None):
-        """Write the hashes of all files, and the arms of the next run."""
-        files = {
-            "settings": "round2.toml",
-            "questions": "questions.json",
-            "qrels": "grades.qrels",
-            "undecidable": "undecidable.json",
-            "corpus": "corpus.json",
-            "metadata": "metadata.json",
-        }
-        lines = ["[test.sha256]"]
-        for name, file in files.items():
-            lines.append(f'{name} = "{sha256(self.folder / file)}"')
-        for name, (recipe, seed) in self.arms.items():
-            lines += ["[[test.arm]]", f'recipe = "{recipe}"', f"seed = {seed}"]
-            lines.append(f'weights_sha256 = "{name}"')
-        lines += groups or [
-            "[groups.primary]",
-            '"out.json" = [["base", "new"]]',
-        ]
-        self.write("final.toml", "\n".join(lines))
+    def test_an_arm_can_name_the_model_that_it_must_be(self):
+        for field in ("weights_sha256", "vocabulary_sha256", "format"):
+            lines = self.arms["s1"]
+            self.arms["s1"] = [*lines, f'{field} = "other"']
+            with self.subTest(field=field):
+                self.assert_refused("s1 mixes two models")
+            self.arms["s1"] = lines
 
-    def test_the_test_set_is_scored_once(self):
-        self.prepare_test_run()
-        status, result, _ = self.run_score("--rankings", str(self.rankings))
-        self.assertEqual(status, 0)
-        self.assertEqual(result["set"]["split"], "test")
-        self.assertFalse(result["descriptive"])
-        (record,) = self.home.glob("*/*.json")
-        run = json.loads(record.read_text())
-        self.assertEqual(run["final_sha256"], sha256(score.FINAL))
-        self.assertEqual(run["arms"]["s2"]["seed"], 2)
-        self.rankings.unlink()
-        self.assert_refused("already scored")
-        # A second run that began at the same time can't replace the record.
-        with patch.object(Path, "exists", return_value=False):
-            with self.assertRaises(FileExistsError):
-                self.run_score()
-        # Another file with the same questions is still the test set.
-        self.write_questions("dev")
-        self.write_final()
-        self.assert_refused("already scored")
-
-    def test_a_test_run_must_equal_the_registered_one(self):
-        self.prepare_test_run()
-        path = self.folder
-        grades = (path / "grades.qrels").read_text().replace("b 2", "b 1")
-        undecided = json.loads((path / "undecidable.json").read_text())
-        record = {"id": "a", "title": "Rain", "notes": "wind"}
-        self.questions[0]["family_id"] = self.questions[1]["family_id"]
-        for file, reason, value in (
-            ("questions.json", "questions", {"split": "dev"}),
-            ("grades.qrels", "qrels", grades),
-            ("undecidable.json", "undecidable", {**undecided, "date": 1}),
-            ("corpus.json", "corpus", {**self.corpus, "date": 1}),
-            (
-                "metadata.json",
-                "metadata",
-                [{**record, "tags": [], "resources": []}],
-            ),
-        ):
-            before = (path / file).read_text()
-            if file == "questions.json":
-                value = {**value, "cases": self.questions}
-            self.write(file, value)
-            with self.subTest(changed=file):
-                self.assert_refused(f"run: {reason}$")
-            self.write(file, before)
-        for reason, options, comparisons in (
-            ("--allow-ungraded", ["--allow-ungraded"], [("base", "new")]),
-            ("comparisons", [], [("base", "bm25")]),
-            ("comparisons", [], []),
-        ):
-            with self.subTest(reason=reason, comparisons=comparisons):
-                self.assert_refused(
-                    f"run: {reason}$", *options, comparisons=comparisons
-                )
-        self.output = self.folder / "other.json"
-        self.assert_refused("run: comparisons$")
-
-    def test_a_test_run_needs_the_registered_checkpoints(self):
-        self.prepare_test_run()
-        registered = score.FINAL.read_text()
-        self.prepare_test_run(format="fp32")
-        self.assert_refused("run: arms$")
-        for seeds in ((1,), (1, 2, 3)):
-            self.prepare_test_run(seeds)
-            with self.subTest(seeds=seeds):
-                # Here, final.toml names the same wrong seeds.
-                self.assert_refused("run: seeds$")
-                self.write("final.toml", registered)
-                self.assert_refused("run: arms, seeds$")
-        self.prepare_test_run()
-        self.arm(
-            "c1", "base", np.eye(3), np.eye(3)[[0, 1]], format="q8_0", batch=1
-        )
-        self.write_final()
-        self.assert_refused("run: seeds$")
-
-    def test_an_ungraded_test_set_gives_rankings_but_no_record(self):
-        self.prepare_test_run()
-        self.write("grades.qrels", "")
-        status, result, _ = self.run_score("--rankings", str(self.rankings))
-        self.assertEqual((status, result), (3, None))
-        self.assertEqual(len(list(jsonl(self.rankings))), 2)
-        self.assertEqual(list(self.home.iterdir()), [])
-        # The rankings need the registered checkpoints, too.
-        self.rankings.unlink()
-        axes = np.eye(3, dtype=np.float32)
-        served = {"format": "q8_0", "batch": 1, "weights_sha256": "other"}
-        self.arm("s2", "new", axes, axes[[0, 0]], seed=2, **served)
-        self.assert_refused("run: arms$")
-
-    def test_an_error_while_scoring_leaves_no_record(self):
-        self.prepare_test_run()
-        with patch("embedding.score.means", side_effect=ZeroDivisionError):
-            with self.assertRaises(ZeroDivisionError):
-                self.run_score()
-        self.assertEqual(list(self.home.iterdir()), [])
-        self.assertEqual(self.run_score()[0], 0)
+    def test_a_grade_needs_a_dataset_of_the_catalog(self):
+        self.write("grades.qrels", "q1/1 0 a 2\nq1/1 0 d 2\n")
+        self.assert_refused("outside of the catalog")
 
     def test_refuses_an_output_in_a_checkout(self):
         (self.folder / ".git").write_text("gitdir: elsewhere")
