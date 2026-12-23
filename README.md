@@ -133,6 +133,15 @@ Two files say what a run must be:
   can score the test set, and it does so once. The
   [protocol](docs/PROTOCOL.md#3-metrics) describes the steps.
 
+Two more programs belong to the grading and to the report:
+
+- `embedding.pool` packs all results without a grade for the judges, in random order.
+  It adds the dataset that each question was written for, and some pairs that already
+  have a grade. The packets don't show which system found a result.
+- `embedding.title_words` splits the Chinese and mixed questions into two groups: those
+  that share a word with the title they ask for, and those that don't. It gives the
+  means of each group, but only if its means for all questions equal the scored result.
+
 The programs of the first round that built the chunk training set and scored the
 models are only at the tag. The
 [C2-chunk report](reports/embedding-c2-chunk.md#reproduction) lists their steps.
