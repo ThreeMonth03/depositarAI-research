@@ -90,7 +90,7 @@ def main():
                 "most_tokens": MOST_TOKENS,
                 "inputs_sha256": sha256(args.inputs),
                 "weights_sha256": sha256(args.weights),
-                "tokenizer_sha256": sha256(args.base / "tokenizer.json"),
+                "vocabulary_sha256": sha256(args.base / "tokenizer.json"),
                 "vectors_sha256": sha256(args.output),
                 "rows": len(texts),
             }

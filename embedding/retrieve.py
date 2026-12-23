@@ -249,7 +249,7 @@ def main():
                 "batch": args.batch,
                 "inputs_sha256": sha256(args.inputs),
                 "weights_sha256": sha256(args.weights),
-                "tokenizer_sha256": sha256(args.tokenizer),
+                "vocabulary_sha256": sha256(args.tokenizer),
                 "vectors_sha256": sha256(args.output),
                 "rows": len(texts),
                 **timing,
