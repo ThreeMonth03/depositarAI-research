@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from email.message import Message
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
@@ -184,8 +185,10 @@ class Reranker:
     def __init__(self, _):
         pass
 
-    def scores(self, query, texts):
-        return [10.0, *(0.0 for _ in list(texts)[1:])]
+    def scores(self, rows):
+        # The right document is the first one of each query.
+        queries = [None, *(query for query, _ in rows)]
+        return [10.0 if a != b else 0.0 for a, b in pairwise(queries)]
 
 
 def run(step, *args):

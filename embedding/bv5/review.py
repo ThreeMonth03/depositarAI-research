@@ -114,7 +114,7 @@ def main():
         if args.step == "score":
             reranker = Reranker(args.input)
             for row, question in rows:
-                score = reranker.scores(question, [full(row)])[0]
+                score = reranker.scores([(question, full(row))])[0]
                 save(row, "score", round(score, 3))
         else:
             chosen = best(jsonl(args.input))

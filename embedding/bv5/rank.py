@@ -9,6 +9,7 @@ later remove the ones that may be real answers, as in RocketQA
 import argparse
 import json
 from collections import defaultdict
+from itertools import batched, islice
 from pathlib import Path
 
 from embedding.artifacts import jsonl, sha256
@@ -101,18 +102,28 @@ class Reranker:
             .to("cuda")
         )
 
-    def scores(self, query, texts):
+    def scores(self, rows):
+        """Score pairs of a query and a text. Similar lengths go together."""
         import torch
 
-        tokens = self.tokenizer(
-            [f"question:{query} \n \n passage:{text}" for text in texts],
-            padding=True,
-            truncation=True,
-            max_length=TOKENS,
-            return_tensors="pt",
-        ).to("cuda")
-        with torch.inference_mode():
-            return self.model(**tokens).logits.reshape(-1).tolist()
+        texts = [
+            f"question:{query} \n \n passage:{text}" for query, text in rows
+        ]
+        scores = [0.0] * len(texts)
+        order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+        for part in batched(order, 16):
+            tokens = self.tokenizer(
+                [texts[i] for i in part],
+                padding=True,
+                truncation=True,
+                max_length=TOKENS,
+                return_tensors="pt",
+            ).to("cuda")
+            with torch.inference_mode():
+                found = self.model(**tokens).logits.reshape(-1).tolist()
+            for index, score in zip(part, found, strict=True):
+                scores[index] = score
+        return scores
 
 
 def main():
@@ -134,26 +145,33 @@ def main():
     with args.output.open("w", encoding="utf-8") as stream:
         for name, group in pairs.items():
             pool = pools[name]
-            for pair, found in candidates(group, pool, encoder):
-                chosen = list(dict.fromkeys(found["bm25"] + found["dense"]))
-                docs = [pair["document"], *(pool[i] for i in chosen)]
-                scores = reranker.scores(pair["query"], map(full, docs))
-                item = {
-                    "id": pair["id"],
-                    "positive": round(scores[0], 3),
-                    "candidates": [
-                        {
-                            "key": pool[index]["key"],
-                            "bm25": index in found["bm25"],
-                            "dense": index in found["dense"],
-                            "score": round(score, 3),
-                        }
-                        for index, score in zip(
-                            chosen, scores[1:], strict=True
-                        )
-                    ],
-                }
-                print(json.dumps(item), file=stream, flush=True)
+            for part in batched(candidates(group, pool, encoder), 64):
+                lists, rows = [], []
+                for pair, found in part:
+                    chosen = dict.fromkeys(found["bm25"] + found["dense"])
+                    lists.append(list(chosen))
+                    docs = [pair["document"], *(pool[i] for i in chosen)]
+                    rows += [(pair["query"], full(doc)) for doc in docs]
+                scores = iter(reranker.scores(rows))
+                for (pair, found), chosen in zip(part, lists, strict=True):
+                    item = {
+                        "id": pair["id"],
+                        "positive": round(next(scores), 3),
+                        "candidates": [
+                            {
+                                "key": pool[index]["key"],
+                                "bm25": index in found["bm25"],
+                                "dense": index in found["dense"],
+                                "score": round(score, 3),
+                            }
+                            for index, score in zip(
+                                chosen,
+                                islice(scores, len(chosen)),
+                                strict=True,
+                            )
+                        ],
+                    }
+                    print(json.dumps(item), file=stream, flush=True)
 
 
 if __name__ == "__main__":
