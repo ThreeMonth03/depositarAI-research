@@ -57,7 +57,7 @@ from statistics import correlation, median
 from embedding.artifacts import sha256
 from embedding.inputs import load_questions, question_hash, read_json
 from embedding.score import load_undecidable
-from embedding.train import FIXED
+from embedding.train import FIXED, draw_negatives, known_documents
 
 SPEC = Path(__file__).with_name("round2.toml")
 REPO = Path(__file__).parents[1]
@@ -155,12 +155,18 @@ def draw(seed, space, count=16):
 def subset(source, count, seed, output, with_negative=False):
     """Write a random part of a training file, in its old order.
 
-    Each group of source and language keeps its share.
+    Each group of source and language keeps its share. A hard negative that
+    the loss would mask doesn't count as one.
     """
     lines = source.read_text(encoding="utf-8").splitlines(keepends=True)
-    rows = list(enumerate(map(json.loads, lines)))
+    rows = list(map(json.loads, lines))
     if with_negative:
-        rows = [item for item in rows if item[1]["negatives"]]
+        rows = draw_negatives(rows, known_documents(rows), 1, seed)
+    rows = [
+        (index, row)
+        for index, row in enumerate(rows)
+        if row["negatives"] or not with_negative
+    ]
     if count > len(rows):
         raise ValueError(f"only {len(rows)} rows for a part of {count}")
     rng = random.Random(seed)

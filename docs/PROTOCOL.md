@@ -83,15 +83,20 @@ the validation set, nDCG@10 is:
 | No important word of the title | 76 | 8.2 | 48.8 | 28.3 |
 | At least one | 67 | 83.2 | 90.3 | 90.7 |
 
-A program forms the groups. It compares pairs of Han characters and Latin words of three
-or more letters, and ignores those in more than 3% of all titles.
+`embedding.title_words` forms the groups. It compares pairs of Han characters and Latin
+words of three or more letters. It ignores those in more than 3% of all titles, and a
+short list of English words such as "the" and "data", which stands in
+`embedding/title_words.py`.
 
 **Who grades.** The top ten results of all compared systems, by vector search and after
 fusion, are pooled and shuffled. They are graded before a score is shown. One Claude and
 one Codex judge grade each pair (0, 1 or 2) without seeing the system or the other
-grade. A third judgment settles differences. The report gives the agreement. **No person
-has graded the questions of this study, and every report says so.** Agreement between
-two models shows that the grades are consistent, not that they are right.
+grade. If they differ, there is a third judgment, and the grade that two of three give
+counts. For 0, 1 and 2 it is 1. If one judge can't decide and the other two differ, the
+lower grade counts. If two of three can't decide, the result stays undecided. The report
+gives the agreement. **No person has graded the questions of this study, and every
+report says so.** Agreement between two models shows that the grades are consistent, not
+that they are right.
 
 The judges use the [written guide](../embedding/judge-guide.zh-TW.md) of the first round
 without a change. After each stage of the search, the new top-ten results are graded
@@ -123,10 +128,53 @@ have seen this collection before; we can't check that.
 - No text contains the name of a contact person, an e-mail address or a phone number.
 - Most queries for catalog records are whole sentences. A local open-weight model writes
   them from the record and may not copy the title. Before they are used, two blind
-  judges check 200 random pairs. The set is used only if at most 11 are bad: then the
-  upper end of the 95% interval is below 10%.
-- Hard negatives have the language of the query. A pair that may in truth be relevant is
-  dropped, and the error rate is measured on a new blind sample.
+  judges check 200 random pairs. The set is used only if at most 11 are bad (5.5%): then
+  the upper end of the 95% interval (Wilson) is below 10%.
+- **Fixed before the judges see a question,** in a public comment in #26: the commit of
+  the filters, the writing model with its hash, the seed of the draw, and the hashes of
+  the instruction, the thresholds, the judges' rubric and the file from which the sample
+  is drawn.
+- **The sample** is drawn with a fixed seed from the written questions alone, after all
+  filters. Questions that people wrote aren't in it, because they would hide errors of
+  the model. It has no record that a judge saw before.
+- **How the judges count.** One judge is a Claude agent, the other a Codex run. Neither
+  sees the other's verdicts or the values of the filters. A pair is bad if both say so,
+  and good if both say so. If they disagree, a third judge decides: a new Codex run,
+  because Codex was the stricter judge in the trial. It gets the disputed pairs mixed
+  with as many undisputed ones, and isn't told which are which. A pair without a verdict
+  is bad. The report gives the result, the count of each judge, their agreement and
+  Cohen's kappa. The check of the hard negatives uses the same rule and the same limit.
+- **If the check fails,** no pair is repaired or removed by hand. A rule may change once,
+  for all questions, and a new sample is drawn. The report gives both results. After a
+  second failure, no written question is used, and the fallback applies.
+- **If the check of the hard negatives fails,** the limit for their score may change once,
+  from 8 to 12 points below the right document. After a second failure, all recipes and
+  both sides of the comparison with Arm R train without hard negatives, and the ablation
+  "Hard negatives" is left out.
+- **The screens** against all question sets run last, on Arm R and on the finished file:
+  after the last change of a query or a hard negative, also in the fallback. A row that
+  they find is removed and not replaced. All sizes of our set count after them.
+- **Later parts.** At least 1,000 queries should belong to a later part of a long record:
+  any part after the first one, as the product splits it. If there are fewer, the report
+  says so.
+- **If the second check passes** and at least 8,000 pairs remain, the study goes on with
+  them. With fewer than 8,000, the fallback applies. The number counts the whole set,
+  with the pairs from people.
+- **The fallback** was fixed before the second check had a result. The set is then the
+  pairs from people and the catalog records with their own titles or keywords as
+  queries. The ablation "Query style" already planned such queries. No model writes
+  them, but they aren't whole sentences. The sources, quotas, screens and limits for the
+  size stay the same. The hard negatives are chosen again for these queries, with the
+  same rule and the same check. The report names the weakness of such a pair: the title
+  also stands in its own document, so the pair is easy. It also gives both checks with
+  their numbers and intervals. The first one found 31 of 200 bad, with a 95% interval
+  from 11% to 21%.
+- **Verdicts never select, drop or change a single pair.** Those of the trial and the
+  pilot set four rules: the choice of the writer, the limit of the automatic check, the
+  rule against copied titles, and the decision not to let the model write questions in
+  another language than the record. The 180 records that were judged there are left out.
+- Hard negatives have the language of the right document. A pair that may in truth be
+  relevant is dropped, and the error rate is measured on a new blind sample.
 - Queries and documents go through the same text functions as in the product.
 - Each document names its family. In training, no document counts as a negative if it may
   be relevant, or if it has the family or the text of such a document, whatever its title
@@ -184,25 +232,41 @@ the keeper and the encryption help.
    comparisons with their group for Holm's method.
 2. The dev set and the public check are scored. `embedding.finals run` is the command
    for every set. It stops once for the missing grades. The two dev results get one
-   pool, so both use the same grades.
+   pool, so both use the same grades. The dev set (`dev.json` with the questions,
+   `dev.qrels` and `dev.undecidable.json` with the grades) moves to a permanent private
+   folder. The hash of its questions stays the registered one.
 3. The keeper does a full rehearsal in another clone. In its `embedding/round2.toml`,
    the validation set has the name "test". Its `embedding/final.toml` has the hashes of
    this file and of the validation questions. All else stays: the commands, the models
    and the comparisons. Dev and the public check are scored there again, because a
-   result belongs to one `final.toml`. The scoring and `embedding.holm` must finish. A
-   journal belongs to the hash of its questions, so the rehearsal has its own.
-4. The keeper decrypts the test set and starts the run. The program goes on only if
-   `final.toml` is committed and all other results of the report exist. Before it
-   encodes a question, it writes the time, the commit and the hash of `final.toml` into
-   the journal. From then on, it accepts no other `final.toml`. It writes the rankings
-   and stops.
-5. From the rankings, a program of the keeper builds the pool for the judges: the top
-   ten of all systems, each pair once, mixed with some that already have a grade, in
-   random order. It hides the system and the rank. The keeper adds the new grades to the
-   grade file. The result will have the hash of that file.
+   result belongs to one `final.toml`. The rehearsal reads a copy of the validation set,
+   and pairs without a grade are graded in that copy. Each try has a new output folder,
+   with a copy of `stage-5.json` if `final.toml` lists it, and a new home folder
+   (`HOME`) for the journals. So it can be repeated after a fix. The scoring and
+   `embedding.holm` must finish. The journals of all tries are kept, because the report
+   lists each run on dev.
+4. The keeper makes a private folder for the test run and copies all other results that
+   `final.toml` lists into it. The program looks for them next to `test.json`. Then the
+   keeper decrypts the test set and starts the run. The program goes on only if
+   `final.toml` is committed and all of these results exist. Before it encodes a
+   question, it writes the time, the commit and the hash of `final.toml` into the
+   journal. From then on, it accepts no other `final.toml`. It writes the rankings and
+   stops.
+5. From the rankings, `embedding.pool` builds the pool for the judges: the top ten of
+   all systems and, as in the validation set, the dataset that each question was written
+   for. Each pair is there once. For ten new pairs, there is one of the validation set
+   that already has a grade, because the test set has none. The order is random. The
+   judges don't see the system, the rank or an older grade. The keeper adds the new
+   grades to the grade file. The result will have the hashes of that file and of the
+   rankings.
 6. The same command now scores the test set, once. A repeated command only prints this
-   result. Then the keeper deletes the plain copy and the folder of the run. That folder
-   has the prompted questions, their vectors, the logs and the rankings.
+   result. It has only means, intervals and counts, so it is kept next to the other
+   results. Before anything is deleted, `embedding.title_words` computes the fused
+   result for the two groups of section 1, from the questions, the rankings and the
+   grades. It stops if its means for all questions aren't those of `test.json`. The
+   rankings and the grades are then kept encrypted. The keeper deletes the plain copy,
+   the folder of the run and the folder of the grading. The last two have the questions,
+   too.
 
 A run that crashed goes on with the same command. The program compares all files with
 `final.toml` before it encodes a question, and the vectors again before it scores. Each
@@ -275,25 +339,36 @@ The total is about 104 hours. With two hard negatives in the final recipe it is 
 126 hours, and the last ablations don't fit.
 
 **Budget: 110 hours** on one GTX 1080 Ti. A short pilot measures the real speed on the
-new data before stage 1. It computes no score. The training set has at most 15,000
-pairs, so that the plan fits. A run starts only if its expected time still fits, also
-when it repeats a crashed run. If time runs out, the last ablations are left out, and
-the report says so. An ablation without all its seeds isn't scored. Stages 1 to 4 are
-never shortened: stage 1 starts only if the dearest case of stages 1 to 3 fits. The
-ablations run before stage 4, so that every planned comparison is known before the test
-set is opened. Six hours stay free for stage 4. Writing the questions and choosing the
-hard negatives isn't part of this budget. It has its own limit of 16 hours, and the
-report gives the real time.
+new data before stage 1. It computes no score. The training set has 8,000 to 15,000
+pairs, so that the plan fits. If a smaller set needs fewer hours, they buy no more
+recipes and no more seeds. A run starts only if its expected time still fits, also when
+it repeats a crashed run. If time runs out, the last ablations are left out, and the
+report says so. An ablation without all its seeds isn't scored. Stages 1 to 4 are never
+shortened: stage 1 starts only if the dearest case of stages 1 to 3 fits. The ablations
+run before stage 4, so that every planned comparison is known before the test set is
+opened. Six hours stay free for stage 4. Writing the questions and choosing the hard
+negatives isn't part of this budget. It has its own limit: 26 hours in which its jobs
+hold the card, from the first trial of the writers on 2026-12-22, with all checks and the
+fallback. Two of them stay free for the fallback. If the others are used up before the
+second check has passed, the fallback applies. The report gives the real time.
 
 The **ablations** change one thing in the final recipe. They compare three seeds with
-three seeds on the validation set:
+three seeds on the validation set. The seeds and the stopping epoch are those of the final
+recipe:
 
-1. **Data source:** Arm R against our data, both cut to the same 8,996 pairs. Arm R has
-   one hard negative for each query, so both sides use one, or none if the final recipe
-   has none. This needs six fits. Without equal sizes, it would test the amount of data.
+1. **Data source and mining:** Arm R against our data, with the same number of pairs. A
+   pair counts only if it has a hard negative that the loss doesn't mask. Arm R has 8,090
+   such pairs of 8,994. `embedding.search subset` cuts both sides to the smaller number,
+   with the registered seed. Both use one hard negative, or none if the final recipe has
+   none. The two sides got their negatives in different ways, so this compares data and
+   mining together. It needs six fits.
 2. **Hard negatives:** none. If the final recipe has none, then one.
 3. **Query style:** titles and keywords instead of written questions, for the same
-   records.
+   records. The pairs from people stay as they are. They are 32% to 60% of the
+   set, so this ablation finds only larger effects than the others. In the fallback of
+   section 2, **"People only"** takes its place: only the pairs from people. It shows
+   whether the catalog records help. It can't tell their content from the larger amount
+   of data.
 4. **Length:** 192 tokens.
 
 They can find effects of about 2.5 to 4 points. A smaller difference is reported as "not
@@ -320,6 +395,12 @@ the pairs and the choice of negatives. The report calls it that.
    candidate is the seed of the final recipe with the median validation score in stage
    3. `embedding/final.toml` names it before the test set is opened.
 
+   That comparison may start after stage 3, before the ablations. The candidate is
+   published first, with its seed and the hash of its 8-bit file. The result stays closed
+   until `embedding/final.toml` is committed, which also lists the ablations that ran. It
+   changes nothing in this study. Its use of the dev questions stands in the report, and
+   its new grades stay out of the dev set of this study.
+
 **How often these rules are wrong.** The simulation assumes 70% agreement between the
 ranking with 5,000 pairs and with all pairs. We don't know the real value; stage 2 shows
 it for five recipes.
@@ -335,7 +416,10 @@ it for five recipes.
 
 - every run, also failed and stopped ones, with its settings and scores;
 - each seed, all ablations and all baselines;
-- the number of ungraded results, and each run on dev and test, from the journals;
+- the steps of each run, because fewer pairs also shorten the schedule, and the number of
+  hard negatives that it really used;
+- the number of ungraded results, and each run on dev and test, from the journals, and
+  the use of dev in ThreeMonth03/depositarAI#698;
 - examples of errors, described without quoting questions;
 - if nothing improves: the upper end of the interval, as "a gain above X points is
   unlikely with this data and budget".
@@ -385,5 +469,17 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-22 | Four questions were removed from the validation set (section 1). The report gives the fused result for questions with and without a word of the title. | They repeated two test families. The first grades showed how much the fusion depends on the way the questions were written. BM25, the base, C1 and the C2-chunk model had scores on this set; no recipe of the second round had one. |
 | 2026-12-22 | The 16 recipes are drawn as a Latin hypercube. The C2-chunk recipe, the query limit and the cuts of the training data are written down. | A first plain draw tied the batch size to the learning rate. The other points were open. No new score existed yet. |
 | 2026-12-22 | The results of each stage are graded before the stage is scored, with the written guide of the first round. | Without a grade, a recipe that finds new relevant datasets would lose points in the search. No new score existed yet. |
+| 2026-12-22 | The check of the written questions got rules for the sample, for judges who disagree, and for a failure. | They were open. The questions of the full set weren't written yet, and no new score existed. |
+| 2026-12-22 | The model writes questions only in the language of the record. Questions in another language come from people: MKQA, and the names of Wikipedia articles in two languages. | In the trial and the pilot, both judges found 7 of 27 accepted questions in another language bad, but 2 of 84 in the same language. |
+| 2026-12-22 | Hard negatives have the language of the right document, not of the query. | For questions about a document in another language, the old rule would teach the model to avoid documents in the language of the question. For all other pairs, both rules are the same. |
 | 2026-12-23 | The baselines in full precision are scored on dev only. The settings of the projection and of the 8-bit export are written down. | They were open. No score of the second round existed yet. |
 | 2026-12-23 | The first look at the test set fixes `final.toml`, not only the score. The grades aren't in that file any more. The rules for questions without a relevant dataset, for p-values, for the rehearsal and for the pool are written down. | A review of the program for stage 4 showed that the rankings could still have changed the plan, and that these rules were open. No score of the second round existed yet. |
+| 2026-12-23 | The steps of the test run say where the results, the journals and the grades are, what the pool has, and what is kept (section 3). Section 1 says how a third judgment settles a difference, and which words of a title don't count. | The keeper read the text before the first rehearsal and found these points open. No score of the second round existed yet. |
+| 2026-12-23 | More records were drawn from DataCite and Data.gov: at most 1,300 and 80 for each publisher, before 950 and 60. All records drawn before stay. | Fewer queries than expected passed the filters, so only 1,468 came from a later part of a long record. The plan needs 1,500. No check of the queries had started, and no recipe of the second round had a score. |
+| 2026-12-23 | **The first check of the written questions failed:** 31 of 200 were bad, and at most 11 are allowed. Claude found 18 bad, Codex 31, and 17 were bad for both. Kappa is 0.65. The filters now change once, for all questions: a wider rule against questions that talk about "this data", and a stronger check in which the model compares the question with the record. A new sample of 200 decides, with the same judges, the same counting and the same limit. The 200 judged records leave the set. | In the pilot, both judges found none of 64 questions bad. That number was too good, because the limit of the automatic check had been set on the same questions. No training run had used the set, and no recipe of the second round had a score. |
+| 2026-12-23 | The set may be smaller: at least 10,000 pairs, 1,000 of them with a later part of a record. The plan had up to 15,000 and at least 1,500. The limit for the data work rises from 16 to 26 hours. | The stricter filters accept fewer questions, and checking them takes time. A smaller set with better questions is preferred to new questions. The decision was made after the first check and before the second one. |
+| 2026-12-23 | The ablation of the data source counts only pairs with a hard negative that the loss doesn't mask, and cuts both sides to the same number. Arm R has 8,994 pairs instead of 8,996, and its file is registered. | In 904 pairs of Arm R, the loss masks the negative because it may be relevant. In 850 of them, it belongs to the same article as the right passage. Without this rule, Arm R would train with fewer hard negatives than our side. The product refuses two questions of Arm R. The number of our pairs wasn't known yet. |
+| 2026-12-23 | The fallback for a second failed check is fixed. Hours that become free buy no more recipes and no more seeds. | The first check had failed, and the second one had no result yet. So this choice can't depend on it. No training run had used the set, and no recipe of the second round had a score. |
+| 2026-12-23 | ThreeMonth03/depositarAI#698 may start after stage 3, under the conditions of section 6. | After stage 3, the recipe, the stopping point and the product candidate are fixed, and the ablations choose nothing. The conditions keep its result out of the rest of this study. No recipe of the second round had a score. |
+| 2026-12-23 | If the second check passes, the study goes on with at least 8,000 pairs. With fewer, the fallback applies. The target for the data work stays at 10,000. | The protocol didn't say what happens between a passed check and 10,000 pairs. Pairs that passed the check are worth more than titles used as queries. With 8,000 pairs, at least 3,166 are written questions about our kind of data. The second check had no result yet, and no recipe of the second round had a score. |
+| 2026-12-23 | Written down: what is fixed before the judging, a failed check of the hard negatives, the screens as the last step, the clock of the 26 hours, and the file names of the test run. The goal of 1,000 later parts replaces the 1,500 of an earlier row. | A review of this page found these points open. The second check had no result yet, and no recipe of the second round had a score. |

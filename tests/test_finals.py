@@ -231,10 +231,10 @@ class FinalTests(unittest.TestCase):
             questions = load_questions(Path(files["questions"]))
             changes[splits[name]] = question_hash(questions)
         changes["fit_seeds = [1, 2, 3]"] = "fit_seeds = [1, 2]"
-        ours = 'ours = { pairs = "TODO", sha256 = "{}" }'
-        known = sha256(self.root / "ours.jsonl")
-        changes[ours.replace("{}", "TODO")] = ours.replace("{}", known)
         text = path.read_text()
+        (ours,) = [x for x in text.splitlines() if x.startswith("ours = ")]
+        known = sha256(self.root / "ours.jsonl")
+        changes[ours] = f'ours = {{ pairs = 70, sha256 = "{known}" }}'
         for old, new in changes.items():
             self.assertIn(old, text)
             text = text.replace(old, new)

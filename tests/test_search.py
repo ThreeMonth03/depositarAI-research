@@ -96,12 +96,23 @@ class DrawTests(unittest.TestCase):
 
     def test_subset_keeps_the_share_of_each_group(self):
         groups = ["taiwan"] * 60 + ["japan"] * 30 + ["world"] * 10
+
+        def document(name, family):
+            return {"id": name, "family": family, "text": name}
+
+        # Every fourth row has a negative of the family of its document.
         rows = [
             {
                 "id": i,
                 "source": s,
                 "language": "xx",
-                "negatives": [1] * (i % 2),
+                "query": f"query {i}",
+                "document": document(f"right {i}", f"family {i}"),
+                "known": [f"right {i}"],
+                "negatives": [
+                    document(f"wrong {i}", f"family {i if i % 4 == 1 else -i}")
+                ]
+                * (i % 2),
             }
             for i, s in enumerate(groups)
         ]
@@ -114,15 +125,15 @@ class DrawTests(unittest.TestCase):
             part = list(map(json.loads, one.read_text().splitlines()))
             search.subset(source, 10, 26, two, with_negative=True)
             kept = list(map(json.loads, two.read_text().splitlines()))
-            with self.assertRaisesRegex(ValueError, "only 50 rows"):
-                search.subset(source, 51, 26, two, with_negative=True)
+            with self.assertRaisesRegex(ValueError, "only 25 rows"):
+                search.subset(source, 26, 26, two, with_negative=True)
         self.assertEqual(
             Counter(row["source"] for row in part),
             {"taiwan": 12, "japan": 6, "world": 2},
         )
         ids = [row["id"] for row in part]
         self.assertEqual(ids, sorted(set(ids)))
-        self.assertTrue(all(row["negatives"] for row in kept))
+        self.assertEqual({row["id"] % 4 for row in kept}, {3})
 
 
 class TableLab(search.Lab):
@@ -189,8 +200,9 @@ class RuleTests(unittest.TestCase):
             "hours_per_1000_documents": 0.041,
             "hours_per_encoding": 0.25,
         }
-        self.spec["data"]["ours"]["pairs"] = 15000
-        self.spec["data"]["plain"]["pairs"] = 15000
+        for name in ("ours", "plain", "ours_cut", "arm_r"):
+            whole = name in ("ours", "plain")
+            self.spec["data"][name]["pairs"] = 15000 if whole else 8090
 
     def search(self, **options):
         with contextlib.redirect_stdout(io.StringIO()):
