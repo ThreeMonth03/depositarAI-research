@@ -46,7 +46,7 @@ documents had a layout that the product doesn't have. B-v5 fixes these three poi
 | [Japan e-Gov](https://data.e-gov.go.jp/) | catalog API, 2026-12-22 | [Public Data License 1.0](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0), see below |
 | [data.overheid.nl](https://data.overheid.nl/) | records under CC0, 2026-12-22 | CC0 1.0 |
 | [DataCite](https://datacite.org/) | random sample of eight repositories, 2026-12-22 | CC0 1.0 for metadata |
-| [NTCIR-16 Data Search 2](https://huggingface.co/datasets/mpkato/ntcir_data_search) | revision `ecf8ed6` | Data.gov: only records marked as US Government Work, CC0 or PDDL. e-Stat: its [terms of use](https://www.e-stat.go.jp/terms-of-use), compatible with CC BY 4.0 |
+| [NTCIR-16 Data Search 2](https://huggingface.co/datasets/mpkato/ntcir_data_search) | revision `ecf8ed6` | Data.gov: only records marked as US Government Work, CC0 or PDDL. e-Stat: its [terms of use](https://www.e-stat.go.jp/terms-of-use), compatible with CC BY 4.0. Topics and grades: CC BY 4.0 |
 | [DRCD](https://github.com/DRCKnowledgeTeam/DRCD) | commit `b944790` | CC BY-SA 3.0 |
 | [Mr. TyDi](https://huggingface.co/datasets/castorini/mr-tydi) | revision `1d43c80` | Apache-2.0, Wikipedia text CC BY-SA 3.0 |
 | [MKQA](https://github.com/apple/ml-mkqa) | commit `f964fe1` | CC BY-SA 3.0 |
@@ -146,8 +146,9 @@ a match was left out:
 | Japan e-Gov | 5 |
 | data.overheid.nl | 149 |
 | DataCite | 275 |
-| Data.gov | 228 |
-| Other sources | TODO |
+| Data.gov, at the draw | 228 |
+| Data.gov, records graded for NTCIR | 40 |
+| e-Stat, DRCD, Mr. TyDi, MKQA, article names | 0 |
 
 The search can't find a name that stands in a text without a label. Wikipedia texts name
 public persons.
