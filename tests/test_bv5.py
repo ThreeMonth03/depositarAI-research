@@ -497,6 +497,19 @@ class ControlTests(unittest.TestCase):
         ):
             self.assertIsNone(control.convert(row, 3))
 
+    def test_a_listed_row_leaves_with_all_that_share_a_text(self):
+        rows = [
+            {
+                "id": query,
+                "query": query,
+                "document": {"text": right},
+                "negatives": [{"text": wrong}],
+            }
+            for query, right, wrong in ("abc", "dce", "fgh")
+        ]
+        found = [row["id"] for row in control.screened(rows, {"a"})]
+        self.assertEqual(found, ["f"])
+
 
 class CheckTests(Folder):
     def judge(self, name, verdicts):

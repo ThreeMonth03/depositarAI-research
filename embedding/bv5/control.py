@@ -41,15 +41,29 @@ def convert(row, index):
     }
 
 
+def texts(row):
+    docs = [row["document"], *row["negatives"]]
+    return {row["query"], *(doc["text"] for doc in docs)}
+
+
+def screened(rows, listed):
+    """Leave out the listed rows, and all others with one of their texts."""
+    gone = set().union(*(texts(row) for row in rows if row["id"] in listed))
+    return [row for row in rows if not gone & texts(row)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rows", type=Path, help="training-r1.jsonl")
+    parser.add_argument("dropped", type=Path, help="IDs of the listed rows")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     rows = [convert(row, i) for i, row in enumerate(jsonl(args.rows))]
-    kept = [row for row in rows if row]
+    taken = [row for row in rows if row]
+    kept = screened(taken, set(args.dropped.read_text().split()))
     write_jsonl(args.output, kept)
-    print(len(rows), "rows,", len(kept), "kept", sha256(args.output))
+    print(len(rows), "rows,", len(taken), "accepted by the product,", end=" ")
+    print(len(kept), "after the screen", sha256(args.output))
 
 
 if __name__ == "__main__":
