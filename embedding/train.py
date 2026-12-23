@@ -157,11 +157,15 @@ def optimization(model, config, row_count):
 
 
 def train_epoch(encoder, rows, known, config, optimizer, scheduler):
-    """Take one step for each batch and return the mean loss of the pairs."""
-    start = time.monotonic()
+    """Take one step for each batch.
+
+    Return the mean loss of the pairs and the seconds of each step.
+    """
     total = 0.0
     seen = 0
+    seconds = []
     for step, batch in enumerate(batches(rows, config["batch_size"]), 1):
+        start = time.monotonic()
         queries, documents, labels, blocked = batch_inputs(batch, known)
         optimizer.zero_grad(set_to_none=True)
         loss = grad_cache.cached_backward(
@@ -179,14 +183,15 @@ def train_epoch(encoder, rows, known, config, optimizer, scheduler):
         scheduler.step()
         total += len(batch) * loss.item()
         seen += len(batch)
+        seconds.append(time.monotonic() - start)
         if step == 1 or step % 10 == 0:
             progress = {
                 "pairs": seen,
                 "mean_loss": total / seen,
-                "pairs_per_second": seen / (time.monotonic() - start),
+                "pairs_per_second": seen / sum(seconds),
             }
             print(json.dumps(progress), flush=True)
-    return total / seen
+    return total / seen, seconds
 
 
 def checkpoint(encoder, output, epoch):
@@ -228,12 +233,10 @@ def fit(encoder, rows, output, config, identity):
     encoder.model.train()
     for epoch in range(1, config["stop_epoch"] + 1):
         rng.shuffle(order)
-        start = time.monotonic()
         try:
-            loss = train_epoch(
+            loss, seconds = train_epoch(
                 encoder, order, known, config, optimizer, scheduler
             )
-            seconds = time.monotonic() - start
             digest = checkpoint(encoder, output, epoch)
         except BaseException as error:
             failure = {"failed_epoch": epoch, "error": type(error).__name__}
@@ -243,7 +246,8 @@ def fit(encoder, rows, output, config, identity):
             {
                 "epoch": epoch,
                 "training_loss": loss,
-                "seconds": seconds,
+                "seconds": sum(seconds),
+                "step_seconds": [round(second, 3) for second in seconds],
                 "peak_allocated_mib": torch.cuda.max_memory_allocated()
                 / 2**20,
                 "checkpoint_sha256": digest,

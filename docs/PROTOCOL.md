@@ -93,6 +93,14 @@ grade. A third judgment settles differences. The report gives the agreement. **N
 has graded the questions of this study, and every report says so.** Agreement between
 two models shows that the grades are consistent, not that they are right.
 
+The judges use the [written guide](../embedding/judge-guide.zh-TW.md) of the first round
+without a change. After each stage of the search, the new top-ten results are graded
+together with some that already have a grade. The scores of the stage come after that.
+A later stage only adds grades. A grade that a stage has used stays as it is.
+A judge can also say "can't decide". Section 3 has the rule for such results. If the
+primary comparison without them has another direction, the first paragraph of the report
+says so.
+
 **The public check** is the only part with grades from people. Three crowd workers
 graded each English pair of NTCIR-16 and five each Japanese pair. Their agreement was
 only moderate (0.44 and 0.47), and the searches are for government statistics, not for
@@ -194,11 +202,20 @@ Fixed: 384 tokens, AdamW with weight decay 0.01, 5% warm-up, all layers, the pro
 the product.
 
 **Search:** random search with successive halving. One recorded seed draws the 16
-recipes before the first run.
+recipes before the first run. They form a Latin hypercube: each setting is spread evenly
+over its range. In 16 random recipes, two settings can still move together by chance, for
+example a large batch and a low learning rate. So the seed draws 1,000 sets, and the one
+with the smallest correlation between settings is used.
+
+The **C2-chunk recipe** has learning rate 2e-5, temperature 0.05, batch 64 and no hard
+negatives, because 95% of its pairs had none in the first round. Two things differ from
+the first round: the learning rate falls over three epochs instead of two, as for all
+recipes, and queries are cut at 96 tokens instead of 48. The old limit cut 2.8% of the
+training queries.
 
 | Stage | Runs | Data | Hours |
 | --- | --- | --- | --- |
-| 1 | 16 random recipes and the C2-chunk recipe | A random 5,000 pairs | 35 |
+| 1 | 16 random recipes and the C2-chunk recipe | A random 5,000 pairs, in which each source and language keeps its share | 35 |
 | 2 | The best 4 and the C2-chunk recipe | All pairs | 22 |
 | 3 | The best 1 and the C2-chunk recipe, two more seeds each, up to the chosen epoch | All pairs | 11 |
 | 4 | Dev and test runs, baselines | | 6 |
@@ -212,17 +229,21 @@ The total is about 104 hours. With two hard negatives in the final recipe it is 
 
 **Budget: 110 hours** on one GTX 1080 Ti. A short pilot measures the real speed on the
 new data before stage 1. It computes no score. The training set has at most 15,000
-pairs, so that the plan fits. A run starts only if its expected time still fits. If time
-runs out, the last ablations are left out, and the report says so. Stages 1 to 4 are
-never shortened. Writing the questions and choosing the hard negatives isn't part of
-this budget. It has its own limit of 16 hours, and the report gives the real time.
+pairs, so that the plan fits. A run starts only if its expected time still fits, also
+when it repeats a crashed run. If time runs out, the last ablations are left out, and
+the report says so. An ablation without all its seeds isn't scored. Stages 1 to 4 are
+never shortened: stage 1 starts only if the dearest case of stages 1 to 3 fits. The
+ablations run before stage 4, so that every planned comparison is known before the test
+set is opened. Six hours stay free for stage 4. Writing the questions and choosing the
+hard negatives isn't part of this budget. It has its own limit of 16 hours, and the
+report gives the real time.
 
 The **ablations** change one thing in the final recipe. They compare three seeds with
 three seeds on the validation set:
 
-1. **Data source:** Arm R against our data, both cut to the same 8,996 pairs and with
-   the same number of hard negatives. This needs six fits. Without equal sizes, it would
-   test the amount of data.
+1. **Data source:** Arm R against our data, both cut to the same 8,996 pairs. Arm R has
+   one hard negative for each query, so both sides use one, or none if the final recipe
+   has none. This needs six fits. Without equal sizes, it would test the amount of data.
 2. **Hard negatives:** none. If the final recipe has none, then one.
 3. **Query style:** titles and keywords instead of written questions, for the same
    records.
@@ -234,10 +255,10 @@ the pairs and the choice of negatives. The report calls it that.
 
 ## 6. Decision
 
-1. The **winner** of the search is the recipe with the best validation score after stage
-   2. After stage 3, it becomes the final recipe if the interval of its lead over the
-      C2-chunk recipe, over three seeds each, is above zero. If not, the C2-chunk recipe
-      is the final one.
+1. The **best new recipe** is the one with the best validation score after stage 2. The
+   C2-chunk recipe doesn't count here. In stage 3, both get three seeds. The best new
+   recipe becomes the final recipe if the interval of its lead over the C2-chunk recipe
+   is above zero. If not, the C2-chunk recipe stays and is the final one.
 2. **"Fine-tuning improves vector search on new questions that language models wrote
    from catalog records and graded"** is the full sentence that the study can support.
    It needs an interval above zero for the final recipe against the base **on the test
@@ -258,8 +279,8 @@ it for five recipes.
 | If in truth ... | then ... |
 | --- | --- |
 | all recipes are equally good | the search replaces the C2-chunk recipe in about 6% of studies |
-| recipes differ by 1 point (standard deviation) | the winner is truly better in 95%, and replaces the C2-chunk recipe in 37% |
-| recipes differ by 2 points | the winner is truly better in 98%, and replaces it in 78% |
+| recipes differ by 1 point (standard deviation) | the best new recipe is truly better in 95%, and replaces the C2-chunk recipe in 37% |
+| recipes differ by 2 points | the best new recipe is truly better in 98%, and replaces it in 78% |
 | fine-tuning doesn't help | the primary test claims a gain in about 3% |
 
 ## 7. The report always contains
@@ -283,6 +304,7 @@ seeds.
 | Paper | What this protocol takes from it |
 | --- | --- |
 | Bergstra and Bengio, [Random Search for Hyper-Parameter Optimization](https://www.jmlr.org/papers/v13/bergstra12a.html) | Random instead of grid search |
+| McKay et al., [A Comparison of Three Methods for Selecting Values of Input Variables in the Analysis of Output from a Computer Code](https://doi.org/10.1080/00401706.1979.10489755) | Latin hypercube for the 16 recipes |
 | Jamieson and Talwalkar, [Non-stochastic Best Arm Identification and Hyperparameter Optimization](https://arxiv.org/abs/1502.07943) | Successive halving |
 | Karpukhin et al., [Dense Passage Retrieval for Open-Domain Question Answering](https://arxiv.org/abs/2004.04906) | Range for hard negatives and batch size |
 | Wang et al., [Text Embeddings by Weakly-Supervised Contrastive Pre-training](https://arxiv.org/abs/2212.03533) | Range for temperature and learning rate (E5) |
@@ -293,14 +315,17 @@ seeds.
 | Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815) | Intervals; here whole families are resampled |
 | Cormack et al., [Reciprocal rank fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114) | Fusion with BM25 |
 | Kato et al., [A Test Collection for Ad-hoc Dataset Retrieval](https://doi.org/10.1145/3404835.3463261) | The public check (NTCIR Data Search) |
+| Schechter Vera et al., [EmbeddingGemma 2: Unified and Efficient Multimodal Representations](https://arxiv.org/abs/2610.37364) | The base model |
+| Babakhin et al., [Nemotron 3.5 Embed and Rerank: Open State-of-the-Art Models for Multimodal and Multilingual Retrieval](https://arxiv.org/abs/2612.02850) | The larger encoder in the comparison |
+| Microsoft, [model card of harrier-oss-v1-270m](https://huggingface.co/microsoft/harrier-oss-v1-270m), without a paper | The encoder of similar size in the comparison |
 | Bonifacio et al., [InPars: Data Augmentation for Information Retrieval using Large Language Models](https://arxiv.org/abs/2202.05144) | Training questions written by a language model |
 | Dai et al., [Promptagator: Few-shot Dense Retrieval From 8 Examples](https://arxiv.org/abs/2209.11755) | The same |
 | Qu et al., [RocketQA: An Optimized Training Approach to Dense Passage Retrieval for Open-Domain Question Answering](https://arxiv.org/abs/2010.08191) | A reranker removes hard negatives that may be relevant |
 | Gebru et al., [Datasheets for Datasets](https://arxiv.org/abs/1803.09010) | The data card |
 | Mitchell et al., [Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993) | The model card |
 
-In-house method: ranking a dataset by its best chunk, the overlap screens, and the
-grading by two model families.
+In-house method: keeping the least correlated of 1,000 hypercubes, ranking a dataset by
+its best chunk, the overlap screens, and the grading by two model families.
 
 ## Changes
 
@@ -310,3 +335,5 @@ grading by two model families.
 | 2026-12-22 | MRR@10 and success@10 were defined in section 3. | They were only named. No new score existed. |
 | 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, for the registered files, and for the test run and its steps. | A review of the scoring program showed that they were open. No new score existed. |
 | 2026-12-22 | Four questions were removed from the validation set (section 1). The report gives the fused result for questions with and without a word of the title. | They repeated two test families. The first grades showed how much the fusion depends on the way the questions were written. BM25, the base, C1 and the C2-chunk model had scores on this set; no recipe of the second round had one. |
+| 2026-12-22 | The 16 recipes are drawn as a Latin hypercube. The C2-chunk recipe, the query limit and the cuts of the training data are written down. | A first plain draw tied the batch size to the learning rate. The other points were open. No new score existed yet. |
+| 2026-12-22 | The results of each stage are graded before the stage is scored, with the written guide of the first round. | Without a grade, a recipe that finds new relevant datasets would lose points in the search. No new score existed yet. |

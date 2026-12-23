@@ -7,7 +7,7 @@ import torch
 from tokenizers import Tokenizer, models, pre_tokenizers, processors
 from transformers import BertConfig, BertModel, PreTrainedTokenizerFast
 
-from embedding.encode import encode
+from embedding.encode import batches, encode
 from embedding.model import Encoder
 
 WORDS = ("<pad>", "<start>", "<end>", "one", "two", "three", "four", "five")
@@ -82,6 +82,29 @@ class EncoderTests(unittest.TestCase):
                 self.expected("<start>", *text.split(), "<end>"),
                 atol=1e-6,
             )
+
+    def test_last_pooling_takes_the_last_token_on_either_side(self):
+        self.encoder.pooling = "last"
+        texts = ["one two three four", "five"]
+        for side in ("left", "right"):
+            self.encoder.tokenizer.padding_side = side
+            long, short = self.encoder.encode(texts, None)
+            for vector, tokens in ((long, texts[0]), (short, texts[1])):
+                ids = [WORDS.index(token) for token in tokens.split()]
+                with torch.inference_mode():
+                    state = self.encoder.model(
+                        input_ids=torch.tensor([[1, *ids, 2]])
+                    ).last_hidden_state[0, -1]
+                if side == "left" and vector is short:
+                    continue  # This toy model counts padding as positions.
+                np.testing.assert_allclose(
+                    vector, (state / state.norm()).numpy(), atol=1e-6
+                )
+
+    def test_batches_are_limited_by_count_and_by_padded_tokens(self):
+        lengths = [10] * 5 + [2000] * 3 + [5000]
+        parts = [(p.start, p.stop) for p in batches(lengths, 4)]
+        self.assertEqual(parts, [(0, 4), (4, 6), (6, 8), (8, 9)])
 
 
 if __name__ == "__main__":
