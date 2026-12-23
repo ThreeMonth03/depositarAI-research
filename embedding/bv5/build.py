@@ -18,6 +18,8 @@ from embedding.bv5.sampling import key, pick
 from embedding.catalog import clean
 
 RULE = CONFIG["negatives"]
+# Their texts come from Wikipedia, so they need a file under CC BY-SA.
+WIKIPEDIA = ("drcd", "mkqa", "mrtydi", "names")
 
 
 def selected(pairs, dropped):
@@ -116,6 +118,9 @@ def main():
         found[f"{len(rows)} negatives"] += 1
     write_jsonl(root / "ours.jsonl", ours)
     write_jsonl(root / "plain.jsonl", plain)
+    for name, wanted in (("wikipedia", True), ("portals", False)):
+        rows = [row for row in ours if (row["source"] in WIKIPEDIA) is wanted]
+        write_jsonl(root / f"ours-{name}.jsonl", rows)
     families = Counter(row["document"]["family"] for row in ours)
     report = {
         "pairs": len(ours),

@@ -260,6 +260,8 @@ class PathTests(unittest.TestCase):
                 reports.append(report)
                 rows = list(jsonl(root / "ours.jsonl"))
                 plain = list(jsonl(root / "plain.jsonl"))
+                portals = list(jsonl(root / "ours-portals.jsonl"))
+                articles = list(jsonl(root / "ours-wikipedia.jsonl"))
                 self.assertEqual(report["ours"], sha256(root / "ours.jsonl"))
         self.assertEqual(*reports)
         used = {row["document"]["id"] for row in rows}
@@ -281,6 +283,14 @@ class PathTests(unittest.TestCase):
             [row["id"] for row in rows], [row["id"] for row in plain]
         )
         self.assertNotEqual(rows, plain)
+        # Each text is under the licence of its file.
+        self.assertCountEqual([*portals, *articles], rows)
+        for group, wiki in ((portals, False), (articles, True)):
+            for row in group:
+                for doc in (row["document"], *row["negatives"]):
+                    self.assertEqual(
+                        doc["family"].startswith("wikipedia/"), wiki
+                    )
 
 
 class WikipediaTests(unittest.TestCase):
