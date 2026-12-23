@@ -15,27 +15,22 @@ from search.catalog.errors import UnsafeQuery
 from search.catalog.query import normalize_query
 
 from embedding.artifacts import jsonl, private_directory, write_jsonl
-from embedding.bv5 import documents, human
+from embedding.bv5 import documents, human, review
 from embedding.bv5.candidates import excluded
 from embedding.bv5.fetch import CONFIG
-from embedding.bv5.questions import reject
 from embedding.bv5.sampling import family
 from embedding.catalog import normalized
 
 
-def written(candidates, answers, counts):
+def written(candidates, answers, accepted, counts):
     """Yield a pair for each question that passed all checks."""
     for row, answer in zip(candidates, answers, strict=True):
-        if (row["source"], row["id"]) != (answer["source"], answer["id"]):
-            raise ValueError("the questions belong to other records")
-        last = answer["tries"][0]
-        if last["reason"] is None and reject(row, last["text"]) is None:
-            doc = chunk(row, row["text"])
+        if review.name(row) in accepted:
             yield human.pair(
                 row["source"],
                 row["language"],
-                last["text"],
-                doc,
+                answer["tries"][0]["text"],
+                chunk(row, row["text"]),
                 row["source"],
             )
         else:
@@ -106,7 +101,14 @@ def main():
         *human.first_of_each(human.mrtydi(root, "ja"), limit["mrtydi"]),
     ]
     answers = jsonl(root / "written.jsonl")
-    pairs = chain(graded, people, written(candidates, answers, counts))
+    accepted = {
+        review.name(row)
+        for row in jsonl(root / "reviewed.jsonl")
+        if row["good"] >= review.LIMIT
+    }
+    pairs = chain(
+        graded, people, written(candidates, answers, accepted, counts)
+    )
     rows = list(cleaned(pairs, counts))
     write_jsonl(root / "pairs.jsonl", rows)
     # Only documents that are in a pair, so that each went through all screens.

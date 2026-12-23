@@ -24,6 +24,7 @@ from embedding.bv5 import (
     human,
     pairs,
     rank,
+    review,
     sources,
     wikipedia,
     write,
@@ -153,8 +154,10 @@ def answer(server, text, **options):
         tokens = [
             {"token": "Yes", "logprob": math.log(0.9)},
             {"token": "no", "logprob": math.log(0.1)},
+            {"token": "good", "logprob": math.log(0.9)},
         ]
-        return {"logprobs": {"content": [{"top_logprobs": tokens}]}}
+        last = {"token": "good", "top_logprobs": tokens}
+        return {"logprobs": {"content": [last]}}
     language = next(
         code for code, name in write.LANGUAGES.items() if name in text
     )
@@ -216,12 +219,18 @@ def whole_path(root):
         patch.object(documents, "document", document),
         patch.object(write, "chat", answer),
         patch.object(rank, "Reranker", Reranker),
+        patch.object(review, "Reranker", Reranker),
+        patch.object(review, "chat", answer),
         patch("embedding.model.Encoder", Encoder),
         patch.object(pairs, "cleaned", keep_equal_queries(pairs.cleaned)),
     ):
         run(candidates, root)
         written = root / "written.jsonl"
         run(write, root / "candidates.jsonl", written)
+        scored = root / "scored.jsonl"
+        given = root / "candidates.jsonl", written
+        run(review, "score", *given, root, scored)
+        run(review, "check", *given, scored, root / "reviewed.jsonl")
         run(pairs, root)
         run(
             rank,

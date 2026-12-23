@@ -3,6 +3,7 @@
 import bz2
 import gzip
 import json
+import math
 import tempfile
 import unittest
 from collections import Counter
@@ -22,6 +23,7 @@ from embedding.bv5 import (
     pairs,
     questions,
     rank,
+    review,
     sampling,
     sources,
     wikipedia,
@@ -332,7 +334,18 @@ class PairTests(unittest.TestCase):
         row = self.pair("rain", "s/1", "000007711755 Rain by year")
         self.assertEqual(len(list(pairs.cleaned([row], Counter()))), 0)
 
-    def test_a_question_without_a_pass_isnt_used(self):
+    def test_only_accepted_questions_are_used(self):
+        row = {"source": "s", "language": "en", "title": "Lakes", "text": "t"}
+        answer = {"tries": [{"text": "How deep are the lakes?"}]}
+        rows = [{**row, "id": "1"}, {**row, "id": "2"}]
+        counts = Counter()
+        found = list(pairs.written(rows, [answer] * 2, {"s/2"}, counts))
+        self.assertEqual([row["document"]["id"] for row in found], ["s/2"])
+        self.assertEqual(counts["s", "no question passed"], 1)
+
+
+class ReviewTests(Folder):
+    def usable(self, *answers):
         row = {
             "source": "s",
             "id": "1",
@@ -341,14 +354,49 @@ class PairTests(unittest.TestCase):
             "title": "Lakes of the north",
             "text": "Depth and size",
         }
-        good = {"text": "How deep are lakes in the north?", "reason": None}
+        write_jsonl(self.root / "candidates.jsonl", [row] * len(answers))
+        write_jsonl(self.root / "written.jsonl", answers)
+        found = review.usable(
+            self.root / "candidates.jsonl", self.root / "written.jsonl"
+        )
+        return [question for _, question in found]
+
+    def test_the_last_try_has_to_pass_the_first_filters(self):
+        text = "How deep are lakes in the north?"
+        good = {"text": text, "reason": None}
         bad = {"text": "x", "reason": "failed the check"}
-        for tries, size in (([good, bad], 1), ([bad], 0)):
-            answer = {"source": "s", "id": "1", "tries": tries}
-            found = list(pairs.written([row], [answer], Counter()))
-            self.assertEqual(len(found), size)
+        ours = {"source": "s", "id": "1"}
+        self.assertEqual(self.usable({**ours, "tries": [good, bad]}), [text])
+        self.assertEqual(self.usable({**ours, "tries": [bad]}), [])
+        with patch.object(review, "CHECKED", {"s/1"}):
+            self.assertEqual(self.usable({**ours, "tries": [good]}), [])
         with self.assertRaisesRegex(ValueError, "other records"):
-            list(pairs.written([row], [{**answer, "id": "2"}], Counter()))
+            self.usable({"source": "s", "id": "2", "tries": [good]})
+
+    def test_each_source_keeps_its_best_share(self):
+        scores = [
+            {"source": source, "id": str(index), "score": index + base}
+            for source, base in (("a", 0), ("b", 100))
+            for index in range(4)
+        ]
+        with patch.object(review, "SHARE", 0.5):
+            self.assertEqual(review.best(scores), {"a/2", "a/3", "b/2", "b/3"})
+
+    def test_the_last_word_decides(self):
+        row = {"title": "Lakes", "text": "Depth", "language": "en"}
+
+        def token(word, **shares):
+            top = [
+                {"token": key, "logprob": math.log(value)}
+                for key, value in shares.items()
+            ]
+            return {"token": word, "top_logprobs": top}
+
+        content = [token("good", good=1.0), token(" Bad", bad=0.6, good=0.2)]
+        for words, share in ((content, 0.25), ([token("None")], 0.0)):
+            answer = {"logprobs": {"content": words}}
+            with patch.object(review, "chat", lambda *_, **__: answer):
+                self.assertEqual(review.good("", row, "How deep?"), share)
 
 
 class BuildTests(unittest.TestCase):
