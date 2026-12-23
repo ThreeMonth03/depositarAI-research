@@ -58,14 +58,18 @@ r16 = { learning_rate = 9.3e-06, temperature = 0.01, negatives = 2, batch_size =
 
 # Training files. The runner sends only these to the training machine.
 [data]
-ours = { pairs = "TODO", sha256 = "TODO" } # B-v5, 10,000 to 15,000 pairs
-# Both parts are drawn from ours with "search subset": each source and language
-# keeps its share. ours_cut leaves out rows without a hard negative. If fewer than
-# 8,994 rows have one, arm_r is cut to the same size.
-stage1 = { pairs = 5000, sha256 = "TODO" }
-ours_cut = { pairs = 8994, sha256 = "TODO" }
-arm_r = { pairs = 8994, sha256 = "dcb0588bd00e683e119e274b15a41b4f75cd28ed34eacfe1adf1fb65082c5a64" } # one hard negative for each query
+ours = { pairs = "TODO", sha256 = "TODO" } # B-v5, 8,000 to 15,000 pairs
+# The next three are drawn with "search subset" and subset_seed: each source and
+# language keeps its share. ours_cut and arm_r have the same size, and only rows
+# with a hard negative that the loss doesn't mask.
+stage1 = { pairs = 5000, sha256 = "TODO" } # from ours
+ours_cut = { pairs = "TODO", sha256 = "TODO" } # from ours
+arm_r = { pairs = "TODO", sha256 = "TODO" } # from arm_r_source
 plain = { pairs = "TODO", sha256 = "TODO" } # ours with titles and keywords
+
+[arm_r_source] # the whole control set, of which 8,090 rows have such a negative
+pairs = 8994
+sha256 = "dcb0588bd00e683e119e274b15a41b4f75cd28ed34eacfe1adf1fb65082c5a64"
 
 [sets]
 catalog_sha256 = "7a54d8d02e2038f8caf907511f98bdbaac5d8e55951c4d3be47dcf4ca8710e28"
