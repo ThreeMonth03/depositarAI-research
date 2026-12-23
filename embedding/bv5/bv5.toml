@@ -138,14 +138,14 @@ pairs = 750
 
 [quota.datacite]
 minimum = 200
-publisher = 950
-records = 5400
+publisher = 1300
+records = 6400
 pairs = 2700
 
 [quota.datagov]
 minimum = 200
-publisher = 60
-records = 1400
+publisher = 80
+records = 1700
 pairs = 1000
 
 [quota.overheid]
