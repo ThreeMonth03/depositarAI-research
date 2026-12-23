@@ -58,14 +58,14 @@ r16 = { learning_rate = 9.3e-06, temperature = 0.01, negatives = 2, batch_size =
 
 # Training files. The runner sends only these to the training machine.
 [data]
-ours = { pairs = "TODO", sha256 = "TODO" } # B-v5, 8,000 to 15,000 pairs
+ours = { pairs = "TODO", sha256 = "TODO" } # B-v5 as the fallback, 8,000 to 15,000 pairs
 # The next three are drawn with "search subset" and subset_seed: each source and
 # language keeps its share. ours_cut and arm_r have the same size, and only rows
 # with a hard negative that the loss doesn't mask.
 stage1 = { pairs = 5000, sha256 = "TODO" } # from ours
 ours_cut = { pairs = "TODO", sha256 = "TODO" } # from ours
 arm_r = { pairs = "TODO", sha256 = "TODO" } # from arm_r_source
-plain = { pairs = "TODO", sha256 = "TODO" } # ours with titles and keywords
+people = { pairs = "TODO", sha256 = "TODO" } # the rows of ours that come from people
 
 [arm_r_source] # the whole control set, of which 8,090 rows have such a negative
 pairs = 8994
