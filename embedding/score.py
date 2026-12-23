@@ -69,6 +69,17 @@ def load_undecidable(path):
     return {key: set(turn["undecidable"]) for key, turn in turns.items()}
 
 
+def load_rankings(path, keys):
+    """Map each system to its rankings, in the order of the questions."""
+    rows = {row["key"]: row["ranks"] for row in jsonl(private_file(path))}
+    if rows.keys() != set(keys):
+        raise ValueError(f"{path.name} is for other questions")
+    names = rows[keys[0]].keys()
+    if any(row.keys() != names for row in rows.values()):
+        raise ValueError(f"{path.name} doesn't have all systems everywhere")
+    return {name: [rows[key][name] for key in keys] for name in names}
+
+
 def load_vectors(path, texts):
     """Load vectors only if their receipt names exactly these texts."""
     import numpy as np
@@ -209,9 +220,12 @@ class QuestionSet:
             selected[question["language"]].append(row)
         return {name: means(selected[name]) for name in sorted(selected)}
 
-    def open_results(self, *systems):
-        """Count the top-ten results that are ungraded or undecidable."""
-        ungraded = undecidable = 0
+    def without_grade(self, *systems):
+        """Give the top-ten results of each question that have no grade.
+
+        The first set has those that no judge has seen, the second one those
+        on which the judges couldn't decide.
+        """
         for position, key in enumerate(self.keys):
             found = {
                 dataset
@@ -219,11 +233,14 @@ class QuestionSet:
                 for dataset in rankings[position][:10]
             } - self.grades[key].keys()
             unclear = found & self.undecidable.get(key, set())
-            undecidable += len(unclear)
-            ungraded += len(found) - len(unclear)
+            yield found - unclear, unclear
+
+    def open_results(self, *systems):
+        """Count the top-ten results that are ungraded or undecidable."""
+        pairs = list(self.without_grade(*systems))
         return {
-            "ungraded_top10": ungraded,
-            "undecidable_top10": undecidable,
+            "ungraded_top10": sum(len(new) for new, _ in pairs),
+            "undecidable_top10": sum(len(unclear) for _, unclear in pairs),
         }
 
     def compare(self, first, second):
