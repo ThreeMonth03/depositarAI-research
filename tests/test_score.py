@@ -497,6 +497,11 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertTrue(result["descriptive"])
         self.assertEqual(result["arms"]["s1"]["ungraded_top10"], 3)
+        self.assertIsNone(result["rankings_sha256"])
+        _, result, _ = self.run_score(
+            "--allow-ungraded", "--rankings", str(self.rankings)
+        )
+        self.assertEqual(result["rankings_sha256"], sha256(self.rankings))
 
     def test_a_set_without_a_relevant_result_has_no_difference(self):
         keys = "q1/1", "q2/1"

@@ -69,6 +69,26 @@ def load_undecidable(path):
     return {key: set(turn["undecidable"]) for key, turn in turns.items()}
 
 
+def load_rankings(path, keys):
+    """Map each system to its rankings, in the order of the questions."""
+    lines = list(jsonl(private_file(path)))
+    rows = {line["key"]: line["ranks"] for line in lines}
+    if rows.keys() != set(keys) or len(lines) != len(rows):
+        raise ValueError(f"{path.name} has other or repeated questions")
+    names = rows[keys[0]].keys()
+    if any(row.keys() != names for row in rows.values()):
+        raise ValueError(f"{path.name} doesn't have all systems everywhere")
+    return {name: [rows[key][name] for key in keys] for name in names}
+
+
+def top_tens(systems):
+    """Unite the top tens of all systems for each question."""
+    return [
+        {dataset for ranking in rankings for dataset in ranking[:10]}
+        for rankings in zip(*systems, strict=True)
+    ]
+
+
 def load_vectors(path, texts):
     """Load vectors only if their receipt names exactly these texts."""
     import numpy as np
@@ -209,21 +229,23 @@ class QuestionSet:
             selected[question["language"]].append(row)
         return {name: means(selected[name]) for name in sorted(selected)}
 
+    def without_grade(self, found):
+        """Give the datasets found for each question that have no grade.
+
+        The first set has those that no judge has seen, the second one those
+        on which the judges couldn't decide.
+        """
+        for key, datasets in zip(self.keys, found, strict=True):
+            missing = datasets - self.grades[key].keys()
+            unclear = missing & self.undecidable.get(key, set())
+            yield missing - unclear, unclear
+
     def open_results(self, *systems):
         """Count the top-ten results that are ungraded or undecidable."""
-        ungraded = undecidable = 0
-        for position, key in enumerate(self.keys):
-            found = {
-                dataset
-                for rankings in systems
-                for dataset in rankings[position][:10]
-            } - self.grades[key].keys()
-            unclear = found & self.undecidable.get(key, set())
-            undecidable += len(unclear)
-            ungraded += len(found) - len(unclear)
+        pairs = list(self.without_grade(top_tens(systems)))
         return {
-            "ungraded_top10": ungraded,
-            "undecidable_top10": undecidable,
+            "ungraded_top10": sum(len(new) for new, _ in pairs),
+            "undecidable_top10": sum(len(unclear) for _, unclear in pairs),
         }
 
     def compare(self, first, second):
@@ -341,8 +363,8 @@ def score_set(
 ):
     """Write the rankings, then the scores if every top ten has its grades.
 
-    Return the exit code. A result of the report has the hash of the
-    final.toml that planned it.
+    Return the exit code. The result has the hash of the ranking file. In the
+    report, it also has the hash of the final.toml that planned it.
     """
     systems, arms = rank_all(questions, planned)
     recipes = {arm["recipe"] for arm in planned} | {"bm25"}
@@ -371,6 +393,7 @@ def score_set(
     result = {
         "descriptive": allow_ungraded or questions.split is None,
         "final_sha256": final_sha256,
+        "rankings_sha256": rankings and sha256(rankings),
         **score(questions, pairs, systems, arms),
     }
     write_jsonl(output, [result])
