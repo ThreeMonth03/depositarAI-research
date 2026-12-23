@@ -22,7 +22,7 @@ def make_vectors(texts, weights, tokenizer, output, kind, batch):
         seed = hashlib.sha256(f"{model} {text}".encode()).digest()
         rng = np.random.default_rng(list(seed))
         rows.append(rng.normal(size=8))
-    vectors = np.array(rows)
+    vectors = np.array(rows, dtype=np.float32)
     np.save(output, vectors / np.linalg.norm(vectors, axis=1, keepdims=True))
     receipt = {
         "format": kind,

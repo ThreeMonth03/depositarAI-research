@@ -91,6 +91,7 @@ From a training set to a score, the steps are:
 | `embedding.holm` | Corrects the p-values of all comparisons in the report |
 | `embedding.search` | Runs the whole recipe search of the [protocol](docs/PROTOCOL.md): it starts the fits on the training machine, scores them and keeps one table of all runs. [`round2.toml`](embedding/round2.toml) has all settings. |
 | `embedding.finals` | Makes the 8-bit files of the final models, then encodes and scores one question set with them |
+| `embedding.projection` | Trains the cheapest baseline, one matrix on the frozen vectors of the base. `embedding.finals build` calls it. |
 
 `embedding.score` reads a file like this one. Its paths start at its own folder:
 
