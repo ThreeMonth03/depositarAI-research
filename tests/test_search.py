@@ -58,6 +58,8 @@ elif module == "embedding.score":
             value += 1000 * made["learning_rate"] - made["epoch"] / 1000
         groups.setdefault(arm["recipe"], []).append(value)
         arms[arm["name"]] = {
+            "recipe": arm["recipe"],
+            "seed": arm["seed"],
             "vector": {"ndcg_at_10": {"n": 1, "mean": value}},
             "fused": {"ndcg_at_10": {"n": 1, "mean": value}},
             "undecidable_top10": 4,
@@ -67,8 +69,9 @@ elif module == "embedding.score":
          "seeds": [len(groups[a]), len(groups[b])]}
         for a, b in job["set"]["comparisons"]
     ]
+    head = {"descriptive": False, "set": {"split": job["set"]["name"]}}
     Path(args[1]).write_text(
-        json.dumps({"arms": arms, "comparisons": comparisons})
+        json.dumps({**head, "arms": arms, "comparisons": comparisons})
     )
 '''
 
@@ -155,13 +158,15 @@ class TableLab(search.Lab):
         return {
             "arms": {
                 f"{row['run']}-e{epoch}": {
+                    "recipe": recipe,
+                    "seed": int(row["seed"]),
                     "vector": {
                         "ndcg_at_10": {
                             "mean": self.score_of(self.runs[row["run"]], epoch)
                         }
-                    }
+                    },
                 }
-                for row, epoch, _ in arms
+                for row, epoch, recipe in arms
             },
             "comparisons": [
                 {"a": a, "b": b, "interval_95": [self.lead, 1]}
@@ -223,6 +228,22 @@ class RuleTests(unittest.TestCase):
 
     def test_reference_stays_without_a_clear_lead(self):
         self.assertEqual(self.search(lead=-0.001)[0], search.REFERENCE)
+
+    def test_stage_3_decides_with_both_recipes_and_all_seeds(self):
+        arms = {
+            f"{name}-{seed}": {"recipe": name, "seed": seed}
+            for name in ("c2", "r03")
+            for seed in (1, 2, 3)
+        }
+        lead = {"a": "c2", "b": "r03", "interval_95": [0.01, 1]}
+        result = {"arms": arms, "comparisons": [lead]}
+        self.assertEqual(search.decide(result, (1, 2, 3)), "r03")
+        for changed in (
+            {"arms": {k: v for k, v in arms.items() if k != "c2-3"}},
+            {"comparisons": [{**lead, "a": "base"}]},
+        ):
+            with self.assertRaisesRegex(search.Stop, "all seeds"):
+                search.decide({**result, **changed}, (1, 2, 3))
 
     def test_two_crashes_remove_a_recipe_and_one_does_not(self):
         final, lab = self.search(
@@ -397,6 +418,7 @@ class FullRunTests(unittest.TestCase):
             "inputs": str(self.root / "inputs"),
             "data": data,
             "set": {
+                "name": "validation",
                 "questions": str(self.root / "private-questions"),
                 "qrels": str(grades),
                 "undecidable": str(unclear),
@@ -433,9 +455,10 @@ class FullRunTests(unittest.TestCase):
             return search.search(self.spec, lab), lab.rows()
 
     def test_no_fit_starts_without_the_registered_files(self):
-        self.site["inputs"] = "inputs"
-        with self.assertRaisesRegex(search.Stop, "inputs isn't an absolute"):
-            self.start()
+        for path in ("inputs", str(self.root / "a b")):
+            self.site["inputs"] = path
+            with self.assertRaisesRegex(search.Stop, "inputs isn't an abs"):
+                self.start()
         self.site["inputs"] = str(self.root / "inputs")
         for table, key in (("data", "ours"), ("sets", "documents_sha256")):
             wrong = {"sha256": "TODO"} if table == "data" else "TODO"
@@ -479,6 +502,12 @@ class FullRunTests(unittest.TestCase):
         for stage in (3, 5):
             with self.assertRaisesRegex(search.Stop, f"grade .*stage-{stage}"):
                 self.start()
+        decided = self.root / "lab" / "stage-3.json"
+        made = decided.read_text()
+        decided.write_text(made.replace("validation", "dev"))
+        with self.assertRaisesRegex(search.Stop, "stage-3.json isn't a score"):
+            self.start()
+        decided.write_text(made)
         final, rows = self.start()
         self.assertEqual(final, "r03")
         self.assertEqual(
