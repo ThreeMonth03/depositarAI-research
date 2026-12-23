@@ -32,7 +32,7 @@ found no error in the published dev scores, but they found that:
 | Training | Public data, version B-v5 (section 2). Ready-made question sets, Arm R, as the control. | Fitting |
 | Validation | 196 new questions in 98 families | Every choice: recipe, epoch, data mix |
 | Dev | The questions of #499: 31 families | One comparison for each finalist. It supports the result but doesn't decide, because the first round was designed with it |
-| Test | 300 new questions in 150 families, sealed | One run: the final recipe against the base |
+| Test | 300 new questions in 150 families, sealed | One run. It answers one primary question: the final recipe against the base. The comparisons with BM25, C1 and the C2-chunk recipe are secondary |
 | Public check | The test topics of NTCIR-16 Data Search 2, graded by people outside this study | One run, before the test set is opened. It is secondary and never decides |
 | Old held-out | The sealed part of #499 | Only the product decision in ThreeMonth03/depositarAI#698 |
 
@@ -139,8 +139,11 @@ have seen this collection before; we can't check that.
 - **Always next to it:** the same after equal-weight fusion with BM25, recall of known
   relevant datasets at 20 after fusion (the reranker sees 20 candidates), MRR@10,
   success@10, and the primary metric for each language with its number of questions.
-- **MRR@10** is the mean of one divided by the rank of the first result with grade 1
-  or 2, or zero if the first ten results have none.
+- **MRR@10** is the mean of one divided by the rank of the first relevant result, one
+  with grade 1 or 2. It is zero for a question where the first ten results have none.
+- A question for which no dataset at all is relevant has no nDCG, no MRR and no recall.
+  The means and the comparisons leave it out. The report gives the number of questions
+  behind each mean.
 - **success@10** is the share of questions with a hit in the first ten results. A hit is
   a dataset that the question was written for and that has grade 2. All questions
   written for a dataset count. The report also gives the number of questions whose
@@ -150,7 +153,7 @@ have seen this collection before; we can't check that.
   "descriptive" and can't support a claim.
 - A result on which the judges can't decide counts as zero, and the report gives the
   number. The primary comparison is repeated without these results. No ungraded result
-  takes their place.
+  takes their place. A grade for a dataset outside of the catalog stops the program.
 - All systems rank all datasets. BM25 puts those without a match last, by ID. The fusion
   reads the first 50 results of each system, and from BM25 only real matches.
 - `embedding/round2.toml` says which questions belong to which set. It knows them by a
@@ -161,25 +164,49 @@ have seen this collection before; we can't check that.
 - **Intervals:** 95%, from 10,000 bootstrap samples of whole families. All arms and
   seeds score the same families, so each sample draws the same families for all of them.
   The scores of the seeds are averaged, and each seed is also shown.
+- **p-values:** two-sided, from the same samples. k is the number of samples at or below
+  zero, or at or above zero, whichever is smaller. Then p = 2 (k + 1) / 10,001, and at
+  most 1. The fits don't vary in the samples, so intervals and p-values speak about new
+  questions, not about new fits. If no question can be compared, there is no p-value.
+  Such a comparison counts as p = 1 in Holm's method, and the report calls it "not
+  measured".
 
 **The test run.** The test set is encrypted. Only the keeper of the questions can open
-it: an agent that builds no training data and no model. Nobody else starts this run.
+it: an agent that builds no training data and no model. Nobody else starts this run. All
+agents work under one account, so file permissions don't separate them. The checks below
+prevent mistakes. Against somebody who deletes the journal or takes the questions, only
+the keeper and the encryption help.
 
-1. `embedding/final.toml` is committed. It names every model of the run with its recipe,
-   seed, checkpoint and prompts, and every input file with its hash. It also lists all
-   result files of the report with their question set, and all comparisons with their
-   group for Holm's method. After that, the dev set and the public check are scored.
-2. The keeper does a full rehearsal, in a copy of this repository where the validation
-   set takes the place of the test set. The commands, the models and the comparisons are
-   the same. The scoring and `embedding.holm` must finish.
-3. The keeper decrypts the test set and exports the rankings for the judges. After the
-   grading, the hashes of the grades are added to `embedding/final.toml`. Nothing else in
-   it changes.
-4. The keeper scores the test set once and deletes the plain copy.
+1. `embedding.finals build` prints `embedding/final.toml`, and it is committed. It names
+   every model with its recipe, seed, checkpoint, tokenizer and prompts, and has the
+   hash of every question file, of the settings and of the scores that chose the recipe.
+   It also lists all result files of the report with their question set, and all
+   comparisons with their group for Holm's method.
+2. The dev set and the public check are scored. `embedding.finals run` is the command
+   for every set. It stops once for the missing grades. The two dev results get one
+   pool, so both use the same grades.
+3. The keeper does a full rehearsal in another clone. In its `embedding/round2.toml`,
+   the validation set has the name "test". Its `embedding/final.toml` has the hashes of
+   this file and of the validation questions. All else stays: the commands, the models
+   and the comparisons. Dev and the public check are scored there again, because a
+   result belongs to one `final.toml`. The scoring and `embedding.holm` must finish. A
+   journal belongs to the hash of its questions, so the rehearsal has its own.
+4. The keeper decrypts the test set and starts the run. The program goes on only if
+   `final.toml` is committed and all other results of the report exist. Before it
+   encodes a question, it writes the time, the commit and the hash of `final.toml` into
+   the journal. From then on, it accepts no other `final.toml`. It writes the rankings
+   and stops.
+5. From the rankings, a program of the keeper builds the pool for the judges: the top
+   ten of all systems, each pair once, mixed with some that already have a grade, in
+   random order. It hides the system and the rank. The keeper adds the new grades to the
+   grade file. The result will have the hash of that file.
+6. The same command now scores the test set, once. A repeated command only prints this
+   result. Then the keeper deletes the plain copy and the folder of the run. That folder
+   has the prompted questions, their vectors, the logs and the rankings.
 
-The program compares the run with this file before it writes a ranking or a score, and
-stops if anything differs. It writes down each attempt. A run that crashed before it
-finished may start again with the same file.
+A run that crashed goes on with the same command. The program compares all files with
+`final.toml` before it encodes a question, and the vectors again before it scores. Each
+result has the hash of its `final.toml`, and `embedding.holm` accepts no other.
 
 ## 4. Baselines
 
@@ -187,6 +214,26 @@ BM25; the unchanged base model; C1; the C2-chunk recipe on the new data; one mor
 off-the-shelf encoder of similar size and one larger one; and a linear projection
 trained on the frozen vectors of the base. The last one shows how much a very cheap
 method gets.
+
+**Two number formats.** The base, C1, the C2-chunk recipe and the final recipe are
+compared in the 8-bit format of the product, on dev and on the test set. The two other
+encoders and the projection have no such format. They are compared with the final recipe
+in full precision, and only on dev. The final recipe was chosen on the validation set,
+so that set would favour it. Dev was already used in the first round, so these numbers
+are secondary.
+
+**The projection** is one matrix for questions and documents. It starts as the identity
+and is trained for 10 epochs with the loss, temperature, negatives, batch and text
+limits of the final recipe. As for the recipes, the validation score chooses the
+learning rate (1e-4, 1e-3 or 1e-2) and the epoch after which it stops.
+`embedding/round2.toml` has the rest.
+
+**The 8-bit files** can be rebuilt. `embedding/round2.toml` names the version of the
+converter, the format, the tokenizer and the name inside of the file.
+`embedding/final.toml` names the checkpoint of each file. The same checkpoint then gives
+the same file, byte for byte. The files of the base and of C1 come from the first round.
+A new export of the base has the same 413 tensors. Only names and the chat template in
+its header differ.
 
 ## 5. Hyperparameters
 
@@ -264,13 +311,14 @@ the pairs and the choice of negatives. The report calls it that.
    It needs an interval above zero for the final recipe against the base **on the test
    set**. This is the only primary test. The test scores all three seeds in one run,
    because the claim is about the recipe and not about one lucky fit.
-3. Dev, the public check, the baselines and the ablations are secondary. Holm's method
-   corrects them in two groups: comparisons with the base and other baselines, and
-   ablations. If dev and test disagree, the report says so, and the test counts.
+3. All other comparisons are secondary, on every set. Holm's method corrects them in two
+   groups: comparisons with the base and other baselines, and ablations. If dev and test
+   disagree, the report says so, and the test counts. The comparison in stage 3 only
+   chooses the recipe. It supports no claim, so it is in neither group.
 4. **"Fine-tuning improves the product"** needs the end-to-end comparison in
    ThreeMonth03/depositarAI#698. Vector scores never support this sentence. The product
-   candidate is the seed with the median validation score, named before the test set is
-   opened.
+   candidate is the seed of the final recipe with the median validation score in stage
+   3. `embedding/final.toml` names it before the test set is opened.
 
 **How often these rules are wrong.** The simulation assumes 70% agreement between the
 ranking with 5,000 pairs and with all pairs. We don't know the real value; stage 2 shows
@@ -287,7 +335,7 @@ it for five recipes.
 
 - every run, also failed and stopped ones, with its settings and scores;
 - each seed, all ablations and all baselines;
-- the number of ungraded results, and each occasion on which dev or test was read;
+- the number of ungraded results, and each run on dev and test, from the journals;
 - examples of errors, described without quoting questions;
 - if nothing improves: the upper end of the interval, as "a gain above X points is
   unlikely with this data and budget".
@@ -337,3 +385,5 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-22 | Four questions were removed from the validation set (section 1). The report gives the fused result for questions with and without a word of the title. | They repeated two test families. The first grades showed how much the fusion depends on the way the questions were written. BM25, the base, C1 and the C2-chunk model had scores on this set; no recipe of the second round had one. |
 | 2026-12-22 | The 16 recipes are drawn as a Latin hypercube. The C2-chunk recipe, the query limit and the cuts of the training data are written down. | A first plain draw tied the batch size to the learning rate. The other points were open. No new score existed yet. |
 | 2026-12-22 | The results of each stage are graded before the stage is scored, with the written guide of the first round. | Without a grade, a recipe that finds new relevant datasets would lose points in the search. No new score existed yet. |
+| 2026-12-23 | The baselines in full precision are scored on dev only. The settings of the projection and of the 8-bit export are written down. | They were open. No score of the second round existed yet. |
+| 2026-12-23 | The first look at the test set fixes `final.toml`, not only the score. The grades aren't in that file any more. The rules for questions without a relevant dataset, for p-values, for the rehearsal and for the pool are written down. | A review of the program for stage 4 showed that the rankings could still have changed the plan, and that these rules were open. No score of the second round existed yet. |
