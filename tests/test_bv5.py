@@ -198,6 +198,22 @@ class RuleTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(questions.reject(row, text), reason)
 
+    def test_a_question_cannot_know_the_record(self):
+        for text in (
+            "請問這份資料有包含各年度的數據嗎",
+            "請問資料裡有包含營業時間嗎",
+            "I study reefs, does this include fish counts?",
+            "このデータに年は含まれますか",
+            "Bevat dit ook de kosten?",
+        ):
+            self.assertTrue(questions.RECORD.search(text), text)
+        for text in (
+            "哪裡有戒菸門診",
+            "計程車公司的資本總額資料",
+            "How do they involve patients?",
+        ):
+            self.assertFalse(questions.RECORD.search(text), text)
+
     def test_near_titles(self):
         near = candidates.NearTitles(["Annual rainfall in the north"])
         self.assertIn("Annual rainfall in the North.", near)

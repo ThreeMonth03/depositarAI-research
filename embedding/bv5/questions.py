@@ -13,9 +13,12 @@ HAN = re.compile(r"[\u3400-\u9fff]")
 KANA = SCRIPT["ja"]
 # The person can't know the record, so a question can't talk about it.
 RECORD = re.compile(
-    r"\b(?:this|the) (?:dataset|record)\b|(?:這|該|此)(?:個|份|筆)?資料集|"
-    r"この(?:データセット|データ)|\bdeze dataset\b|"
-    r"\bdoes it (?:include|contain|have)\b|裡面有|裡面是否",
+    r"\b(?:this|the) (?:dataset|record)\b|\bdo(?:es)? (?:this|these|it)\b|"
+    r"\b(?:this|these) (?:data|files?|study|review|survey|report|table)\b|"
+    r"(?:這|該|此)(?:個|份|筆|項)?(?:資料|數據|報告|檔案)|"
+    r"資料[裡中內]面?(?:有|是否)|裡面(?:有|是否)|"
+    r"この(?:データ|資料|統計|調査)|"
+    r"\bdeze (?:dataset|data|gegevens)\b|\bbevat (?:dit|deze|het)\b",
     re.I,
 )
 COPIED = 0.5
