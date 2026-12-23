@@ -268,7 +268,7 @@ class PathTests(unittest.TestCase):
                 dropped, report = whole_path(root)
                 reports.append(report)
                 rows = list(jsonl(root / "ours.jsonl"))
-                plain = list(jsonl(root / "plain.jsonl"))
+                asked = list(jsonl(root / "people.jsonl"))
                 portals = list(jsonl(root / "ours-portals.jsonl"))
                 articles = list(jsonl(root / "ours-wikipedia.jsonl"))
                 self.assertEqual(report["ours"], sha256(root / "ours.jsonl"))
@@ -289,9 +289,11 @@ class PathTests(unittest.TestCase):
             self.assertFalse(known & {doc["id"] for doc in row["negatives"]})
         self.assertTrue(any(row["negatives"] for row in rows))
         self.assertEqual(
-            [row["id"] for row in rows], [row["id"] for row in plain]
+            {row["source"] for row in asked},
+            {"datagov", "estat", "mkqa", "names", "mrtydi", "drcd"},
         )
-        self.assertNotEqual(rows, plain)
+        for row in asked:
+            self.assertIn(row, rows)
         # Each text is under the licence of its file.
         self.assertCountEqual([*portals, *articles], rows)
         for group, wiki in ((portals, False), (articles, True)):

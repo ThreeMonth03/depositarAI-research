@@ -16,10 +16,9 @@ from pathlib import Path
 from embedding.artifacts import jsonl
 from embedding.bv5.questions import reject
 from embedding.bv5.rank import Reranker, full
+from embedding.bv5.sampling import CHECKED
 from embedding.bv5.write import LANGUAGES, RECORD, chat
 
-# Records of the first blind check, which failed. They stay out.
-CHECKED = set(Path(__file__).with_name("checked.txt").read_text().splitlines())
 SHARE = 0.6
 LIMIT = 0.5
 FAULTS = """\

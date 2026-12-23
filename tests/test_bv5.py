@@ -334,14 +334,34 @@ class PairTests(unittest.TestCase):
         row = self.pair("rain", "s/1", "000007711755 Rain by year")
         self.assertEqual(len(list(pairs.cleaned([row], Counter()))), 0)
 
-    def test_only_accepted_questions_are_used(self):
-        row = {"source": "s", "language": "en", "title": "Lakes", "text": "t"}
-        answer = {"tries": [{"text": "How deep are the lakes?"}]}
-        rows = [{**row, "id": "1"}, {**row, "id": "2"}]
-        counts = Counter()
-        found = list(pairs.written(rows, [answer] * 2, {"s/2"}, counts))
-        self.assertEqual([row["document"]["id"] for row in found], ["s/2"])
-        self.assertEqual(counts["s", "no question passed"], 1)
+    def test_portal_records_ask_with_their_title_or_tags(self):
+        record = {"title": "Tides", "tags": ["sea", "level ", "sea"]}
+        rows = [
+            {**record, "id": str(i), "source": "s", "language": "en"}
+            for i in range(20)
+        ]
+        rows = [{**row, "text": "t"} for row in rows]
+        with patch.object(pairs, "CHECKED", {"s/3"}):
+            found = list(pairs.titled(rows))
+        self.assertEqual(
+            {row["query"] for row in found}, {"Tides", "sea level"}
+        )
+        self.assertEqual(len(found), 19)
+
+    def test_only_a_graded_topic_can_repeat_its_query(self):
+        rows = [self.pair("rain", f"s/{i}", f"rain in {i}") for i in "ab"]
+        self.assertEqual(len(list(pairs.cleaned(rows, Counter()))), 1)
+        rows = [{**row, "pool": "s/rain"} for row in rows]
+        self.assertEqual(len(list(pairs.cleaned(rows, Counter()))), 2)
+
+    def test_the_quota_counts_only_portal_records(self):
+        rows = [{"id": str(i), "pool": "egov"} for i in range(6)]
+        people = [{"id": f"p{i}", "pool": "egov/topic"} for i in range(4)]
+        with patch.dict(pairs.QUOTA, {"egov": {"pairs": 3}}):
+            found = list(pairs.selected([*rows, *people]))
+            again = list(pairs.selected([*people, *rows[::-1]]))
+        self.assertEqual(len(found), 7)
+        self.assertEqual(found, again)
 
 
 class ReviewTests(Folder):
@@ -400,14 +420,6 @@ class ReviewTests(Folder):
 
 
 class BuildTests(unittest.TestCase):
-    def test_a_dropped_pair_is_replaced_by_the_next_one(self):
-        rows = [{"id": f"egov-{i}", "source": "egov"} for i in range(6)]
-        with patch.dict(build.CONFIG["quota"], {"egov": {"pairs": 3}}):
-            before = [row["id"] for row in build.selected(rows, set())]
-            after = [row["id"] for row in build.selected(rows, {before[0]})]
-        self.assertEqual(len(after), 3)
-        self.assertEqual(after[:2], before[1:])
-
     def test_a_listed_text_is_left_out_under_every_id(self):
         def pair(name, query, text):
             return {
@@ -462,14 +474,6 @@ class BuildTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in rows], ["near", "lexical"])
         self.assertEqual(answers, ["answer"])
         self.assertEqual(counts["removed by the reranker"], 1)
-
-    def test_plain_queries_are_the_title_or_the_tags(self):
-        record = {"id": "1", "title": "Tides", "tags": ["sea", "level"]}
-        found = {
-            build.plain_query({**record, "id": str(index)})
-            for index in range(20)
-        }
-        self.assertEqual(found, {"Tides", "sea level"})
 
 
 class ControlTests(unittest.TestCase):

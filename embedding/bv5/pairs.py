@@ -1,4 +1,7 @@
-"""Join written and human questions with their documents.
+"""Join queries with the documents that answer them.
+
+Portal records get their own title or tags as the query. The questions that a
+model had written for them failed the blind check (see the data card).
 
 `pairs.jsonl` holds one question with one document that answers it.
 `pool.jsonl` holds the documents in which hard negatives are searched. A pair
@@ -7,7 +10,7 @@ and its negatives come from the same pool, so they have the same language.
 
 import argparse
 import hashlib
-from collections import Counter
+from collections import Counter, defaultdict
 from itertools import chain
 from pathlib import Path
 
@@ -15,26 +18,34 @@ from search.catalog.errors import UnsafeQuery
 from search.catalog.query import normalize_query
 
 from embedding.artifacts import jsonl, private_directory, write_jsonl
-from embedding.bv5 import documents, human, review
+from embedding.bv5 import documents, human
 from embedding.bv5.candidates import excluded
 from embedding.bv5.fetch import CONFIG
-from embedding.bv5.sampling import family
-from embedding.catalog import normalized
+from embedding.bv5.sampling import CHECKED, family, key, pick
+from embedding.catalog import clean, normalized
+
+QUOTA = CONFIG["quota"]
 
 
-def written(candidates, answers, accepted, counts):
-    """Yield a pair for each question that passed all checks."""
-    for row, answer in zip(candidates, answers, strict=True):
-        if review.name(row) in accepted:
+def plain_query(record):
+    """Return the title, or for half of the records with tags, the tags."""
+    tags = list(dict.fromkeys(clean(tag) for tag in record["tags"]))
+    if len(tags) >= 2 and pick((True, False), "plain", record["id"]):
+        return " ".join(tags[:5])
+    return record["title"]
+
+
+def titled(candidates):
+    """Yield a pair for each portal record that no judge has seen."""
+    for row in candidates:
+        if f"{row['source']}/{row['id']}" not in CHECKED:
             yield human.pair(
                 row["source"],
                 row["language"],
-                answer["tries"][0]["text"],
+                plain_query(row),
                 chunk(row, row["text"]),
                 row["source"],
             )
-        else:
-            counts[row["source"], "no question passed"] += 1
 
 
 def chunk(row, text):
@@ -56,6 +67,9 @@ def cleaned(pairs, counts):
         except UnsafeQuery:
             query = None
         text = normalized(doc["text"])
+        # Only a graded topic can have several documents.
+        graded = pair["pool"].startswith(f"{source}/")
+        owner = pair["pool"] if graded else doc["id"]
         # The ID of an e-Stat table looks like a phone number.
         shown = doc["text"].replace(doc["id"].split("/", 1)[-1], "")
         if query is None:
@@ -63,8 +77,7 @@ def cleaned(pairs, counts):
         elif documents.personal(f"{query} {doc['title']} {shown}"):
             reason = "personal data"
         elif (
-            queries.setdefault(normalized(query), pair["pool"])
-            != (pair["pool"])
+            queries.setdefault(normalized(query), owner) != owner
             or texts.setdefault(text, doc["id"]) != doc["id"]
         ):
             reason = "repeated"
@@ -74,6 +87,15 @@ def cleaned(pairs, counts):
             digest = hashlib.sha256(name.encode()).hexdigest()[:12]
             yield {**pair, "id": f"{source}-{digest}", "query": query}
         counts[source, reason] += 1
+
+
+def selected(pairs):
+    """Take the wanted number of portal records, in the seeded order."""
+    groups = defaultdict(list)
+    for pair in sorted(pairs, key=lambda row: key("final", row["id"])):
+        groups[pair["pool"] if pair["pool"] in QUOTA else ""].append(pair)
+    for source, rows in sorted(groups.items()):
+        yield from rows[: QUOTA[source]["pairs"]] if source else rows
 
 
 def main():
@@ -100,16 +122,8 @@ def main():
         *human.first_of_each(human.mrtydi(root, "en"), limit["mrtydi"]),
         *human.first_of_each(human.mrtydi(root, "ja"), limit["mrtydi"]),
     ]
-    answers = jsonl(root / "written.jsonl")
-    accepted = {
-        review.name(row)
-        for row in jsonl(root / "reviewed.jsonl")
-        if row["good"] >= review.LIMIT
-    }
-    pairs = chain(
-        graded, people, written(candidates, answers, accepted, counts)
-    )
-    rows = list(cleaned(pairs, counts))
+    pairs = chain(graded, people, titled(candidates))
+    rows = list(selected(cleaned(pairs, counts)))
     write_jsonl(root / "pairs.jsonl", rows)
     # Only documents that are in a pair, so that each went through all screens.
     used = {pair["document"]["id"] for pair in rows}

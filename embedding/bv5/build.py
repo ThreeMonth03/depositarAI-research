@@ -1,8 +1,7 @@
-"""Select the final pairs with their hard negatives, and count everything.
+"""Give the pairs their hard negatives, and count everything.
 
 `dropped.txt` lists pairs and documents to leave out, without a reason: some
-overlap with a question set, others are random. The next pair of the same
-source in the seeded order takes the place.
+overlap with a question set, others are random. No other pair takes the place.
 """
 
 import argparse
@@ -14,8 +13,7 @@ from pathlib import Path
 
 from embedding.artifacts import jsonl, private_directory, sha256, write_jsonl
 from embedding.bv5.fetch import CONFIG
-from embedding.bv5.sampling import key, pick
-from embedding.catalog import clean, normalized
+from embedding.catalog import normalized
 
 RULE = CONFIG["negatives"]
 # Their texts come from Wikipedia, so they need a file under CC BY-SA.
@@ -40,17 +38,6 @@ def left_out(pairs, pool, listed):
         or normalized(pair["query"]) in queries
     }
     return dropped, gone
-
-
-def selected(pairs, dropped):
-    """Take the wanted number of each source in the seeded order."""
-    groups = defaultdict(list)
-    for pair in sorted(pairs, key=lambda row: key("final", row["id"])):
-        if pair["id"] not in dropped:
-            groups[pair["source"]].append(pair)
-    for source, rows in sorted(groups.items()):
-        size = CONFIG["quota"].get(source, {}).get("pairs", len(rows))
-        yield from rows[:size]
 
 
 def negatives(ranked, pool, gone, limit, counts):
@@ -86,14 +73,6 @@ def negatives(ranked, pool, gone, limit, counts):
     return rows, answers
 
 
-def plain_query(record):
-    """Return the title or the tags, as the training set before had them."""
-    tags = [clean(tag) for tag in record["tags"]]
-    if len(tags) >= 2 and pick((True, False), "plain", record["id"]):
-        return " ".join(tags[:5])
-    return record["title"]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -108,8 +87,10 @@ def main():
     pairs = list(jsonl(root / "pairs.jsonl"))
     listed = set((root / "dropped.txt").read_text().split())
     dropped, gone = left_out(pairs, pool.values(), listed)
-    ours, plain, counts = [], [], defaultdict(Counter)
-    for pair in selected(pairs, dropped):
+    ours, people, counts = [], [], defaultdict(Counter)
+    for pair in pairs:
+        if pair["id"] in dropped:
+            continue
         found = counts[f"{pair['source']} {pair['language']}"]
         # People graded the documents of an NTCIR topic as wrong.
         graded = pair["pool"].startswith(f"{pair['source']}/")
@@ -122,19 +103,16 @@ def main():
         item["negatives"] = rows
         item["known"] = sorted({*pair["known"], *answers})
         ours.append(item)
-        record = records.get(pair["document"]["id"])
-        # The topics of NTCIR have records of the same portal, but people
-        # wrote their questions.
-        if record and pair["pool"] == pair["source"]:
-            found["written"] += 1
+        if pair["pool"] == pair["source"]:
+            found["portal records"] += 1
+            record = records[pair["document"]["id"]]
             found["later chunk"] += record["chunk"] > 0
-            plain.append({**item, "query": plain_query(record)})
         else:
-            plain.append(item)
+            people.append(item)
         found["pairs"] += 1
         found[f"{len(rows)} negatives"] += 1
     write_jsonl(root / "ours.jsonl", ours)
-    write_jsonl(root / "plain.jsonl", plain)
+    write_jsonl(root / "people.jsonl", people)
     for name, wanted in (("wikipedia", True), ("portals", False)):
         rows = [row for row in ours if (row["source"] in WIKIPEDIA) is wanted]
         write_jsonl(root / f"ours-{name}.jsonl", rows)
@@ -143,7 +121,7 @@ def main():
         "pairs": len(ours),
         "largest family": families.most_common(1)[0][1],
         "ours": sha256(root / "ours.jsonl"),
-        "plain": sha256(root / "plain.jsonl"),
+        "people": sha256(root / "people.jsonl"),
         "sources": {name: dict(row) for name, row in sorted(counts.items())},
     }
     print(json.dumps(report, indent=2))
