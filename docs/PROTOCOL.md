@@ -83,15 +83,20 @@ the validation set, nDCG@10 is:
 | No important word of the title | 76 | 8.2 | 48.8 | 28.3 |
 | At least one | 67 | 83.2 | 90.3 | 90.7 |
 
-A program forms the groups. It compares pairs of Han characters and Latin words of three
-or more letters, and ignores those in more than 3% of all titles.
+`embedding.title_words` forms the groups. It compares pairs of Han characters and Latin
+words of three or more letters. It ignores those in more than 3% of all titles, and a
+short list of English words such as "the" and "data", which stands in
+`embedding/title_words.py`.
 
 **Who grades.** The top ten results of all compared systems, by vector search and after
 fusion, are pooled and shuffled. They are graded before a score is shown. One Claude and
 one Codex judge grade each pair (0, 1 or 2) without seeing the system or the other
-grade. A third judgment settles differences. The report gives the agreement. **No person
-has graded the questions of this study, and every report says so.** Agreement between
-two models shows that the grades are consistent, not that they are right.
+grade. If they differ, there is a third judgment, and the grade that two of three give
+counts. For 0, 1 and 2 it is 1. If one judge can't decide and the other two differ, the
+lower grade counts. If two of three can't decide, the result stays undecided. The report
+gives the agreement. **No person has graded the questions of this study, and every
+report says so.** Agreement between two models shows that the grades are consistent, not
+that they are right.
 
 The judges use the [written guide](../embedding/judge-guide.zh-TW.md) of the first round
 without a change. After each stage of the search, the new top-ten results are graded
@@ -184,25 +189,39 @@ the keeper and the encryption help.
    comparisons with their group for Holm's method.
 2. The dev set and the public check are scored. `embedding.finals run` is the command
    for every set. It stops once for the missing grades. The two dev results get one
-   pool, so both use the same grades.
+   pool, so both use the same grades. The dev file moves to a permanent private folder.
+   Its hash stays the registered one.
 3. The keeper does a full rehearsal in another clone. In its `embedding/round2.toml`,
    the validation set has the name "test". Its `embedding/final.toml` has the hashes of
    this file and of the validation questions. All else stays: the commands, the models
    and the comparisons. Dev and the public check are scored there again, because a
-   result belongs to one `final.toml`. The scoring and `embedding.holm` must finish. A
-   journal belongs to the hash of its questions, so the rehearsal has its own.
-4. The keeper decrypts the test set and starts the run. The program goes on only if
-   `final.toml` is committed and all other results of the report exist. Before it
-   encodes a question, it writes the time, the commit and the hash of `final.toml` into
-   the journal. From then on, it accepts no other `final.toml`. It writes the rankings
-   and stops.
-5. From the rankings, a program of the keeper builds the pool for the judges: the top
-   ten of all systems, each pair once, mixed with some that already have a grade, in
-   random order. It hides the system and the rank. The keeper adds the new grades to the
-   grade file. The result will have the hash of that file.
+   result belongs to one `final.toml`. The rehearsal reads a copy of the validation set,
+   and pairs without a grade are graded in that copy. Each try has a new output folder,
+   with a copy of `stage-5.json`, and a new home folder (`HOME`) for the journals. So it
+   can be repeated after a fix. The scoring and `embedding.holm` must finish. The
+   journals of all tries are kept, because the report lists each run on dev.
+4. The keeper makes a private folder for the test run and copies the other results of the
+   report into it: `dev.json`, `dev-fp32.json`, `public.json` and `stage-5.json`. The
+   program looks for them next to `test.json`. Then the keeper decrypts the test set and
+   starts the run. The program goes on only if `final.toml` is committed and all of these
+   results exist. Before it encodes a question, it writes the time, the commit and the
+   hash of `final.toml` into the journal. From then on, it accepts no other `final.toml`.
+   It writes the rankings and stops.
+5. From the rankings, `embedding.pool` builds the pool for the judges: the top ten of
+   all systems and, as in the validation set, the dataset that each question was written
+   for. Each pair is there once. For ten new pairs, there is one of the validation set
+   that already has a grade, because the test set has none. The order is random. The
+   judges don't see the system, the rank or an older grade. The keeper adds the new
+   grades to the grade file. The result will have the hashes of that file and of the
+   rankings.
 6. The same command now scores the test set, once. A repeated command only prints this
-   result. Then the keeper deletes the plain copy and the folder of the run. That folder
-   has the prompted questions, their vectors, the logs and the rankings.
+   result. It has only means, intervals and counts, so it is kept next to the other
+   results. Before anything is deleted, `embedding.title_words` computes the fused
+   result for the two groups of section 1, from the questions, the rankings and the
+   grades. It stops if its means for all questions aren't those of `test.json`. The
+   rankings and the grades are then kept encrypted. The keeper deletes the plain copy,
+   the folder of the run and the folder of the grading. The last two have the questions,
+   too.
 
 A run that crashed goes on with the same command. The program compares all files with
 `final.toml` before it encodes a question, and the vectors again before it scores. Each
@@ -387,3 +406,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-22 | The results of each stage are graded before the stage is scored, with the written guide of the first round. | Without a grade, a recipe that finds new relevant datasets would lose points in the search. No new score existed yet. |
 | 2026-12-23 | The baselines in full precision are scored on dev only. The settings of the projection and of the 8-bit export are written down. | They were open. No score of the second round existed yet. |
 | 2026-12-23 | The first look at the test set fixes `final.toml`, not only the score. The grades aren't in that file any more. The rules for questions without a relevant dataset, for p-values, for the rehearsal and for the pool are written down. | A review of the program for stage 4 showed that the rankings could still have changed the plan, and that these rules were open. No score of the second round existed yet. |
+| 2026-12-23 | The steps of the test run say where the results, the journals and the grades are, what the pool has, and what is kept (section 3). Section 1 says how a third judgment settles a difference, and which words of a title don't count. | The keeper read the text before the first rehearsal and found these points open. No score of the second round existed yet. |
