@@ -5,9 +5,10 @@ Chinese and mixed questions. Keyword search fails on those, so the result of
 the fusion depends on their share. docs/PROTOCOL.md asks for both groups.
 
 SET.toml is the file for embedding.score, or that for embedding.finals. The
-rankings and the result are what these programs wrote. For all questions
-together, this program must get the means of the result. Otherwise it stops.
-It prints only means and counts.
+rankings and the result are what these programs wrote in one run. The result
+has the hash of the ranking file. For all questions together, this program must
+get the means of the result. Otherwise it stops. It prints only means and
+counts.
 """
 
 import argparse
@@ -19,6 +20,7 @@ from collections import Counter
 from itertools import compress
 from pathlib import Path
 
+from embedding.artifacts import sha256
 from embedding.bm25 import records
 from embedding.inputs import read_json
 from embedding.metrics import means
@@ -108,8 +110,10 @@ def main(argv=None):
     folder = args.set.absolute().parent
     questions = QuestionSet(config, folder)
     catalog = records(questions.corpus, read_json(folder / config["metadata"]))
-    systems = load_rankings(args.rankings, questions.keys)
     result = read_json(args.result)
+    if result.get("rankings_sha256") != sha256(args.rankings):
+        raise ValueError("the result comes from other rankings")
+    systems = load_rankings(args.rankings, questions.keys)
     groups = score_groups(questions, catalog, systems, result)
     print(json.dumps(groups, indent=2))
 

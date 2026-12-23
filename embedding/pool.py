@@ -6,8 +6,10 @@ needs another set there, a later one can use its own.
 
 The pool has the top ten of every system in the ranking files, and the datasets
 that the questions were written for. Each pair of a question and a dataset is
-there once. About 10% are pairs of the known set. Their new grades show whether
-the judges still grade as before.
+there once. For ten new pairs, it has one of the known set. The new grades of
+those show whether the judges still grade as before. Up to half of them are
+relevant, far more than among the new ones. So compare them for each old grade,
+not only on average.
 
 The output folder gets the packets for the judges. A packet shows no system, no
 rank, no question ID and no older grade, and the order is random. The judges
@@ -17,7 +19,6 @@ pair.
 
 import argparse
 import json
-import math
 import os
 import random
 import re
@@ -27,16 +28,19 @@ from pathlib import Path
 from embedding.artifacts import private_directory
 from embedding.bm25 import records
 from embedding.inputs import read_json
-from embedding.score import QuestionSet, load_rankings
+from embedding.score import QuestionSet, load_rankings, top_tens
 
 KNOWN = 0.1
-# A known question gets about as many pairs as a new one.
 KNOWN_PER_QUESTION = 12
 PACKET = 60
 
 
 def place(spatial):
-    """Give the bounds of a GeoJSON shape, or the start of another text."""
+    """Give the bounds of a GeoJSON shape, or the start of another text.
+
+    The bounds are wrong if a position has an altitude. That is so for two
+    records of the catalog. It stays, because judges have already seen one.
+    """
     try:
         shape = json.dumps(json.loads(spatial)["coordinates"])
     except (ValueError, KeyError, TypeError):
@@ -74,40 +78,60 @@ def card(record):
     return {name: value for name, value in fields.items() if value}
 
 
-def draw_known(known, count, rng):
-    """Draw graded pairs of a few questions, up to half of them relevant."""
-    size = min(len(known.keys), math.ceil(count / KNOWN_PER_QUESTION))
-    pairs = [
-        (key, dataset)
-        for key in rng.sample(known.keys, size)
-        for dataset in known.grades[key]
+def draw_known(known, count, new, rng):
+    """Draw graded pairs of random questions, up to half of them relevant."""
+    drawn = []
+    for key in rng.sample(known.keys, len(known.keys)):
+        size = min(KNOWN_PER_QUESTION, count - len(drawn))
+        grades = known.grades[key]
+        datasets = [name for name in grades if (key, name) not in new]
+        rng.shuffle(datasets)
+        relevant = [name for name in datasets if grades[name]]
+        others = [name for name in datasets if not grades[name]]
+        relevant = relevant[: min(size // 2, len(others))]
+        others = others[: size - len(relevant)]
+        drawn += [(key, name) for name in relevant + others]
+    if len(drawn) < count:
+        raise ValueError(f"the known set only has {len(drawn)} pairs to add")
+    return drawn
+
+
+def new_pairs(questions, systems):
+    """List the pairs that need a grade, also of datasets no system found."""
+    found = [
+        datasets | question["targets"]
+        for datasets, question in zip(
+            top_tens(systems), questions.questions, strict=True
+        )
     ]
-    rng.shuffle(pairs)
-    relevant = [pair for pair in pairs if known.grades[pair[0]][pair[1]]]
-    others = [pair for pair in pairs if not known.grades[pair[0]][pair[1]]]
-    relevant = relevant[: count // 2]
-    return relevant + others[: count - len(relevant)]
+    if set().union(*found) - set(questions.ids):
+        raise ValueError("a result or a target isn't in the catalog")
+    return [
+        (key, dataset)
+        for key, (ungraded, _) in zip(
+            questions.keys, questions.without_grade(found), strict=True
+        )
+        for dataset in ungraded
+    ]
+
+
+def question_texts(*sets):
+    texts = {}
+    for question in (row for one in sets for row in one.questions):
+        key, text = question["key"], question["text"]
+        if texts.setdefault(key, text) != text:
+            raise ValueError("two different questions have the same key")
+    return texts
 
 
 def build_pool(questions, systems, known, rng):
     """Return the packets, the pair behind each code, and the known pairs."""
-    # What a question was written for counts as the result of one more system.
-    targets = [sorted(question["targets"]) for question in questions.questions]
-    found = questions.without_grade(targets, *systems)
-    new = [
-        (key, dataset)
-        for key, (ungraded, _) in zip(questions.keys, found, strict=True)
-        for dataset in ungraded
-    ]
+    new = new_pairs(questions, systems)
     if not new:
         raise ValueError("every result has a grade")
-    old = draw_known(known, round(KNOWN * len(new)), rng)
+    old = draw_known(known, round(KNOWN * len(new)), set(new), rng)
+    texts = question_texts(questions, known)
 
-    texts = {}
-    for question in known.questions + questions.questions:
-        key, text = question["key"], question["text"]
-        if texts.setdefault(key, text) != text:
-            raise ValueError("two different questions have the same key")
     pairs = new + old
     rng.shuffle(pairs)
     numbers = rng.sample(range(16**8), len(pairs))
@@ -115,15 +139,15 @@ def build_pool(questions, systems, known, rng):
         f"{number:08x}": pair
         for number, pair in zip(numbers, pairs, strict=True)
     }
-    blocks = {}
+    blocks = {key: [] for key, _ in pairs}
     for code, (key, dataset) in codes.items():
-        blocks.setdefault(key, []).append((code, dataset))
+        blocks[key].append((code, dataset))
     packets = [[]]
-    for key, block in blocks.items():
+    for key in rng.sample(list(blocks), len(blocks)):
         filled = sum(len(question["pairs"]) for question in packets[-1])
-        if packets[-1] and filled + len(block) > PACKET:
+        if packets[-1] and filled + len(blocks[key]) > PACKET:
             packets.append([])
-        packets[-1].append({"question": texts[key], "pairs": block})
+        packets[-1].append({"question": texts[key], "pairs": blocks[key]})
     return packets, codes, old
 
 
@@ -144,11 +168,8 @@ def main(argv=None):
     questions, known = (
         QuestionSet(config[name], folder) for name in ("set", "known")
     )
-    systems = [
-        ranking
-        for path in args.rankings
-        for ranking in load_rankings(path, questions.keys).values()
-    ]
+    files = [load_rankings(path, questions.keys) for path in args.rankings]
+    systems = [ranking for file in files for ranking in file.values()]
     metadata = read_json(folder / config["set"]["metadata"])
     cards = {r["id"]: card(r) for r in records(questions.corpus, metadata)}
 
@@ -166,7 +187,7 @@ def main(argv=None):
         path.write_text(f"{text}\n", encoding="utf-8")
     (args.output / "map.json").write_text(json.dumps(codes), encoding="utf-8")
     counts = {"pairs": len(codes), "known": len(old), "packets": len(packets)}
-    print(json.dumps(counts))
+    print(json.dumps({**counts, "systems": list(map(list, files))}))
 
 
 if __name__ == "__main__":

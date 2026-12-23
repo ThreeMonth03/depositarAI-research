@@ -140,7 +140,7 @@ Two more programs belong to the grading and to the report:
   have a grade. The packets don't show which system found a result.
 - `embedding.title_words` splits the Chinese and mixed questions into two groups: those
   that share a word with the title they ask for, and those that don't. It gives the
-  means of each group, but only if its means for all questions equal the scored result.
+  means of each group, but only for the ranking file that the scored result names.
 
 The programs of the first round that built the chunk training set and scored the
 models are only at the tag. The

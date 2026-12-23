@@ -8,11 +8,11 @@ import random
 import tempfile
 import tomllib
 import unittest
-from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
 from embedding import pool, score, title_words
+from embedding.artifacts import sha256
 from embedding.inputs import load_questions, question_hash
 
 SETTINGS = """
@@ -33,8 +33,8 @@ def key_of(name):
     return f"{name}/{TURN}"
 
 
-def case(key, text, target, language="en"):
-    datasets = [{"dataset_id": target, "role": "anchor"}]
+def case(key, text, *targets, language="en"):
+    datasets = [{"dataset_id": name, "role": "anchor"} for name in targets]
     expected = {"behavior": "search", "datasets": datasets}
     return {
         "case_id": key,
@@ -89,6 +89,10 @@ class KeeperTests(unittest.TestCase):
             self.write(f"{table}-{name}.json", value)
             self.config += f'{name} = "{table}-{name}.json"\n'
         return self.write("sets.toml", self.config)
+
+    def load(self, table):
+        config = tomllib.loads(self.config)[table]
+        return score.QuestionSet(config, self.folder)
 
     def write_rankings(self, name, rows):
         lines = [json.dumps({"key": k, "ranks": r}) for k, r in rows.items()]
@@ -157,6 +161,7 @@ class PoolTests(KeeperTests):
         new = [pair for pair in pairs if not pair[0].startswith("known")]
         self.assertEqual(sorted(new), expected)
         self.assertEqual(counts["known"], round(0.1 * len(expected)))
+        self.assertEqual(counts["systems"], [["a", "b"], ["c"]])
         self.assertEqual(len(set(pairs)), counts["pairs"])
         for name in ("map.json", "packets/001.json"):
             mode = (self.output / name).stat().st_mode
@@ -182,22 +187,68 @@ class PoolTests(KeeperTests):
         self.assertEqual(len({key for key, _ in known}), 5)
 
     def test_at_most_half_of_the_known_pairs_are_relevant(self):
-        self.add_set("set", [case("q", "text", NAMES[0])], {})
-        sets = self.known_set(2)
-        lines = [
-            f"{key_of(f'known{number}')} 0 {name} {int(place < 9)}\n"
+        cases = [case(f"q{n}", "text", NAMES[0]) for n in range(5)]
+        # Two questions have 9 relevant datasets of 40, one has only relevant
+        # ones, and two have no grade.
+        grades = {
+            (key_of(f"q{number}"), name): int(place < 9)
             for number in range(2)
             for place, name in enumerate(NAMES)
+        }
+        grades |= {(key_of("q2"), name): 1 for name in NAMES[:3]}
+        self.add_set("known", cases, grades)
+        known = self.load("known")
+        for seed in range(20):
+            rng = random.Random(seed)
+            pairs = pool.draw_known(known, 16, set(), rng)
+            relevant = [pair for pair in pairs if grades[pair]]
+            with self.subTest(seed=seed):
+                self.assertEqual(len(set(pairs)), 16)
+                self.assertEqual(len(relevant), 8)
+                # They come from both questions, not from the first alone.
+                self.assertGreaterEqual(len({key for key, _ in relevant}), 2)
+        # Without the new pairs, only two are left.
+        new = {pair for pair in grades if pair[1] != NAMES[20]}
+        pairs = pool.draw_known(known, 2, new, random.Random(1))
+        self.assertEqual({name for _, name in pairs}, {NAMES[20]})
+        with self.assertRaisesRegex(ValueError, "only has 2 pairs"):
+            pool.draw_known(known, 3, new, random.Random(1))
+
+    def test_the_known_pairs_are_random(self):
+        self.known_set()
+        known = self.load("known")
+        drawn = [
+            pair
+            for seed in range(20)
+            for pair in pool.draw_known(known, 12, set(), random.Random(seed))
         ]
-        self.write("known-qrels.json", "".join(lines))
-        config = tomllib.loads(Path(sets).read_text())["known"]
-        known = score.QuestionSet(config, self.folder)
-        pairs = pool.draw_known(known, 16, random.Random(1))
-        grades = Counter(known.grades[key][name] for key, name in pairs)
-        self.assertEqual(grades, {0: 8, 1: 8})
-        # They come from both questions, not from the first one alone.
-        relevant = {key for key, name in pairs if name in NAMES[:9]}
-        self.assertEqual(len(relevant), 2)
+        self.assertGreater(len({key for key, _ in drawn}), 10)
+        self.assertEqual({name for _, name in drawn}, set(NAMES[:20]))
+
+    def test_a_question_with_many_pairs_does_not_come_first(self):
+        names = [f"q{number}" for number in range(10)]
+        self.add_set("set", [case(n, n, NAMES[0]) for n in names], {})
+        self.known_set(1)
+        questions, known = self.load("set"), self.load("known")
+        # One question has 30 new pairs, and each of the others has one.
+        many = [[NAMES[10 * n : 10 * n + 10]] for n in range(3)]
+        systems = [ranking + [NAMES[:1]] * 9 for ranking in many]
+        first = 0
+        for seed in range(200):
+            rng = random.Random(seed)
+            packets, *_ = pool.build_pool(questions, systems, known, rng)
+            first += packets[0][0]["question"] == "q0"
+        # One in eleven blocks is about 18 of 200.
+        self.assertLess(first, 40)
+
+    def test_every_target_goes_in(self):
+        targets = NAMES[20:32]
+        self.add_set("set", [case("q", "text", *targets)], {})
+        self.known_set(1)
+        questions = self.load("set")
+        new = pool.new_pairs(questions, [[NAMES[:3]]])
+        found = {(key_of("q"), name) for name in NAMES[:3] + targets}
+        self.assertEqual(set(new), found)
 
     def test_a_packet_tells_nothing_about_the_systems(self):
         _, codes = self.many()
@@ -245,17 +296,64 @@ class PoolTests(KeeperTests):
             self.assertEqual(list(self.output.iterdir()), [])
 
         refuse("has a grade", {"q/1": {"a": NAMES[:20]}})
+        refuse("in the catalog", {"q/1": {"a": ["unknown"]}})
         new = {"a": NAMES[10:20]}
-        refuse("other questions", {"q/1": new, "p/1": new})
+        refuse("other or repeated", {"q/1": new, "p/1": new})
         cases = [case("q", "text", NAMES[0]), case("known0", "x", NAMES[0])]
         self.config = ""
         self.add_set("set", cases, {})
         self.known_set(1)
         refuse("same key", {"q/1": new, "known0/1": new})
         refuse("all systems", {"q/1": new, "known0/1": {"b": NAMES[:9]}})
+        self.config = ""
+        self.add_set("set", [case("q", "text", NAMES[0], "unknown")], {})
+        self.known_set(1)
+        refuse("in the catalog", {"q/1": new})
         (self.output / "old").touch()
         with self.assertRaisesRegex(ValueError, "empty"):
             pool.main([sets, str(self.output), "r.jsonl"])
+
+
+class RankingTests(KeeperTests):
+    def setUp(self):
+        super().setUp()
+        cases = [case(f"q{n}", f"text {n}", NAMES[n]) for n in range(3)]
+        undecided = [("q1/1", NAMES[1]), ("q1/1", NAMES[2])]
+        grades = {("q1/1", NAMES[3]): 1}
+        self.add_set("set", cases, grades, undecided)
+        self.questions = self.load("set")
+        self.keys = self.questions.keys
+
+    def test_rankings_follow_the_questions_not_the_lines(self):
+        rows = {key: {"a": [key], "b": [f"b {key}"]} for key in self.keys}
+        turned = dict(reversed(rows.items()))
+        path = Path(self.write_rankings("r.jsonl", turned))
+        self.assertEqual(
+            score.load_rankings(path, self.keys),
+            {
+                "a": [[key] for key in self.keys],
+                "b": [[f"b {key}"] for key in self.keys],
+            },
+        )
+        lines = path.read_text()
+        path.write_text(lines + lines.splitlines()[0])
+        with self.assertRaisesRegex(ValueError, "repeated"):
+            score.load_rankings(path, self.keys)
+
+    def test_undecided_results_are_counted_apart(self):
+        # q1 has one new result, two undecided ones and one with a grade.
+        systems = [[], NAMES[:3], []], [[], NAMES[2:4], []]
+        self.assertEqual(
+            self.questions.open_results(*systems),
+            {"ungraded_top10": 1, "undecidable_top10": 2},
+        )
+
+    def test_a_result_names_the_file_of_its_questions(self):
+        for name in ("questions", "qrels", "undecidable"):
+            self.assertEqual(
+                self.questions.summary["sha256"][name],
+                sha256(self.folder / f"set-{name}.json"),
+            )
 
 
 class CardTests(unittest.TestCase):
@@ -319,67 +417,96 @@ class TitleWordTests(KeeperTests):
         )
 
     def results(self):
-        """Score four questions with BM25, and return the files."""
+        """Score four questions with BM25 and one model."""
         self.titles[NAMES[5]] = "甲乙丙丁"
         self.titles[NAMES[6]] = "Green circle"
         cases = [
-            case("q1", "戊乙丙己", NAMES[5], "zh"),
-            case("q2", "戊己庚", NAMES[5], "zh"),
-            case("q3", "戊己 circle", NAMES[6], "mixed"),
-            case("q4", "circle", NAMES[6], "en"),
+            case("q1", "戊乙丙己", NAMES[5], language="zh"),
+            case("q2", "戊己庚", NAMES[5], language="zh"),
+            case("q3", "戊己 circle", NAMES[6], language="mixed"),
+            case("q4", "circle", NAMES[6]),
         ]
         targets = {"q1": 5, "q2": 5, "q3": 6, "q4": 6}
-        self.grades = {
+        grades = {
             (key_of(key), name): 2 * (place == target)
             for key, target in targets.items()
             for place, name in enumerate(NAMES)
         }
-        sets = self.add_set("set", cases, self.grades)
+        self.add_set("set", cases, grades)
         questions = load_questions(self.folder / "set-questions.json")
         line = f'{question_hash(questions)} = "validation"\n'
         self.write("round2.toml", SETTINGS + line)
-        config = tomllib.loads(Path(sets).read_text())["set"]
-        files = (self.folder / "r.jsonl", self.folder / "result.json")
-        rankings, result = files
-        loaded = score.QuestionSet(config, self.folder)
-        score.score_set(loaded, [], [], result, rankings)
-        return sets, rankings, result
+        loaded = self.load("set")
+
+        def rank(*places):
+            """Put the target of each question at one of these places."""
+            rankings = []
+            for place, target in zip(places, targets.values(), strict=True):
+                others = [n for n in NAMES if n != NAMES[target]]
+                others.insert(place - 1, NAMES[target])
+                rankings.append(others)
+            return rankings
+
+        systems = {
+            "bm25": loaded.keyword,
+            "new": rank(1, 3, 1, 2),
+            "new+bm25": rank(3, 7, 3, 1),
+        }
+        arms = {"new": {"recipe": "new"}}
+        files = [self.folder / name for name in ("r.jsonl", "result.json")]
+        with patch.object(score, "rank_all", return_value=(systems, arms)):
+            score.score_set(loaded, [], [], files[1], files[0])
+        return self.folder / "sets.toml", *files
 
     def test_each_group_has_its_own_mean(self):
         groups = self.run_program(title_words, *self.results())
-        # q1 and q3 find their dataset first. Nothing matches q2, so its
-        # dataset has rank 6 by its ID. The English question is in no group.
-        self.assertEqual(
-            groups["title_word"],
-            {"questions": 2, "ndcg_at_10": {"bm25": {"n": 2, "mean": 1}}},
-        )
-        other = groups["no_title_word"]
-        self.assertEqual(other["questions"], 1)
-        self.assertAlmostEqual(
-            other["ndcg_at_10"]["bm25"]["mean"], 1 / math.log2(7)
-        )
+        # With BM25, q1 and q3 find their dataset first. Nothing matches q2,
+        # so its dataset has rank 6 by its ID. q4 is English: in no group.
+        for group, count, ranks in (
+            ("title_word", 2, {"bm25": 1, "new": 1, "new+bm25": 3}),
+            ("no_title_word", 1, {"bm25": 6, "new": 3, "new+bm25": 7}),
+        ):
+            self.assertEqual(groups[group]["questions"], count)
+            found = groups[group]["ndcg_at_10"]
+            self.assertEqual(found.keys(), ranks.keys())
+            for name, rank in ranks.items():
+                with self.subTest(group=group, system=name):
+                    self.assertEqual(found[name]["n"], count)
+                    self.assertAlmostEqual(
+                        found[name]["mean"], 1 / math.log2(rank + 1)
+                    )
 
     def test_the_result_must_come_from_the_same_files(self):
         sets, rankings, result = self.results()
         made = json.loads(result.read_text())
+        rows = [json.loads(line) for line in rankings.read_text().splitlines()]
+        ranks = {row["key"]: row["ranks"] for row in rows}
 
-        def refuse(reason):
+        def refuse(reason, ranks=ranks, **changes):
+            path = Path(self.write_rankings("r.jsonl", ranks))
+            known = {"rankings_sha256": sha256(path)}
+            self.write("result.json", {**made, **known, **changes})
             with self.assertRaisesRegex(ValueError, reason):
                 self.run_program(title_words, sets, rankings, result)
 
-        self.write("result.json", {**made, "descriptive": True})
-        refuse("descriptive")
-        self.write("result.json", made)
-        rows = [json.loads(line) for line in rankings.read_text().splitlines()]
-        rows[0]["ranks"]["bm25"].reverse()
-        self.write_rankings(
-            "r.jsonl", {row["key"]: row["ranks"] for row in rows}
-        )
-        refuse("the means of the result")
-        path = self.folder / "set-qrels.json"
-        path.write_text(
-            path.read_text().replace("q4/1 0 set-06 2", "q4/1 0 set-06 1")
-        )
+        # All means stay the same if two questions swap their lists.
+        one, two, *others = ranks
+        swapped = {one: ranks[two], two: ranks[one]}
+        swapped |= {key: ranks[key] for key in others}
+        old = made["rankings_sha256"]
+        refuse("other rankings", swapped, rankings_sha256=old)
+        refuse("only descriptive", descriptive=True)
+        means = "the means of the result"
+        fused = {
+            key: {k: v for k, v in row.items() if k != "new+bm25"}
+            for key, row in ranks.items()
+        }
+        refuse(means, fused)
+        arm = made["arms"]["new"]
+        turned = {"vector": arm["fused"], "fused": arm["vector"]}
+        refuse(means, arms={"new": {**arm, **turned}})
+        path = self.folder / "set-questions.json"
+        path.write_text(path.read_text() + " ")
         refuse("other files")
 
     def test_a_model_has_a_mean_alone_and_fused(self):
