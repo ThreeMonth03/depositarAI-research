@@ -3,7 +3,7 @@
 The rows have the form of embedding.sources.row. `known` lists the IDs of all
 documents that are or may be relevant to the query. None of them counts as a
 negative for that query, and no copy of them does: a document of the same
-family, or one with the same text.
+family, or one with the same text, whatever its title is.
 """
 
 import argparse
@@ -52,18 +52,19 @@ def batches(rows, size):
         yield rows[start : start + size]
 
 
-def draw_negatives(rows, count, seed):
-    """Keep up to `count` random negatives of each row for the whole fit."""
+def draw_negatives(rows, known, count, seed):
+    """Keep up to `count` random negatives of each row for the whole fit.
+
+    Those that the mask would take out of the loss aren't drawn.
+    """
     rng = random.Random(seed)
-    return [
-        {
-            **row,
-            "negatives": rng.sample(
-                row["negatives"], min(count, len(row["negatives"]))
-            ),
-        }
-        for row in rows
-    ]
+    drawn = []
+    for row in rows:
+        hidden = known[query_prompt(row["query"])]
+        usable = [doc for doc in row["negatives"] if doc["id"] not in hidden]
+        chosen = rng.sample(usable, min(count, len(usable)))
+        drawn.append({**row, "negatives": chosen})
+    return drawn
 
 
 def known_documents(rows):
@@ -79,7 +80,7 @@ def known_documents(rows):
             raise ValueError("a row doesn't list its own document as known")
         known[query_prompt(row["query"])].update(row["known"])
         for doc in (row["document"], *row["negatives"]):
-            text = catalog.normalized(document_prompt(doc))
+            text = catalog.normalized(doc["text"])
             for mark in (("family", doc["family"]), ("text", text)):
                 marks[doc["id"]].add(mark)
                 bearers[mark].add(doc["id"])
@@ -207,7 +208,7 @@ def fit(encoder, rows, output, config, identity):
     }:
         raise ValueError("training requires FP32")
     known = known_documents(rows)
-    order = draw_negatives(rows, config["negatives"], config["seed"])
+    order = draw_negatives(rows, known, config["negatives"], config["seed"])
     used = [len(row["negatives"]) for row in order]
     records = [
         {
@@ -232,6 +233,7 @@ def fit(encoder, rows, output, config, identity):
             loss = train_epoch(
                 encoder, order, known, config, optimizer, scheduler
             )
+            seconds = time.monotonic() - start
             digest = checkpoint(encoder, output, epoch)
         except BaseException as error:
             failure = {"failed_epoch": epoch, "error": type(error).__name__}
@@ -241,7 +243,7 @@ def fit(encoder, rows, output, config, identity):
             {
                 "epoch": epoch,
                 "training_loss": loss,
-                "seconds": time.monotonic() - start,
+                "seconds": seconds,
                 "peak_allocated_mib": torch.cuda.max_memory_allocated()
                 / 2**20,
                 "checkpoint_sha256": digest,

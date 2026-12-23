@@ -25,14 +25,15 @@ def rank(ids, offsets, documents, queries):
     return [[ids[row] for row in column] for column in order.T]
 
 
-def fuse(rankings, depth, constant):
+def fuse(rankings, constant):
     """Combine rankings by reciprocal rank fusion with equal weights.
 
-    The sums are exact, so equal ones are ties. Ties follow the dataset ID.
+    The first 50 results of each count. The sums are exact, so equal ones are
+    ties. Ties follow the dataset ID.
     """
     scores = defaultdict(Fraction)
     for ranking in rankings:
-        for position, key in enumerate(ranking[:depth], 1):
+        for position, key in enumerate(ranking[:DEPTH], 1):
             scores[key] += Fraction(1, constant + position)
     return sorted(scores, key=lambda key: (-scores[key], key))
 

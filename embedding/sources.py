@@ -82,7 +82,7 @@ def row(lang, query, key, title, text, credit="", family=None, known=()):
             "attribution": clean(credit),
         },
         "negatives": [],
-        "known": sorted({str(key), *known}),
+        "known": sorted({str(key), *map(str, known)}),
     }
 
 

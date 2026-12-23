@@ -14,6 +14,7 @@ from embedding.dedup import Lexical, fields, main, newest_mirrors, questions
 from embedding.mine import BM25, aliases, eligible
 from embedding.sources import (
     european_text,
+    jqara_rows,
     licensed_usa,
     ntcir,
     ntcir_licensed,
@@ -23,6 +24,24 @@ from embedding.sources import (
 
 
 class ArmBTests(unittest.TestCase):
+    def test_numeric_ids_of_a_source_become_strings(self):
+        passages = [
+            {
+                "q_id": "q",
+                "question": "雨?",
+                "answers": ["雨"],
+                "passage_row_id": key,
+                "title": f"title {key}",
+                "text": "雨が降る",
+                "label": 1,
+            }
+            for key in (10, 11)
+        ]
+        first, second = jqara_rows(passages)
+        self.assertEqual(first["known"], ["10", "11"])
+        self.assertEqual(first["known"], second["known"])
+        self.assertEqual(second["document"]["id"], "11")
+
     def test_portal_uses_full_record_and_scope_conflict(self):
         args = (
             "en",

@@ -1,4 +1,7 @@
-"""Write the texts of one question set and one catalog for encoding."""
+"""Write the texts of one question set and one catalog for encoding.
+
+The program prints the hash of the questions for round2.toml.
+"""
 
 import argparse
 import gzip
@@ -38,6 +41,15 @@ def load_questions(path):
     if len({question["key"] for question in questions}) != len(questions):
         raise ValueError("two questions have the same key")
     return questions
+
+
+def question_hash(questions):
+    """Give the hash that round2.toml maps to a split.
+
+    It covers the IDs and the texts, so the same questions keep their split
+    whatever else the file says.
+    """
+    return digest(sorted([row["key"], row["text"]] for row in questions))
 
 
 def query_texts(questions, template=None):
@@ -87,9 +99,11 @@ def main():
     args = parser.parse_args()
     output = private_directory(args.output)
     documents, _ = document_texts(read_json(args.corpus), args.document_prompt)
-    queries = query_texts(load_questions(args.questions), args.query_prompt)
+    questions = load_questions(args.questions)
+    queries = query_texts(questions, args.query_prompt)
     (output / "documents.json").write_bytes(payload(documents))
     (output / "queries.json").write_bytes(payload(queries))
+    print(question_hash(questions))
 
 
 if __name__ == "__main__":

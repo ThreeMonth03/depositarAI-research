@@ -30,7 +30,7 @@ found no error in the published dev scores, but they found that:
 | Set | Content | What it may be used for |
 | --- | --- | --- |
 | Training | Public data, version B-v5 (section 2). Ready-made question sets, Arm R, as the control. | Fitting |
-| Validation | 200 new questions in 100 families | Every choice: recipe, epoch, data mix |
+| Validation | 196 new questions in 98 families | Every choice: recipe, epoch, data mix |
 | Dev | The questions of #499: 31 families | One comparison for each finalist. It supports the result but doesn't decide, because the first round was designed with it |
 | Test | 300 new questions in 150 families, sealed | One run: the final recipe against the base |
 | Public check | The test topics of NTCIR-16 Data Search 2, graded by people outside this study | One run together with the test set. It is secondary and never decides |
@@ -45,6 +45,14 @@ an earlier message. A question isn't changed or removed after any system has ans
 it. (In #499, some dev questions were rewritten because keyword search already solved
 them. That makes keyword search look worse on dev than it is.)
 
+**One exception.** On 2026-12-22, two families with four questions were removed from the
+validation set, because they asked the same as a test family in other words. BM25, the
+base, C1 and the C2-chunk model had already answered them. The test set stayed as it
+was. A new session of a language model decided this from the questions alone, and no
+score played a part. It read the 20 closest pairs of families, not all pairs, so another
+such pair may still exist. No recipe of the second round had a score at that time. After
+the first one has a score, the rule holds without an exception.
+
 **Why these sizes.** In the first round, the scores of a fine-tuned model and the base
 differed by a standard deviation of 24 points for each question, and two recipes by 7 to
 13. A simulation with these values gives the chance that the test finds a true gain:
@@ -56,13 +64,27 @@ differed by a standard deviation of 24 points for each question, and two recipes
 | 7 points | 85% | 99% |
 
 The validation set only has to rank recipes. With 200 instead of 300 questions, the
-chosen recipe is about 0.1 points worse on average.
+chosen recipe is about 0.1 points worse on average. It has 196 since version 2.
 
 **Who writes the questions.** Two language models, Claude and Codex, each write half of
 the new questions from real catalog records. They don't see any search result. The
 languages follow the catalog and its users: about two thirds Traditional Chinese, the
 rest English, Japanese and mixed. At least a third contain a condition on time, place or
 format, and at least a third share no important word with the title of the target.
+
+**What this means for the fusion.** The authors had to avoid the words of the title in
+half of the Chinese and mixed questions. Real users may do this less often. BM25 fails
+on such questions, so the fusion with equal weights looks worse here than it may be in
+use. The report gives the fused result for both groups. For the unchanged base model on
+the validation set, nDCG@10 is:
+
+| Chinese and mixed questions | Scored | BM25 | Base | Fused |
+| --- | --- | --- | --- | --- |
+| No important word of the title | 76 | 8.2 | 48.8 | 28.3 |
+| At least one | 67 | 83.2 | 90.3 | 90.7 |
+
+A program forms the groups. It compares pairs of Han characters and Latin words of three
+or more letters, and ignores those in more than 3% of all titles.
 
 **Who grades.** The top ten results of all compared systems, by vector search and after
 fusion, are pooled and shuffled. They are graded before a score is shown. One Claude and
@@ -116,8 +138,8 @@ have seen this collection before; we can't check that.
   dropped, and the error rate is measured on a new blind sample.
 - Queries and documents go through the same text functions as in the product.
 - Each document names its family. In training, no document counts as a negative if it may
-  be relevant, or if it has the family or the text of such a document. So the model
-  doesn't learn to tell two years of one statistic apart.
+  be relevant, or if it has the family or the text of such a document, whatever its title
+  is. So the model doesn't learn to tell two years of one statistic apart.
 - The data card follows *Datasheets for Datasets*.
 
 ## 3. Metrics
@@ -140,8 +162,13 @@ have seen this collection before; we can't check that.
   takes their place.
 - All systems rank all datasets. BM25 puts those without a match last, by ID. The fusion
   reads the first 50 results of each system, and from BM25 only real matches.
-- The program scores the test set once. It needs a file with the hashes of the grades
-  and the checkpoints, and it writes the run down before the first score.
+- `embedding/round2.toml` says which questions belong to which set. It knows them by a
+  hash of their IDs and texts. A result for any other questions is descriptive.
+- The test set is scored once. Before that, `embedding/final.toml` is committed. It names
+  every file and every checkpoint of this run, with recipe and seed. It also lists all
+  comparisons of the report, with their result files and their groups for Holm's method.
+  The program stops any other run before it writes a ranking or a score. The judges need
+  the rankings first, so only the hashes of the grades may be added after that export.
 - All arms of a comparison use the same number format: full precision during the search,
   the served 8-bit format for the finalists.
 - **Intervals:** 95%, from 10,000 bootstrap samples of whole families. All arms and
@@ -283,8 +310,9 @@ grading by two model families.
 | --- | --- | --- |
 | 2026-12-22 | The public check, the rule for languages, the rule for personal data and the separate limit for data work were added. | The plan for the training data showed that they were missing. No new score existed yet. |
 | 2026-12-22 | MRR@10 and success@10 were defined in section 3. | They were only named. No new score existed. |
-| 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, and for the single test run. | A review of the scoring program showed that they were open. No new score existed. |
+| 2026-12-22 | Results without a grade stop every score, not only the final one. Rules were added for undecided results, for BM25 without a match, for copies among the negatives, for the registered files, and for the single test run. | A review of the scoring program showed that they were open. No new score existed. |
+| 2026-12-22 | Four questions were removed from the validation set (section 1). The report gives the fused result for questions with and without a word of the title. | They repeated two test families. The first grades showed how much the fusion depends on the way the questions were written. BM25, the base, C1 and the C2-chunk model had scores on this set; no recipe of the second round had one. |
 | 2026-12-22 | The check of the written questions got rules for the sample, for judges who disagree, and for a failure. | They were open. The questions of the full set weren't written yet, and no new score existed. |
 | 2026-12-22 | The model writes questions only in the language of the record. Questions in another language come from people: MKQA, and the names of Wikipedia articles in two languages. | In the trial and the pilot, both judges found 7 of 27 accepted questions in another language bad, but 2 of 84 in the same language. |
 | 2026-12-22 | Hard negatives have the language of the right document, not of the query. | For questions about a document in another language, the old rule would teach the model to avoid documents in the language of the question. For all other pairs, both rules are the same. |
-| 2026-12-23 | More records were drawn from DataCite and Data.gov: at most 1,300 and 80 for each publisher, before 950 and 60. All records drawn before stay. | Fewer queries than expected passed the filters, so only 1,468 came from a later part of a long record. The plan needs 1,500. No check of the queries had started, and no new score existed. |
+| 2026-12-23 | More records were drawn from DataCite and Data.gov: at most 1,300 and 80 for each publisher, before 950 and 60. All records drawn before stay. | Fewer queries than expected passed the filters, so only 1,468 came from a later part of a long record. The plan needs 1,500. No check of the queries had started, and no recipe of the second round had a score. |
