@@ -82,10 +82,15 @@ under CC BY-SA. The other rows are in a second file.
 4. **Wrong documents** come from BM25 and from the unchanged base model, five each, as in
    [DPR](https://arxiv.org/abs/2004.04906). They have the language of the right document.
    A reranker removes those that may be right answers, as in
-   [RocketQA](https://arxiv.org/abs/2010.08191). TODO limit and rates.
-5. **Screens.** Pairs that overlap with a question set of the study were left out. Another agent ran
-   this check and gave back only IDs, mixed with random ones. A document of a pair that
-   was left out isn't used as a wrong document either. TODO IDs are on the exclusion list in total.
+   [RocketQA](https://arxiv.org/abs/2010.08191). It removes a document if its score is less
+   than 8 points below the score of the right document. This limit was set on 174 graded
+   training topics of NTCIR-16. Without it, 12.5% of the candidates were highly relevant
+   and 56% at least partly. With it, these were 0 of 151 and 11%. The reranker doesn't remove documents that
+   people graded as wrong for a topic of NTCIR-16.
+5. **Screens.** Pairs that overlap with a question set of the study were left out.
+   Another agent ran this check and gave back only IDs, mixed with random ones. A document
+   of a pair that was left out isn't used as a wrong document either. The exclusion list
+   has TODO IDs in total.
 
 **Time on the GPU:** TODO hours of one GTX 1080 Ti. The limit was 16.
 
