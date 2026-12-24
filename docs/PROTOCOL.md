@@ -382,11 +382,13 @@ second check has passed, the fallback applies. The report gives the real time.
 **Queue.** A lost connection must not leave the card idle. So the training machine can run
 a list of fits by itself, one after another (`embedding.fit_queue`). A list has only fits
 of one stage, in their registered order, and none that depends on a score still to come.
-It is committed before the first fit that the queue starts. Before each fit, the machine
-compares code, data, base model and settings with their digests. One failed fit doesn't
-stop the queue, but two in a row do. The search program collects the fits later as its
-own. The report says which rows of the table of runs were written after their fit had
-started, and gives the real times.
+It is committed before the first fit that the queue starts. From then on, only the queue
+can start these fits, and the search program only collects them. Before each fit, the
+machine compares code, data, base model and settings with their digests, and the time
+that the fit needs with what is left of the budget. One failed fit doesn't stop the
+queue, but two in a row do. The search writes the row of such a fit in the table of runs
+when it comes to it, which is after the start. The report names these fits and gives
+their real times.
 
 The **ablations** change one thing in the final recipe. They compare three seeds with
 three seeds on the validation set. The seeds and the stopping epoch are those of the final

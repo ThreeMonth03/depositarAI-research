@@ -2,20 +2,23 @@
 
 The search starts a fit only when it has collected the one before, so a lost
 connection would leave the card idle. The queue gives each fit the folder, the
-settings and the start command that the search would use. The search then finds
-the fit there, waits for it and collects it as its own.
+settings and the command that the search would use. For the search, the listed
+fits are running from then on: it waits for each of them and collects it.
 
     python -m embedding.fit_queue begin SITE.toml LIST.toml
     python -m embedding.fit_queue times SITE.toml LIST.toml
 
 SITE.toml is the file of embedding.search. "times" prints who started each fit,
-its real times, and when it was collected. The queue deletes nothing.
+its real times, and when it was collected. The queue deletes nothing. After a
+restart of the machine, "begin" goes on with the fits that haven't started.
 """
 
 import argparse
 import csv
 import hashlib
 import io
+import json
+import subprocess
 import sys
 import tarfile
 import tomllib
@@ -25,9 +28,10 @@ from pathlib import Path, PurePosixPath
 from embedding import search
 from embedding.artifacts import sha256
 
-SCRIPT = search.REPO / "scripts" / "fit-queue.sh"
+SCRIPT = search.REPO / "scripts" / "run_queue.py"
 # The search and the queue must make the same folders, settings and commands.
 SAME = ("embedding/search.py", "embedding/round2.toml")
+# "row_written" tells if the table of runs got its row before the start.
 COLUMNS = (
     *("run", "attempt", "started_by", "row_written"),
     *("began", "ended", "exit_code", "collected"),
@@ -35,19 +39,18 @@ COLUMNS = (
 
 
 class Queue(search.Lab):
-    """Prepare fits as the search does, but keep their start commands."""
+    """Prepare the listed fits as the search does."""
 
     def __init__(self, spec, site, file):
         # It refuses changed files, so the list is in a commit.
         super().__init__(spec, site)
         self.list = tomllib.loads(file.read_text(encoding="utf-8"))
+        # The commit of the search, not of this program.
         self.commit = self.list["commit"]
         self.queue = self.gpu_folder / f"queue-{sha256(file)[:12]}"
-        self.command = None
-        self.starting = False
 
     def runs(self):
-        """Yield each listed fit with its folder and its settings file."""
+        """Yield each listed fit with its folder."""
         stage, seed, data, stop = (
             self.list[key] for key in ("stage", "seed", "data", "stop_epoch")
         )
@@ -55,23 +58,10 @@ class Queue(search.Lab):
             settings = {**self.spec["fixed"], **self.spec["recipes"][name]}
             run = search.Run(stage, name, seed, data, stop, settings)
             row = {"run": run.key, "attempt": "1", "commit": self.commit}
-            yield run, row, search.recipe(self.spec, run).encode()
+            yield run, search.folder_name(row)
 
-    def remote(self, command, **options):
-        if self.starting:
-            self.command = command
-            return None
-        return super().remote(command, **options)
-
-    def launch(self, row, script, *args):
-        self.starting = True
-        super().launch(row, script, *args)
-        self.starting = False
-        name = f"{search.folder_name(row)}.sh"
-        self.send(f"{self.command}\n".encode(), self.queue / name)
-
-    def files(self):
-        """Return the registered digest of each file that a fit reads."""
+    def files(self, data):
+        """Return the registered digest of each file that all fits read."""
         code = search.git("archive", self.commit, "embedding", "scripts")
         found = {}
         with tarfile.open(fileobj=io.BytesIO(code)) as archive:
@@ -79,16 +69,27 @@ class Queue(search.Lab):
                 if part := archive.extractfile(member):
                     name = f"code-{self.commit}/{member.name}"
                     found[name] = hashlib.sha256(part.read()).hexdigest()
-        spec, data = self.spec, self.list["data"]
-        base = PurePosixPath(self.site["base"])
-        weights = spec["baselines"]["base"]["sha256"]
-        words = spec["export"]["vocabulary_sha256"]
-        return found | {
-            f"{data}.jsonl": spec["data"][data]["sha256"],
-            "documents.json": spec["sets"]["documents_sha256"],
-            str(base / "model.safetensors"): weights,
-            str(base / "tokenizer.json"): words,
+        spec, base = self.spec, PurePosixPath(self.site["base"])
+        more = {
+            self.queue / data: spec["data"][self.list["data"]],
+            base / "model.safetensors": spec["baselines"]["base"],
         }
+        found |= {str(name): part["sha256"] for name, part in more.items()}
+        texts, words = self.queue / "documents.json", base / "tokenizer.json"
+        found[str(texts)] = spec["sets"]["documents_sha256"]
+        found[str(words)] = spec["export"]["vocabulary_sha256"]
+        return found
+
+    def seconds(self, runs):
+        """Return the expected times, and what is left of the budget."""
+        others = [row for row in self.rows() if row["stage"] != "0"]
+        if {row["commit"] for row in others} - {self.commit}:
+            raise search.Stop("the search uses another commit")
+        budget = self.spec["budget"]
+        left = budget["hours"] - budget["reserve"]
+        left -= sum(float(row["hours"]) for row in self.rows())
+        times = [search.expected_hours(self.spec, run) for run in runs]
+        return [int(hours * 3600) for hours in times], int(left * 3600)
 
     def begin(self):
         """Send all fits, then start the queue on the training machine."""
@@ -96,57 +97,78 @@ class Queue(search.Lab):
             old = search.git("show", f"{self.commit}:{name}")
             if old != (search.REPO / name).read_bytes():
                 raise search.Stop(f"{name} isn't that of the search")
-        files = self.files()
-        fits = []
-        self.remote(f"umask 077; mkdir -p {search.quote(self.queue)}")
-        for run, row, settings in self.runs():
-            fit = search.folder_name(row)
+        runs = [*self.runs()]
+        times, left = self.seconds([run for run, _ in runs])
+        folder, queue = (
+            search.quote(path) for path in (self.gpu_folder, self.queue)
+        )
+        data = f"{self.list['data']}.jsonl"
+        # The search sends these two again and again. A link keeps this copy.
+        self.remote(
+            f"umask 077; mkdir -p {queue} && cd {queue} && touch lock"
+            " && flock -n lock true && cd .."
+            f" && ln -f {data} documents.json {queue}"
+        )
+        files = self.files(data)
+        for run, fit in runs:
+            settings = search.recipe(self.spec, run).encode()
             made = hashlib.sha256(settings).hexdigest()
             if made != self.list["recipes"][run.name]:
                 raise search.Stop(f"{run.key} has other settings")
             files[str(PurePosixPath(fit, "recipe.toml"))] = made
-            fits.append(fit)
-            self.start(run, row, self.gpu_folder / fit)
-        lines = [f"{value}  {name}\n" for name, value in files.items()]
-        self.send("".join(lines).encode(), self.queue / "files.sha256")
-        self.send("\n".join([*fits, ""]).encode(), self.queue / "fits.txt")
+            path = self.gpu_folder / fit
+            self.remote(f"umask 077; mkdir -p {search.quote(path)}")
+            self.send(settings, path / "recipe.toml")
+        plan = {
+            "fits": {fit: s for (_, fit), s in zip(runs, times, strict=True)},
+            "command": self.job(data, runs[0][0]),
+            "files": files,
+            "seconds": left,
+        }
+        text = json.dumps(plan, indent=1).encode()
+        self.send(text, self.queue / "plan.json")
         self.send(SCRIPT.read_bytes(), self.queue / SCRIPT.name)
-        folder, name = search.quote(self.gpu_folder), self.queue.name
+        name, digest = self.queue.name, hashlib.sha256(text).hexdigest()
         self.remote(
-            f"cd {folder} && {{ setsid nohup bash {name}/{SCRIPT.name} {name}"
-            " > /dev/null 2>&1 < /dev/null & }"
+            f"cd {folder} && {{ setsid nohup python3 -I -B"
+            f" {name}/{SCRIPT.name} {name} {digest}"
+            f" >> {name}.out 2>&1 < /dev/null & }}"
         )
+
+    def job(self, data, run):
+        """Return the job that search.Lab.launch starts, as a list."""
+        code = self.gpu_folder / f"code-{self.commit}"
+        job = [
+            *("taskset", "-c", self.site["cpus"]),
+            *("flock", self.site["gpu_lock"], "bash"),
+            *(code / "scripts" / "embedding-fit.sh", code),
+            *(self.queue / data, self.site["base"]),
+            *(self.queue / "documents.json", self.site["remote_python"]),
+            *run.encoded,
+        ]
+        return [str(part) for part in job]
 
     def times(self):
         """Print the times that the training machine wrote."""
-        log = self.fetch(self.queue / "log", self.folder / self.queue.name)
-        lines = log.read_text(encoding="utf-8").splitlines()
-        queued = {line.split()[-1] for line in lines if " started " in line}
         writer = csv.DictWriter(sys.stdout, COLUMNS, lineterminator="\n")
         writer.writeheader()
-        for run, row, _ in self.runs():
-            fit = search.folder_name(row)
-            state = self.state(self.gpu_folder / fit)
-            began, code, ended = state if len(state) == 3 else [None] * 3
+        for run, fit in self.runs():
+            path = self.gpu_folder / fit
+            if len(state := self.state(path)) < 3:
+                continue
+            began, code, ended = state
+            queued = self.remote(
+                f"cat {search.quote(path / 'starter')} 2> /dev/null || true",
+                stdout=subprocess.PIPE,
+            ).stdout
             copy = self.folder / fit / "training-run.jsonl"
-            made = copy.stat().st_mtime if copy.exists() else None
-            writer.writerow(
-                {
-                    "run": run.key,
-                    "attempt": row["attempt"],
-                    "started_by": "queue" if fit in queued else "search",
-                    "row_written": "after" if fit in queued else "before",
-                    "began": clock(began),
-                    "ended": clock(ended),
-                    "exit_code": code,
-                    "collected": clock(made),
-                }
-            )
+            made = [clock(copy.stat().st_mtime)] if copy.exists() else []
+            who = ("queue", "after") if queued else ("search", "before")
+            times = [run.key, 1, *who, clock(began), clock(ended), code, *made]
+            writer.writerow(dict(zip(COLUMNS, times, strict=False)))
 
 
 def clock(seconds):
-    if seconds is None:
-        return ""
     return datetime.fromtimestamp(int(seconds), UTC).isoformat()
 
 
