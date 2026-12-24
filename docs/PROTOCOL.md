@@ -331,17 +331,18 @@ training queries.
 
 | Stage | Runs | Data | Hours |
 | --- | --- | --- | --- |
-| 1 | 16 random recipes and the C2-chunk recipe | A random 5,000 pairs, in which each source and language keeps its share | 35 |
-| 2 | The best 4 and the C2-chunk recipe | All pairs | 22 |
-| 3 | The best 1 and the C2-chunk recipe, two more seeds each, up to the chosen epoch | All pairs | 11 |
-| 4 | Dev and test runs, baselines | | 6 |
-| 5 | Four ablations, three seeds each, in the order below | See below | 30 |
+| 1 | 16 random recipes and the C2-chunk recipe | A random 5,000 pairs, in which each source and language keeps its share | 31 |
+| 2 | The best 4 and the C2-chunk recipe | All pairs | 18 |
+| 3 | The best 1 and the C2-chunk recipe, two more seeds each, up to the chosen epoch | All pairs | 7 |
+| 4 | Dev and test runs, baselines | | 6.5 |
+| 5 | Four ablations, three seeds each, in the order below | See below | 22 |
 
-The hours are for 15,000 training pairs with 300 tokens for each document, one hard
-negative on average, and a stop after epoch 2. They come from the measured speed of two
-earlier fits. Encoding the catalog takes 15 minutes for each checkpoint and is included.
-The total is about 104 hours. With two hard negatives in the final recipe it is about
-126 hours, and the last ablations don't fit.
+The hours come from the pilot on the real training data (2026-12-24): 2.15 minutes for
+1,000 documents, and 16 minutes for encoding the catalog with one checkpoint, which is
+included. They are for 14,514 training pairs, one hard negative on average, and a stop
+after epoch 2. The total is about 85 hours, with the pilot. With two hard negatives in
+the final recipe it is about 98 hours, which still fits. The hours of stage 4 come from
+the speed of a sample of the catalog in 8 bits.
 
 **Budget: 110 hours** on one GTX 1080 Ti. A short pilot measures the real speed on the
 new data before stage 1. It computes no score. The training set has 8,000 to 15,000
@@ -351,7 +352,7 @@ it repeats a crashed run. If time runs out, the last ablations are left out, and
 report says so. An ablation without all its seeds isn't scored. Stages 1 to 4 are never
 shortened: stage 1 starts only if the dearest case of stages 1 to 3 fits. The ablations
 run before stage 4, so that every planned comparison is known before the test set is
-opened. Six hours stay free for stage 4. Writing the questions and choosing the hard
+opened. 6.5 hours stay free for stage 4. Writing the questions and choosing the hard
 negatives isn't part of this budget. It has its own limit: 26 hours in which its jobs
 hold the card, from the first trial of the writers on 2026-12-22, with all checks and the
 fallback. Two of them stay free for the fallback. If the others are used up before the
@@ -492,3 +493,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-23 | The fallback also applies if the revision misses the bar of its own test, and it applies now. "People only" replaces "Query style". | Before the second check, the revised filters were tested on the 200 judged questions. Of 84 accepted questions, 6 were bad (7%): 2 of 47 in the half on which the filters were chosen, and 4 of 37 in the half that was counted once (11%, 95% interval from 4% to 25%). The bar of about 3% was agreed before this count, but not published. The share is also twice the 5.5% that the check itself allows. The second half wasn't completely new to the author of the filters. At 7%, the second check would still pass in about one of four cases, by luck, so it didn't run. No recipe of the second round had a score. |
 | 2026-12-23 | Arm R has 8,936 pairs instead of 8,994. Of these, 8,038 have a hard negative that the loss doesn't mask. | The overlap screens now ran on Arm R too, with the question sets of the second round. They removed 58 rows. As for our set, some of these are random, so that the list doesn't show which rows are close to a question. No recipe of the second round had a score. |
 | 2026-12-24 | The hard negatives are checked a second time, although the first check passed with 7 bad of 200. The rule for such a repetition is written down. The values were [fixed in #26](https://github.com/ThreeMonth03/depositarAI-research/issues/26#issuecomment-8021691746) before a judge saw an item. | A review of the finished file found gaps in the rules of the data programs. Closing them changed 330 of the 14,523 rows (2.3%): 9 left the set, and 321 lost or replaced a hard negative or changed their list of known answers. No row was chosen by a verdict of the judges. No recipe of the second round had a score. |
+| 2026-12-24 | The hours of all stages, and the time that stays free for stage 4 (6.5 instead of 6 hours), come from the pilot. The budget stays at 110 hours. The training files are registered. | The old hours came from two fits of the first round, with other data. No score of the second round existed yet. |
