@@ -1,7 +1,7 @@
 # B-v5 data card
 
 B-v5 is the training set for the second round of the embedding study
-([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)). It holds 14,313
+([#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26)). It holds 14,525
 pairs of a search query and a document that answers it, with up to four wrong documents
 for each query. All sources are public. The card follows
 [Datasheets for Datasets](https://arxiv.org/abs/1803.09010) (Gebru et al.).
@@ -9,35 +9,41 @@ for each query. All sources are public. The card follows
 ## Motivation
 
 The product searches a public catalog of research datasets in Chinese, English and a few
-other languages. The first training set had three weaknesses for this use: most queries
-were titles or keywords, 95% of the pairs had no wrong document to learn from, and some
-documents had a layout that the product doesn't have. B-v5 fixes these three points.
+other languages. The first training set had four weaknesses for this use: most queries
+were titles or keywords, 95% of the pairs had no wrong document to learn from, some
+documents had a layout that the product doesn't have, and nobody outside could rebuild
+the set. B-v5 fixes the last three. The first one stays for the portal records, because
+the questions that a model wrote for them failed our check (see "Quality").
 
 ## Composition
 
 | Source | Pairs | Query | Document |
 | --- | ---: | --- | --- |
-| Taiwan open-data portal | 5,000 | Chinese, written by a model | Chinese record |
-| DataCite, eight repositories | 2,574 | English, written by a model | English record |
-| Data.gov | 899 | English, written by a model | English record |
-| Japan e-Gov | 750 | Japanese, written by a model | Japanese record |
-| Netherlands data.overheid.nl | 256 | Dutch, written by a model | Dutch record |
-| NTCIR-16 Data Search 2, training topics | 556 | English and Japanese, by people, graded by people | Data.gov and e-Stat records |
-| DRCD | 1,195 | Chinese, by people | Chinese Wikipedia |
-| Mr. TyDi | 995 | English and Japanese, by people | Wikipedia in the same language |
-| MKQA with Natural Questions | 1,310 | Chinese, Japanese and Dutch, translated by people | English Wikipedia |
+| Taiwan open-data portal | 4,990 | Chinese title (its only tag is a broad category) | the same record |
+| DataCite, eight repositories | 2,678 | English title or tags | the same record |
+| Data.gov | 980 | English title or tags | the same record |
+| Japan e-Gov | 748 | Japanese title or tags | the same record |
+| Netherlands data.overheid.nl | 297 | Dutch title or tags | the same record |
+| NTCIR-16 Data Search 2, training topics | 554 | English and Japanese questions, written and graded by people | Data.gov and e-Stat records |
+| DRCD | 1,195 | Chinese questions, by people | Chinese Wikipedia |
+| Mr. TyDi | 995 | English and Japanese questions, by people | Wikipedia in the same language |
+| MKQA with Natural Questions | 1,310 | Chinese, Japanese and Dutch questions, translated by people | English Wikipedia |
 | Names of Wikipedia articles | 778 | English and Japanese names | Chinese Wikipedia |
 
 - **One row** has an ID, source, language of the query, query, document, wrong documents,
   and the IDs of all documents that are known to answer the query.
 - **Documents** have the text that the product would embed. The product's own code
   makes it, at commit
-  [`45b0499`](https://github.com/ThreeMonth03/depositarAI/tree/45b04995fbedf15113f2df3777e00b22f16a96f3). 1,637 pairs use a later part
-  of a long record, not its beginning.
+  [`45b0499`](https://github.com/ThreeMonth03/depositarAI/tree/45b04995fbedf15113f2df3777e00b22f16a96f3).
+  2,082 pairs use a later part of a long record, not its beginning.
 - **Families.** Titles that differ only in digits, such as years, are one family. Each
   portal gives at most one record for each family. Only the graded topics of NTCIR can
   have more. The largest family in the set has 9 pairs.
-- **15% of the written queries are search words,** the others are sentences.
+- **Portal records** ask with their title. A record with two or more tags asks with up to
+  five tags instead in half of the cases, which gives 1,517 pairs. A query that stands
+  in two records of the set is used only once.
+- **Two files for training.** `ours.jsonl` has all pairs. `people.jsonl` has only the
+  4,832 pairs whose query comes from people.
 
 ## Sources and licences
 
@@ -71,29 +77,45 @@ under CC BY-SA. The other rows are in a second file.
 1. **Records** are drawn at random from a seed and the record ID, with a limit for each
    publisher and one record for each family. A record needs at least 40 characters of
    description in Chinese or Japanese, 100 in Dutch and 200 in English.
-2. **Queries for records** come from Gemma 4 12B, which ran on our own machine. The
-   method follows [InPars](https://arxiv.org/abs/2202.05144) and
-   [Promptagator](https://arxiv.org/abs/2209.11755): the model reads a record and writes
-   what a person would type who needs it. The kind of query is drawn beforehand.
-3. **Filters** (in-house). A query is rejected if it copies the title, talks about "this
-   dataset", has the wrong language or script, or contains personal data. The same model
-   then answers two questions about its query: does the record give what is asked, and is
-   the language natural? Both answers need a probability of at least 0.1 for "yes". After
-   a rejection, the model tries another kind of query, at most three times.
+2. **Queries.** A portal record asks with its own title or tags. All other queries come
+   from people.
+3. **Filters** (in-house). A pair is dropped if the product doesn't accept its query, if it
+   contains personal data, or if its query or text repeats.
 4. **Wrong documents** come from BM25 and from the unchanged base model, five each, as in
    [DPR](https://arxiv.org/abs/2004.04906). They have the language of the right document.
    A reranker removes those that may be right answers, as in
    [RocketQA](https://arxiv.org/abs/2010.08191). It removes a document if its score is less
    than 8 points below the score of the right document. This limit was set on 174 graded
    training topics of NTCIR-16. Without it, 12.5% of the candidates were highly relevant
-   and 56% at least partly. With it, these were 0 of 151 and 11%. The reranker doesn't remove documents that
-   people graded as wrong for a topic of NTCIR-16.
+   and 56% at least partly. With it, these were 0 of 151 and 11%. The reranker
+   doesn't remove documents that people graded as wrong for a topic of NTCIR-16.
 5. **Screens.** Pairs that overlap with a question set of the study were left out.
    Another agent ran this check and gave back only IDs, mixed with random ones. A document
    of a pair that was left out isn't used as a wrong document either. The exclusion list
-   has 53 IDs in total. The section "Overlap screen" has the rules.
+   has 98 IDs in total, with the records that the judges saw. The section "Overlap screen" has the rules.
 
-**Time on the GPU:** TODO hours of one GTX 1080 Ti. The limit was 16.
+Candidates for wrong documents, and how many of them the reranker removed. It doesn't judge
+the topics of NTCIR-16:
+
+| Source | Query | Pairs | With a wrong document | Candidates | Removed by the reranker |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Taiwan portal | zh | 4,990 | 4,990 | 39,911 | 395 |
+| DataCite | en | 2,678 | 2,446 | 25,043 | 3,059 |
+| DRCD | zh | 1,195 | 1,170 | 10,692 | 665 |
+| Data.gov, with NTCIR | en | 1,076 | 995 | 8,709 | 1,160 |
+| Japan e-Gov | ja | 748 | 714 | 5,997 | 629 |
+| Article names | en | 657 | 635 | 6,310 | 1,158 |
+| MKQA | ja | 577 | 548 | 3,889 | 369 |
+| Mr. TyDi | ja | 498 | 497 | 4,441 | 71 |
+| Mr. TyDi | en | 497 | 496 | 4,530 | 70 |
+| MKQA | zh | 469 | 438 | 3,382 | 387 |
+| e-Stat (NTCIR) | ja | 458 | 393 | 2,540 | 0 |
+| data.overheid.nl | nl | 297 | 284 | 2,562 | 202 |
+| MKQA | nl | 264 | 262 | 2,478 | 67 |
+| Article names | ja | 121 | 117 | 726 | 35 |
+| **Total** | | 14,525 | 13,985 | 121,210 | 8,267 |
+
+**Time on the GPU,** with all trials and failed runs: about 15.4 hours of one GTX 1080 Ti. The limit was 26.
 
 ### Overlap screen
 
@@ -106,6 +128,8 @@ removed if one of these holds:
 - Its query or its document title shares at least 50% of the three-character pieces with
   the title of a relevant dataset.
 - At least half of the six-character pieces of a question stand in its document.
+- For some of the questions: at least half of the six-character pieces of its document
+  title stand in the question.
 - Its document and the description of a relevant dataset share at least 50% of the
   three-character pieces, or at least half of the six-character pieces of one stand in
   the other.
@@ -116,45 +140,73 @@ training data existed. The rows were removed together with random rows, so that 
 doesn't show which rows are close to a question. The same text under another ID was
 removed too.
 
+The author of the training data twice saw how many rows the overlap screen had found, by
+source: once before the texts were fixed and once after. It saw no question, no grade and
+no mark on a single row. We compared the texts before and after the first time: all pairs
+from people stayed the same, and every other change follows from a written rule.
+
 The screen compares characters, not meaning. So it can't find a question that asks the
 same in other words or in another language.
 
 ### Decisions during the work
 
-**Which model writes the queries.** Three open-weight models wrote queries for the same
-60 records. Two blind judges, Claude and Codex, checked them:
-
-| Writer | Bad (Claude) | Bad (Codex) | Bad (both) |
-| --- | ---: | ---: | ---: |
-| Gemma 4 12B | 8 | 14 | 7 |
-| Gemma 4 E4B | 11 | 20 | 10 |
-| Ministral 3 8B | 19 | 33 | 17 |
-
-The prompt was revised once before this trial, after a first look at the output.
-
-**No written queries in another language than the record.** The plan had about 2,000 of
-them. In the trial and a pilot with 120 more records, the filters accepted 27 queries in
-another language. Claude found 8 of them bad, Codex 10, both 7. Of 84 in the language of
-the record, both found 2 bad. The model got names, years and terms wrong, and its own
-check didn't notice. So these pairs now come from people, through MKQA and the names of
+**No written queries in another language than the record.** A language model wrote queries
+in a trial and a pilot with 180 records. Of 27 accepted queries in another language than
+the record, Claude found 8 bad, Codex 10, both 7. Of 84 in the language of the record, both
+found 2 bad. So pairs across languages come from people, through MKQA and the names of
 Wikipedia articles.
 
-**What the verdicts of the judges were used for.** They set four rules: the writer, the
-limit of the automatic check, the rule against copied titles, and the point above. No
-verdict selected, dropped or changed a single pair. The 180 records that the
-judges saw are not in the set, and neither are the 60 questions of the MKQA check below. The limit of 0.1 rests on few cases: at 0.04, both judges found 1 bad
-query of 79, at 0.1 none of 64.
+**No written queries at all.** The plan was to write a question for each portal record with
+Gemma 4 12B, as in [InPars](https://arxiv.org/abs/2202.05144) and
+[Promptagator](https://arxiv.org/abs/2209.11755). It failed the check below.
 
 ## Quality
 
-| Check on a random sample | Result |
-| --- | --- |
-| 200 written queries, at most 11 bad | TODO |
-| 200 wrong documents, at most 11 that answer the query | TODO |
-| 60 Chinese MKQA questions | 12 bad for both judges |
+| Check on a random sample | Allowed | Result |
+| --- | ---: | --- |
+| 200 written questions | 11 bad | **31 bad, failed.** Not in the set |
+| 200 wrong documents | 11 that answer the query | 7, passed |
+| 60 Chinese MKQA questions | no limit | 12 bad for both judges |
 
 [The protocol](../../docs/PROTOCOL.md) has the rules for the first two checks. They were
-fixed before the queries were written.
+fixed before the first question was written.
+
+**The wrong documents.** The sample has at most one wrong document for each query, drawn
+from the finished file. Claude found 8 that answer their query, Codex 7, and 7 were the
+same. Kappa is 0.93. A third judge decided the one case in which they differed. So 7 of 200
+are bad (3.5%, 95% interval 2% to 7%), and the limit for the reranker score didn't change.
+All values were
+[published](https://github.com/ThreeMonth03/depositarAI-research/issues/26#issuecomment-8018280195)
+before the judges started. The 7 stay in the set, because a check doesn't repair single
+pairs.
+
+**The written questions.** Gemma 4 12B wrote a question for 16,188 records, and 10,239 passed
+the first filters. In a sample of 200, Claude found 18 bad, Codex 31, and both 17. Kappa is
+0.65. A third judge decided the 15 cases in which they differed, and 31 were bad in the end
+(15.5%, 95% interval 11% to 21%). Most of the bad ones asked for something that the record
+doesn't say.
+
+The protocol allows one change of the filters. We tried stronger ones: a wider rule against
+questions about "this data", a reranker that keeps the best 60% of each source as in
+[InPars-v2](https://arxiv.org/abs/2301.01820), and a prompt in which the model has to name
+the weakest point of a question first. We chose them on the pilot and on one half of the
+200 questions, after we had also tried two other prompts, a second model and the reranker
+alone. Then we fixed them (commit `c9cd8af`) and counted the other half once:
+
+| Half of the 200 | Accepted | Bad |
+| --- | ---: | ---: |
+| Used to choose the filters | 47 | 2 (4%) |
+| Counted once | 37 | 4 (11%, 95% interval 4% to 25%) |
+
+Before we wrote the filters, we had read the bad questions of both halves, so the second
+half wasn't completely new to us. Even so, 11% is twice the 5.5% that the protocol allows
+for the check. So we didn't run a second check, and used the fallback of the protocol:
+titles and tags. In the pilot, no question of 64 had been bad for both judges. That number
+was too good, because the limit of the filter had been set on the same questions.
+
+Records that the judges saw in the trial, the pilot or the failed check are left out
+everywhere: as the document of a query, also for topics that people graded, and as hard
+negatives. This costs two pairs. The 60 questions of the MKQA check are left out too.
 
 **MKQA.** Claude found 13 of the 60 questions bad, Codex 16, both 12. For 9 of the 12,
 the reason was the language: clumsy grammar or a wrongly translated title, but with the
@@ -185,8 +237,10 @@ public persons.
 
 ## Known weaknesses
 
-- **A model wrote about two thirds of the queries** (9,479). They show what a model thinks people ask.
-  No search log was used.
+- **Titles and tags are easy queries.** 67% of the queries are the title or the tags of
+  their own document, and the title stands in the document too. Such pairs teach how records
+  look and which words belong together. They don't show how people ask. No search log was
+  used.
 - **Queries across languages** are about general knowledge and have English documents, or
   they are names of articles and not questions. No English or Japanese *question* about a
   Chinese record is in the set. The effect of the article names wasn't measured.
@@ -209,7 +263,7 @@ public persons.
 ## Uses
 
 The set was made to fine-tune one embedding model for searching a dataset catalog. It
-isn't a benchmark: a model wrote most queries, and nobody checked each pair.
+isn't a benchmark: most queries are titles or tags, and nobody checked each pair.
 
 ## Rebuild and maintenance
 
@@ -220,18 +274,26 @@ the tables for places and for splitting long texts. With the package alone, the 
 stop with an error.
 
 ```
-export PYTHONPATH=PRODUCT:.               # PRODUCT holds the folder search/
-python -m embedding.bv5.fetch ROOT        # pinned files and stored snapshots
+export PYTHONPATH=PRODUCT:.          # PRODUCT holds the folder search/
+python -m embedding.bv5.fetch ROOT   # pinned files, stored snapshots and the ranking
 python -m embedding.bv5.candidates ROOT
-python -m embedding.bv5.write ROOT/candidates.jsonl ROOT/written.jsonl
 python -m embedding.bv5.pairs ROOT
-python -m embedding.bv5.rank ROOT/pairs.jsonl ROOT/pool.jsonl BASE RERANKER ROOT/ranked.jsonl
 python -m embedding.bv5.build ROOT
 ```
 
-The two steps on the GPU (`write` and `rank`) don't give the same bytes on other
-hardware. Their results are part of the release. From them, the other steps give the same
-hash on a second machine: TODO.
+These steps need no GPU. Two machines with different systems and Python versions gave the
+same file: `ours.jsonl` with the SHA-256
+`343cf9cc9741424aa46f34b655bb650408e83a9a49b6c95df92691ef1189c7a9`.
+
+The ranking comes from a step on a GPU. It takes about three hours on a GTX 1080 Ti and
+doesn't give the same bytes on other hardware, so its result is part of the release:
+
+```
+python -m embedding.bv5.rank ROOT/pairs.jsonl ROOT/pool.jsonl BASE RERANKER OUTPUT
+```
+
+The steps `write` and `review` made and filtered the questions that failed. They aren't
+needed for this set.
 
 Corrections go through issues in this repository. A changed set gets a new version.
 
@@ -239,6 +301,7 @@ Corrections go through issues in this repository. A changed set gets a new versi
 
 - Gebru et al., [Datasheets for Datasets](https://arxiv.org/abs/1803.09010), 2021
 - Bonifacio et al., [InPars](https://arxiv.org/abs/2202.05144), 2022
+- Jeronymo et al., [InPars-v2](https://arxiv.org/abs/2301.01820), 2023
 - Dai et al., [Promptagator](https://arxiv.org/abs/2209.11755), 2022
 - Karpukhin et al., [Dense Passage Retrieval](https://arxiv.org/abs/2004.04906), 2020
 - Qu et al., [RocketQA](https://arxiv.org/abs/2010.08191), 2021

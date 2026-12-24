@@ -106,6 +106,10 @@ categories = ["Air pollution", "Water pollution", "Waste management", "Natural h
 "datacite.jsonl.gz" = ["82b8777eea2278255efd592264a5bec799574c4f4d6b9c431d1aac98c3e2b687", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/datacite.jsonl.gz"]
 "mkqa.jsonl.gz" = ["ad7a11823154840c55cad9fb68162772bf5576ef48dfc761b59b6e96707f8891", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/mkqa.jsonl.gz"]
 "names.jsonl.gz" = ["8122df7e61757602146172601ab745a0470442c48dd4beaf54807dc45c7f2330", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/names.jsonl.gz"]
+# Result of the step on the GPU, and the exclusion list.
+"ranked.jsonl" = ["24387050c576f194966a14bb8e7c02cb46826c1b6c9945fc74363c349da2318a", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/ranked.jsonl"]
+"dropped.txt" = ["c0212219e0a59085054fec3a2fe51293e4068db0e92bcd07030fc24f8f89f639", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/dropped.txt"]
+# Files that others publish.
 "ntcir-e.jsonl.bz2" = ["5902767fb04d90b22a233f8bc54631753017c578431d5be55f9ac18aa71f5a97", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_e_collection.jsonl.bz2"]
 "ntcir-j.jsonl.bz2" = ["6700cbf64f7686da2225e5de02c96242b7fd80a4c24ae1a72fa5ee15b58336d8", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_j_collection.jsonl.bz2"]
 "mrtydi-en.jsonl.gz" = ["5cd9dccd7bf65bfbb68ed67ef0785eef76702de622e237641ad34f4a9ab32392", "https://huggingface.co/datasets/castorini/mr-tydi/resolve/1d43c80218d06d0ef80f5b172ccabd848b948bc1/mrtydi-v1.1-english/train.jsonl.gz"]
