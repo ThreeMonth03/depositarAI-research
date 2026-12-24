@@ -1,0 +1,24 @@
+# Fits of stage 1 that the training machine runs by itself, in this order.
+# On 2026-12-24, a lost connection left the card idle for hours. These are all fits
+# that hadn't started then, in the order of round2.toml. No recipe of this round
+# had a score, and stage 1 fits every recipe before it scores the first one.
+commit = "ec587bc57cbed11dd8a1ff7d4223b7e3df961b77" # the code and the settings of the search
+stage = 1
+data = "stage1"
+seed = 1
+stop_epoch = 3
+
+[recipes] # the SHA-256 of the settings file of each fit
+r04 = "d422132da623396fcc56986381b6ac3ea580faf91161638f834b702520d06e03"
+r05 = "32ab8173b24cba2f0dc88812778b5469ed59a9b5b43a49cb0525ae07c3b5ed00"
+r06 = "7bbddbc24f7f128c91b4fb54872924c616425a25a50c41003217b2ca4fc3cf90"
+r07 = "f70fc6c5aee858ce2f21dc7ffe99c368be0f246717c97fab444fda4888e8f575"
+r08 = "9d45827e7dd35dada340b54db4281c926293e136dff15cd0f44568531a075d2f"
+r09 = "44db001f9d6c617fc9effc524e5672aada0d339fa7397af53f0df52bd48cc196"
+r10 = "6044ec9b7944b4dc6e182862f414784b454a4bf693650154952baed2a32be219"
+r11 = "1f99c93f126fb296dd8805e9a2f8148eb62c16ac5f96c91c342ec872515f112d"
+r12 = "02226830a933b439ae68d808f07b94f03c21438944f4ae60c963ae5b435061a9"
+r13 = "ec34ab2441d006b7d126a810c72dd454e214380905b93eff243560f5c9a21dea"
+r14 = "e2271bbe7763a486bf4433d60fce787266c11db816a3a823dd8e2854f5756982"
+r15 = "233e40fc1567fb9ca6cb4b22251d21c1d9290fe070a1850a3b98a50b423bbeba"
+r16 = "abacbbb5e53eaf02c2c0b1e1d843196b5d14711bcd9068d7d575e680ff6a6ede"
