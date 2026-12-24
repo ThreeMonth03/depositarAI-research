@@ -21,31 +21,33 @@ from embedding.artifacts import jsonl, private_directory, write_jsonl
 from embedding.bv5 import documents, human
 from embedding.bv5.candidates import excluded
 from embedding.bv5.fetch import CONFIG
-from embedding.bv5.sampling import CHECKED, family, key, pick
+from embedding.bv5.sampling import SEEN, family, key, pick
 from embedding.catalog import clean, normalized
 
 QUOTA = CONFIG["quota"]
 
 
 def plain_query(record):
-    """Return the title, or for half of the records with tags, the tags."""
+    """Return what a record asks with, and the query.
+
+    It is the title, or for half of the records with tags, the tags.
+    """
     tags = list(dict.fromkeys(clean(tag) for tag in record["tags"]))
     if len(tags) >= 2 and pick((True, False), "plain", record["id"]):
-        return " ".join(tags[:5])
-    return record["title"]
+        return "tags", " ".join(tags[:5])
+    return "title", record["title"]
 
 
 def titled(candidates):
-    """Yield a pair for each portal record that no judge has seen."""
+    """Yield a pair for each portal record."""
     for row in candidates:
-        if f"{row['source']}/{row['id']}" not in CHECKED:
-            yield human.pair(
-                row["source"],
-                row["language"],
-                plain_query(row),
-                chunk(row, row["text"]),
-                row["source"],
-            )
+        yield human.pair(
+            row["source"],
+            row["language"],
+            plain_query(row)[1],
+            chunk(row, row["text"]),
+            row["source"],
+        )
 
 
 def chunk(row, text):
@@ -61,8 +63,11 @@ def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
-def cleaned(pairs, counts):
-    """Apply the rules that hold for all sources; drop what repeats."""
+def cleaned(pairs, near, counts):
+    """Apply the rules that hold for all sources; drop what repeats.
+
+    `near` holds the titles and test topics that no text may be close to.
+    """
     queries, texts = {}, {}
     for pair in pairs:
         source, doc = pair["source"], pair["document"]
@@ -76,10 +81,14 @@ def cleaned(pairs, counts):
         owner = pair["pool"] if graded else doc["id"]
         # The ID of an e-Stat table looks like a phone number.
         shown = doc["text"].replace(doc["id"].split("/", 1)[-1], "")
-        if query is None:
+        if doc["id"] in SEEN:
+            reason = "seen by a judge"
+        elif query is None:
             reason = "not accepted by the product"
         elif documents.personal(f"{query} {doc['title']} {shown}"):
             reason = "personal data"
+        elif any(part in near for part in (query, doc["title"], doc["text"])):
+            reason = "excluded title"
         elif (
             queries.setdefault(normalized(query), owner) != owner
             or texts.setdefault(text, doc["id"]) != doc["id"]
@@ -126,7 +135,7 @@ def main():
         *human.first_of_each(human.mrtydi(root, "ja"), limit["mrtydi"]),
     ]
     pairs = chain(graded, people, titled(candidates))
-    rows = list(selected(cleaned(pairs, counts)))
+    rows = list(selected(cleaned(pairs, near, counts)))
     write_jsonl(root / "pairs.jsonl", rows)
     # Only documents that are in a pair, so that each went through all screens.
     used = {pair["document"]["id"] for pair in rows}

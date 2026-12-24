@@ -2,6 +2,8 @@
 
 `dropped.txt` lists pairs and documents to leave out, without a reason: some
 overlap with a question set, others are random. No other pair takes the place.
+A rule that came after the ranking removes pairs, too, and others move up in
+the quota. These have no ranking, so they are left out.
 """
 
 import argparse
@@ -13,6 +15,7 @@ from pathlib import Path
 
 from embedding.artifacts import jsonl, private_directory, sha256, write_jsonl
 from embedding.bv5.fetch import CONFIG
+from embedding.bv5.pairs import plain_query
 from embedding.catalog import normalized
 
 RULE = CONFIG["negatives"]
@@ -23,10 +26,12 @@ WIKIPEDIA = ("drcd", "mkqa", "mrtydi", "names")
 def left_out(pairs, pool, listed):
     """Return the IDs of all pairs and of all documents to leave out.
 
-    A text on the list is left out under every other ID, too.
+    A query or a text on the list is left out under every other ID, too.
     """
-    hits = [pair for pair in pairs if pair["id"] in listed]
-    queries = {normalized(pair["query"]) for pair in hits}
+    queries = {
+        normalized(pair["query"]) for pair in pairs if pair["id"] in listed
+    }
+    hits = [pair for pair in pairs if normalized(pair["query"]) in queries]
     docs = [*pool, *(pair["document"] for pair in pairs)]
     gone = listed | {pair["document"]["id"] for pair in hits}
     texts = {normalized(doc["text"]) for doc in docs if doc["id"] in gone}
@@ -40,18 +45,23 @@ def left_out(pairs, pool, listed):
     return dropped, gone
 
 
-def negatives(ranked, pool, gone, limit, counts):
+def negatives(query, ranked, pool, limit, counts):
     """Split the candidates into trusted negatives and possible answers.
 
     Trusted ones alternate between BM25 and the base model. A candidate may be
-    a real answer if its score isn't clearly below that of the right document.
+    a real answer if it holds the whole query, or if its score isn't clearly
+    below that of the right document.
     """
     trusted, answers = {"bm25": [], "dense": []}, []
     for found in ranked["candidates"]:
-        doc = pool[found["key"]]
-        if doc["id"] in gone:
+        doc = pool.get(found["key"])
+        if doc is None:
             continue
         counts["candidates"] += 1
+        if normalized(query) in normalized(f"{doc['title']} {doc['text']}"):
+            counts["hold the query"] += 1
+            answers.append(doc["id"])
+            continue
         if found["score"] - ranked["positive"] > limit:
             counts["removed by the reranker"] += 1
             answers.append(doc["id"])
@@ -82,30 +92,41 @@ def main():
         f"{row['source']}/{row['id']}": row
         for row in jsonl(root / "candidates.jsonl")
     }
-    pool = {doc["key"]: doc for doc in jsonl(root / "pool.jsonl")}
     ranked = {row["id"]: row for row in jsonl(root / "ranked.jsonl")}
     pairs = list(jsonl(root / "pairs.jsonl"))
+    docs = list(jsonl(root / "pool.jsonl"))
     listed = set((root / "dropped.txt").read_text().split())
-    dropped, gone = left_out(pairs, pool.values(), listed)
+    dropped, gone = left_out(pairs, docs, listed)
+    pools = defaultdict(dict)
+    for doc in docs:
+        if doc["id"] not in gone:
+            pools[doc["pool"]][doc["key"]] = doc
     ours, people, counts = [], [], defaultdict(Counter)
     for pair in pairs:
-        if pair["id"] in dropped:
+        if pair["id"] in dropped or pair["id"] not in ranked:
             continue
         found = counts[f"{pair['source']} {pair['language']}"]
-        # People graded the documents of an NTCIR topic as wrong.
+        # People graded the documents of an NTCIR topic as wrong. Their grade
+        # counts more than the score of a model.
         graded = pair["pool"].startswith(f"{pair['source']}/")
         limit = math.inf if graded else RULE["limit"]
-        rows, answers = negatives(ranked[pair["id"]], pool, gone, limit, found)
+        rows, answers = negatives(
+            pair["query"],
+            ranked[pair["id"]],
+            pools[pair["pool"]],
+            limit,
+            found,
+        )
         item = {
             name: pair[name]
             for name in ("id", "source", "language", "query", "document")
         }
         item["negatives"] = rows
-        item["known"] = sorted({*pair["known"], *answers})
+        item["known"] = sorted({*pair["known"], *answers} - gone)
         ours.append(item)
         if pair["pool"] == pair["source"]:
-            found["portal records"] += 1
             record = records[pair["document"]["id"]]
+            found[f"asks with {plain_query(record)[0]}"] += 1
             found["later chunk"] += record["chunk"] > 0
         else:
             people.append(item)
@@ -120,6 +141,7 @@ def main():
     report = {
         "pairs": len(ours),
         "largest family": families.most_common(1)[0][1],
+        "total": dict(sum(counts.values(), Counter())),
         "ours": sha256(root / "ours.jsonl"),
         "people": sha256(root / "people.jsonl"),
         "sources": {name: dict(row) for name, row in sorted(counts.items())},

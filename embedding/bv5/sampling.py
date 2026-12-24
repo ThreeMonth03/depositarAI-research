@@ -10,6 +10,7 @@ from embedding.catalog import normalized
 JUDGED = set(Path(__file__).with_name("judged.txt").read_text().splitlines())
 # Records of the 200 questions of the failed blind check. They stay out, too.
 CHECKED = set(Path(__file__).with_name("checked.txt").read_text().splitlines())
+SEEN = JUDGED | CHECKED
 SEED = "bv5-2026-12-22"
 SCRIPT = {
     "zh": re.compile(r"[\u3400-\u9fff]"),

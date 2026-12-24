@@ -252,12 +252,12 @@ def whole_path(root):
 def keep_equal_queries(cleaned):
     """The fake model always asks the same. Number its questions."""
 
-    def numbered(rows, counts):
+    def numbered(rows, near, counts):
         rows = [
             {**row, "query": f"{row['query']} {index}"}
             for index, row in enumerate(rows)
         ]
-        return cleaned(rows, counts)
+        return cleaned(rows, near, counts)
 
     return numbered
 
@@ -351,7 +351,9 @@ class WikipediaTests(unittest.TestCase):
 
 
 class FetchTests(unittest.TestCase):
-    def test_a_portal_becomes_a_sorted_snapshot(self):
+    def test_a_portal_becomes_a_sorted_snapshot_of_open_records(self):
+        pages = ("b", "CC0"), ("c", "cc-by cc-by-nc"), ("a", "cc-by")
+
         def page(url, path):
             start = int(url.rsplit("=", 1)[1]) if url[-1].isdigit() else 0
             rows = [
@@ -360,10 +362,10 @@ class FetchTests(unittest.TestCase):
                     "name": key,
                     "title": "T",
                     "notes": "N",
-                    "license_title": "CC0",
+                    "license_title": license_,
                     "resources": [],
                 }
-                for key in ("b", "a")[start : start + 1]
+                for key, license_ in pages[start : start + 1]
             ]
             path.write_text(json.dumps({"result": {"results": rows}}))
 

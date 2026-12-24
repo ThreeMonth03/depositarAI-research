@@ -100,10 +100,10 @@ categories = ["Air pollution", "Water pollution", "Waste management", "Natural h
 # catalog, so that no record with nearly the same title is used.
 [files]
 "catalog-titles.jsonl.gz" = ["064122d8df218f7b19c8e54f202389f5bdde9823987c6f14e682f0ad75d4e263", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/catalog-titles.jsonl.gz"]
-"taiwan.jsonl.gz" = ["4a9f4337a708117e3c67d09ff96da4ab6d06a512f93f3a57f4072b61abb949c0", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/taiwan.jsonl.gz"]
-"egov.jsonl.gz" = ["090231bc0dcb285f60be749e1cda86b9b2c22577f1e4cb155ba85d8d70afc295", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/egov.jsonl.gz"]
+"taiwan.jsonl.gz" = ["3265393e2f07f7549a17c5573f5eeea38ea1af8e12cfdd67ffd52f1fadeac6f3", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/taiwan.jsonl.gz"]
+"egov.jsonl.gz" = ["a00bbfbdc0612687f79a471477e38877cfab436d256c8cf3134f9d5c21591592", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/egov.jsonl.gz"]
 "overheid.jsonl.gz" = ["3d16bae6550ca4ef5dd2688fc44b48d80b4306a537c65dc688996ed05f2d0453", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/overheid.jsonl.gz"]
-"datacite.jsonl.gz" = ["f6db67b284fc0306b607f58f8140dc7c497b3db94774d67d33c67f672bad7b95", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/datacite.jsonl.gz"]
+"datacite.jsonl.gz" = ["11beed35217082b15d1b070b5c2e0d559b88ab6e5b3bd1bbdc8cf3fabefb0ac7", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/datacite.jsonl.gz"]
 "mkqa.jsonl.gz" = ["ad7a11823154840c55cad9fb68162772bf5576ef48dfc761b59b6e96707f8891", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/mkqa.jsonl.gz"]
 "names.jsonl.gz" = ["8122df7e61757602146172601ab745a0470442c48dd4beaf54807dc45c7f2330", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/names.jsonl.gz"]
 # Result of the step on the GPU, and the exclusion list.
@@ -127,7 +127,7 @@ categories = ["Air pollution", "Water pollution", "Waste management", "Natural h
 "ntcir-j-test-qrels.txt" = ["9d2b9a5734892480d9d82f19fc9d02be0f17c077b5ab656d079c0e15a3406a11", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_2_j_test_qrels.txt"]
 
 # Records for which a question is written, and how many of the questions are
-# used. The rest replaces questions that a later step removes.
+# used. The rest replaces questions that a step before the ranking removes.
 [quota.taiwan]
 minimum = 40
 publisher = 50
@@ -137,11 +137,8 @@ pairs = 5000
 [quota.egov]
 minimum = 40
 publisher = 300
-# One less than planned. After the ranking, the filter for contact details
-# learned to read full-width digits. It removed one record, and no other takes
-# its place.
-records = 999
-pairs = 749
+records = 1000
+pairs = 750
 
 [quota.datacite]
 minimum = 200

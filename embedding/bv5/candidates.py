@@ -7,7 +7,6 @@ differ only in digits, and a limited number for each publisher.
 
 import argparse
 import json
-import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -26,11 +25,6 @@ from embedding.bv5.sampling import (
 from embedding.catalog import clean, grams, normalized, similar
 
 STYLES = ("sentence",) * 17 + ("keywords",) * 3
-OPEN_LICENSE = re.compile(
-    r"第1版|cc-by(?:-4\.0)?\s*$|gjstu|政府標準利用規約|pdl-1\.0|"
-    r"CC-?0|Government Work|PDDL",
-    re.I,
-)
 
 
 class NearTitles:
@@ -81,8 +75,6 @@ def publisher(source, record):
 def reject(record, language, minimum, blocked):
     """Name the first rule that a record breaks."""
     notes = clean(record["notes"])
-    if not OPEN_LICENSE.search(record["license"]):
-        return "license"
     if documents.personal(documents.full_text(record)):
         return "personal data"
     if len(notes) < minimum or not normalized(record["title"]):
@@ -144,14 +136,16 @@ def sample(source, records, blocked, counts):
 
 
 def excluded(root):
-    """Return the test records of NTCIR-16 and the titles to keep out.
+    """Return the test records of NTCIR-16 and the texts to keep out.
 
-    Test records are those with a grade above 0 for a test topic.
+    Test records are those with a grade above 0 for a test topic. The texts are
+    their titles, the test topics and the titles of the public catalog.
     """
     titles = jsonl(pinned(root, "catalog-titles.jsonl.gz"))
     records, names = set(), [row["title"] for row in titles]
     for language in "ej":
-        for graded in sources.topics(root, language, "test").values():
+        for topic, graded in sources.topics(root, language, "test").items():
+            names.append(topic)
             records |= {name for name, grade in graded if grade > 0}
         path = pinned(root, f"ntcir-{language}.jsonl.bz2")
         names += [

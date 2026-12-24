@@ -155,8 +155,22 @@ class RuleTests(unittest.TestCase):
             ("ａ.ｂ＠example.org", ["e-mail"]),
             ("聯絡人：某某", ["contact"]),
             ("Contact: Jane", ["contact"]),
+            ("a.b [at] example [dot] org", ["e-mail"]),
+            ("a_at_example_dot_org", ["e-mail"]),
+            ("a (at) example.org", ["e-mail"]),
+            ("洽詢電話:(06)2345678-307或本局", ["phone"]),
+            ("call (212) 555-0100 now", ["phone"]),
+            ("the corresponding author: J. Doe", ["contact"]),
+            ("follow me (@JaneDoe)", ["profile"]),
+            ("https://twitter.com/JaneDoe", ["profile"]),
+            ("http://www.example.org/~doe/data", ["profile"]),
             ("2019-2020 rainfall, 10.5281/zenodo.0123456", []),
             ("contact lenses in 2020", []),
+            ("ask the corresponding author for a copy", []),
+            ("orcid.org/0000-0001-2345-6789", []),
+            ("orcid.org/0000-0001-2345-678X", []),
+            ("@article {doe2020, title={Rain}}", []),
+            ("best at home, 1.5 mbar(a) at sea", []),
         ):
             with self.subTest(text=text):
                 self.assertEqual(documents.personal(text), kinds)
@@ -309,6 +323,7 @@ class PairTests(unittest.TestCase):
 
     def test_repeated_and_unsafe_pairs_are_dropped(self):
         counts = Counter()
+        self.enterContext(patch.object(pairs, "SEEN", {"seen"}))
         found = list(
             pairs.cleaned(
                 [
@@ -316,7 +331,10 @@ class PairTests(unittest.TestCase):
                     self.pair("Lake  Water", "b", "Other", "q"),
                     self.pair("river water", "c", "Lakes"),
                     self.pair("ask me", "d", "Mail x@example.org"),
+                    self.pair("water quality", "e", "Rivers"),
+                    self.pair("old lake", "seen", "Ponds"),
                 ],
+                {"water quality"},
                 counts,
             )
         )
@@ -327,14 +345,16 @@ class PairTests(unittest.TestCase):
                 ("s", "kept"): 1,
                 ("s", "repeated"): 2,
                 ("s", "personal data"): 1,
+                ("s", "excluded title"): 1,
+                ("s", "seen by a judge"): 1,
             },
         )
 
     def test_the_id_of_a_table_isnt_a_phone_number(self):
         row = self.pair("rain", "s/000007711755", "000007711755 Rain by year")
-        self.assertEqual(len(list(pairs.cleaned([row], Counter()))), 1)
+        self.assertEqual(len(list(pairs.cleaned([row], (), Counter()))), 1)
         row = self.pair("rain", "s/1", "000007711755 Rain by year")
-        self.assertEqual(len(list(pairs.cleaned([row], Counter()))), 0)
+        self.assertEqual(len(list(pairs.cleaned([row], (), Counter()))), 0)
 
     def test_portal_records_ask_with_their_title_or_tags(self):
         record = {"title": "Tides", "tags": ["sea", "level ", "sea"]}
@@ -343,18 +363,16 @@ class PairTests(unittest.TestCase):
             for i in range(20)
         ]
         rows = [{**row, "text": "t"} for row in rows]
-        with patch.object(pairs, "CHECKED", {"s/3"}):
-            found = list(pairs.titled(rows))
         self.assertEqual(
-            {row["query"] for row in found}, {"Tides", "sea level"}
+            {row["query"] for row in pairs.titled(rows)},
+            {"Tides", "sea level"},
         )
-        self.assertEqual(len(found), 19)
 
     def test_only_a_graded_topic_can_repeat_its_query(self):
         rows = [self.pair("rain", f"s/{i}", f"rain in {i}") for i in "ab"]
-        self.assertEqual(len(list(pairs.cleaned(rows, Counter()))), 1)
+        self.assertEqual(len(list(pairs.cleaned(rows, (), Counter()))), 1)
         rows = [{**row, "pool": "s/rain"} for row in rows]
-        self.assertEqual(len(list(pairs.cleaned(rows, Counter()))), 2)
+        self.assertEqual(len(list(pairs.cleaned(rows, (), Counter()))), 2)
 
     def test_the_quota_counts_only_portal_records(self):
         rows = [{"id": str(i), "pool": "egov"} for i in range(6)]
@@ -440,7 +458,7 @@ class BuildTests(unittest.TestCase):
         pool = [{"id": "e1", "text": "Sea level"}, {"id": "e2", "text": "ice"}]
         dropped, gone = build.left_out(pairs, pool, {"1", "e2"})
         self.assertEqual(dropped, {"1", "2", "3", "5"})
-        self.assertEqual(gone, {"1", "d1", "d3", "e1", "e2", "d5"})
+        self.assertEqual(gone, {"1", "d1", "d2", "d3", "e1", "e2", "d5"})
 
     def test_a_topic_without_a_wrong_document_has_no_negatives(self):
         pair = {"id": "1"}
@@ -455,7 +473,7 @@ class BuildTests(unittest.TestCase):
                 ("answer", "a"),
                 ("lexical", "l"),
                 ("year", "l"),
-                ("gone", "g"),
+                ("rain in the north", "r"),
             )
         }
         found = {
@@ -467,14 +485,15 @@ class BuildTests(unittest.TestCase):
                     ("year", 0.1, True),
                     ("answer", 2.0, True),
                     ("near", 0.5, False),
+                    ("rain in the north", 0.1, False),
                     ("gone", 0.1, False),
                 )
             ],
         }
         counts = Counter()
-        rows, answers = build.negatives(found, pool, {"gone"}, -0.5, counts)
+        rows, answers = build.negatives("Rain", found, pool, -0.5, counts)
         self.assertEqual([row["id"] for row in rows], ["near", "lexical"])
-        self.assertEqual(answers, ["answer"])
+        self.assertEqual(answers, ["answer", "rain in the north"])
         self.assertEqual(counts["removed by the reranker"], 1)
 
 
@@ -554,6 +573,7 @@ class CheckTests(Folder):
         rows = [
             {"id": "a", "source": "s", "query": "q", "document": doc},
             {"id": "b", "source": "s", "query": "r", "document": doc},
+            {"id": "c", "source": "s", "query": "r", "document": doc},
         ]
         rows = [{**row, "language": "en", "negatives": [doc]} for row in rows]
         write_jsonl(self.root / "ours.jsonl", rows)
@@ -563,7 +583,11 @@ class CheckTests(Folder):
         )
         write_jsonl(
             self.root / "pairs.jsonl",
-            [{"id": "a", "pool": "s"}, {"id": "b", "pool": "s/topic"}],
+            [
+                {"id": "a", "pool": "s"},
+                {"id": "b", "pool": "s/topic"},
+                {"id": "c", "pool": "s/topic"},
+            ],
         )
         for kind, size in (("questions", 1), ("negatives", 2)):
             check.sample(self.root, self.root / kind, kind, "1")

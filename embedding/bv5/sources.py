@@ -11,6 +11,11 @@ import json
 import re
 from collections import defaultdict
 
+# Licences of the files behind a record. A record with another one, or with
+# none, is neither used nor published.
+OPEN_LICENSE = re.compile(
+    r"第1版|cc-by(?:-4\.0)?\s*$|gjstu|政府標準利用規約|pdl-1\.0|CC-?0", re.I
+)
 US_LICENSE = re.compile(r"licensed under (U\.S\. Government Work|CC0|PDDL)")
 
 

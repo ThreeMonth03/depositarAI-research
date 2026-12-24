@@ -10,7 +10,7 @@ from search.operations.catalog import chunks
 from embedding.artifacts import jsonl
 from embedding.bv5 import documents, sources
 from embedding.bv5.fetch import CONFIG, pinned
-from embedding.bv5.sampling import JUDGED, family, key, pick
+from embedding.bv5.sampling import SEEN, family, key, pick
 from embedding.catalog import clean, normalized
 
 # These words point at a paragraph that a reader of the question can't see.
@@ -127,8 +127,6 @@ def mrtydi(root, language):
 def mkqa(root):
     """Questions in three languages about English articles."""
     for row in jsonl(root / "mkqa.jsonl.gz"):
-        if f"mkqa/{row['id']}" in JUDGED:
-            continue
         language = pick(("zh", "zh", "ja", "ja", "nl"), "mkqa", row["id"])
         text = chunks.split(clean(row["text"]))[0]
         doc = article("mkqa", "en", row["id"], clean(row["title"]), text)
@@ -174,26 +172,33 @@ def names(root):
 def ntcir(root, source, blocked):
     """Return pairs of grade L2 and the documents of grade L0.
 
-    A record is left out if it is relevant to a test topic (`blocked`).
+    A record is left out if it is relevant to a test topic (`blocked`), and a
+    document of grade L0 if it is of the same family as a relevant one.
     """
     language, code = NTCIR[source]
     topics = sources.topics(root, code, "train")
     wanted = {name for rows in topics.values() for name, _ in rows}
     path = pinned(root, f"ntcir-{code}.jsonl.bz2")
     if source == "datagov":
-        found = (row for row in sources.datagov(path) if row["id"] in wanted)
+        rows = sources.datagov(path, licensed=False)
+        found = [row for row in rows if row["id"] in wanted]
     else:
-        found = sources.estat(path, wanted)
+        found = list(sources.estat(path, wanted))
+    families = {row["id"]: family(source, row["title"]) for row in found}
     docs = {
         row["id"]: first_chunk(source, row)
         for row in found
-        if not blocked(row)
+        if row["license"]
+        and f"{source}/{row['id']}" not in SEEN
+        and not blocked(row)
         and not documents.personal(documents.full_text(row))
     }
     pairs, negatives = [], []
     for query, graded in topics.items():
         pool = f"{source}/{query}"
-        known = [f"{source}/{name}" for name, grade in graded if grade > 0]
+        relevant = [name for name, grade in graded if grade > 0]
+        known = {f"{source}/{name}" for name in relevant} - SEEN
+        near = {families.get(name) for name in relevant}
         graded.sort(key=lambda row: key("ntcir", query, row[0]))
         usable = [
             (doc, grade) for name, grade in graded if (doc := docs.get(name))
@@ -204,6 +209,8 @@ def ntcir(root, source, blocked):
             for doc in best[: LIMIT["ntcir"]]
         ]
         negatives += [
-            {**doc, "pool": pool} for doc, grade in usable if grade == 0
+            {**doc, "pool": pool}
+            for doc, grade in usable
+            if grade == 0 and doc["family"] not in near
         ]
     return pairs, negatives

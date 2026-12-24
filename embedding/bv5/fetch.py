@@ -1,9 +1,9 @@
 """Store the public sources of B-v5 with URL, date and SHA-256.
 
 Live portals change every day. Only the fields named in `sources.py` are kept
-of them: contact persons, e-mail addresses and phone numbers never reach the
-snapshot. The snapshots are release files, so a second machine can verify
-them instead of asking the portals again.
+of them, and only records under an open licence without contact details. The
+snapshots are release files, so a second machine can verify them instead of
+asking the portals again.
 """
 
 import argparse
@@ -102,7 +102,8 @@ def portal(root, name, source):
     for path in PAGES[name](source, raw):
         for record in sources.ADAPTERS[name](path):
             text = f"{record['publisher']} {documents.full_text(record)}"
-            if not documents.personal(text):
+            is_open = sources.OPEN_LICENSE.search(record["license"])
+            if is_open and not documents.personal(text):
                 yield record
 
 

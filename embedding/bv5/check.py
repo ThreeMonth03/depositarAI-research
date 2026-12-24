@@ -27,9 +27,11 @@ def questions(rows, styles):
 
 
 def negatives(rows):
-    """One hard negative of each query, drawn from all it has."""
+    """One hard negative of each different query, drawn from all it has."""
+    asked = set()
     for row in rows:
-        if row["negatives"]:
+        if row["negatives"] and row["query"] not in asked:
+            asked.add(row["query"])
             doc = min(
                 row["negatives"], key=lambda doc: key("check", doc["id"])
             )
