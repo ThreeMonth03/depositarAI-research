@@ -4,12 +4,12 @@
 
 [budget]
 hours = 110
-reserve = 6 # dev and test runs, and the baselines
+reserve = 6.5 # dev and test runs, and the baselines
 
 [cost]
 # Measured by the pilot. A document is one positive or one hard negative.
-hours_per_1000_documents = "TODO"
-hours_per_encoding = "TODO"
+hours_per_1000_documents = 0.0359
+hours_per_encoding = 0.2628
 
 [search]
 recipe_seed = 26
