@@ -58,14 +58,14 @@ r16 = { learning_rate = 9.3e-06, temperature = 0.01, negatives = 2, batch_size =
 
 # Training files. The runner sends only these to the training machine.
 [data]
-ours = { pairs = "TODO", sha256 = "TODO" } # B-v5 as the fallback, 8,000 to 15,000 pairs
+ours = { pairs = 14514, sha256 = "c2e5a91c717be253d041a08b8bd25c2f25e895ab6839b5ff6b9f7261f25bfa43" } # B-v5 as the fallback, 8,000 to 15,000 pairs
 # The next three are drawn with "search subset" and subset_seed: each source and
 # language keeps its share. ours_cut and arm_r have the same size, and only rows
 # with a hard negative that the loss doesn't mask.
-stage1 = { pairs = 5000, sha256 = "TODO" } # from ours
-ours_cut = { pairs = "TODO", sha256 = "TODO" } # from ours
-arm_r = { pairs = "TODO", sha256 = "TODO" } # from arm_r_source
-people = { pairs = "TODO", sha256 = "TODO" } # the rows of ours that come from people
+stage1 = { pairs = 5000, sha256 = "83a32131f96ac8e0e085082ba28e5c67cdd57a65c96685e3f89f1f1828a55028" } # from ours
+ours_cut = { pairs = 8038, sha256 = "b579d43940c66d8be5a795bc5d82df66f679c69cff4707d95a000832dab5887d" } # from ours
+arm_r = { pairs = 8038, sha256 = "d4ed54cf8e130aee78407012e6c59e4705abc69a5d0bed338378384d50b6e1c2" } # from arm_r_source
+people = { pairs = 4831, sha256 = "e0c161aa41dae7b0e055082224bc0f2c1505259fcee5334c970f6822a3c92564" } # the rows of ours that come from people
 
 [arm_r_source] # the whole control set, of which 8,038 rows have such a negative
 pairs = 8936
@@ -95,7 +95,7 @@ topics = { en = 58, ja = 72 }
 topics_without_relevant = { en = 15, ja = 11 }
 # The training set has pairs from the training topics of this collection, but
 # none from its test topics: same collection, other topics.
-training_pairs_from_collection = "TODO"
+training_pairs_from_collection = 554
 
 [public_check.sha256]
 "data_search_2_e_test_topics.tsv" = "f2a07d811a974f6a4abcbef73905afe681619a4117aec2026f8e9c5b2622e519"
