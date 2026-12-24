@@ -1,0 +1,190 @@
+agent = "depositarai-research-fetch/1.0"
+
+[product]
+url = "https://github.com/ThreeMonth03/depositarAI/archive/45b04995fbedf15113f2df3777e00b22f16a96f3.tar.gz"
+
+# "live" sources change every day. Their reduced snapshot is a release file.
+[sources.taiwan]
+live = true
+language = "zh"
+license = "Open Government Data License, version 1.0 (Taiwan)"
+urls = ["https://data.gov.tw/datasets/export/csv"]
+
+[sources.egov]
+live = true
+language = "ja"
+license = "Public Data License 1.0 (Japan)"
+urls = ["https://data.e-gov.go.jp/data/api/3/action/package_search?sort=name+asc&rows=500&start={start}"]
+
+[sources.overheid]
+live = true
+language = "nl"
+license = "CC0-1.0"
+urls = ["https://data.overheid.nl/data/api/3/action/package_search?sort=name+asc&rows=500&start={start}&fq=license_id:%22http://creativecommons.org/publicdomain/zero/1.0/deed.nl%22"]
+
+[sources.datacite]
+live = true
+language = "en"
+license = "CC0-1.0"
+urls = ["https://api.datacite.org/dois?resource-type-id=dataset&client-id={client}&random=true&page%5Bsize%5D=100&disable-facets=true"]
+pages = 24
+clients = ["cern.zenodo", "gdcc.harvard-dv", "pangaea.repository", "dryad.dryad", "figshare.ars", "bl.ukda", "delft.data4tu", "gdcc.odum-library"]
+
+[sources.datagov]
+language = "en"
+license = "US Government Work, CC0-1.0 or PDDL, for each record"
+
+[sources.estat]
+language = "ja"
+license = "e-Stat terms of use, compatible with CC BY 4.0"
+
+[sources.drcd]
+language = "zh"
+license = "CC BY-SA 3.0"
+
+[sources.mrtydi]
+language = "en, ja"
+license = "Apache-2.0; Wikipedia text under CC BY-SA 3.0"
+
+# Questions and passages are pinned files. Only the title list is "live":
+# Wikimedia deletes old dumps.
+[sources.mkqa]
+live = true
+language = "zh, ja, nl"
+license = "CC BY-SA 3.0"
+urls = ["https://dumps.wikimedia.org/enwiki/20261201/enwiki-20261201-all-titles-in-ns0.gz"]
+
+[sources.names]
+live = true
+language = "en, ja"
+license = "CC BY-SA 4.0 (Wikipedia); CC0-1.0 (Wikidata)"
+urls = ["https://zh.wikipedia.org/w/api.php"]
+
+# Subjects of the article names: Wikidata classes or categories of the English
+# Wikipedia, and how many leads to fetch.
+[names.places]
+taiwan = true
+fetch = 330
+classes = ["Q705296", "Q2367508", "Q12039044", "Q713146", "Q706447", "Q17194218"]
+
+[names.nature]
+taiwan = true
+fetch = 240
+classes = ["Q8502", "Q207326", "Q4022", "Q23442", "Q23397", "Q131681", "Q177380", "Q22698", "Q7944", "Q140588"]
+
+[names.transport]
+taiwan = true
+fetch = 160
+classes = ["Q55488", "Q928830", "Q728937", "Q269949", "Q94993988", "Q1420027", "Q39715", "Q12280"]
+
+[names.public]
+taiwan = true
+fetch = 220
+classes = ["Q327333", "Q10876308", "Q31855", "Q33506", "Q207694", "Q16917", "Q1329623", "Q265662", "Q6503489"]
+
+[names.health]
+taiwan = false
+fetch = 180
+classes = ["Q112193867"]
+
+[names.species]
+fetch = 120
+categories = ["Birds of Taiwan", "Endemic birds of Taiwan", "Mammals of Taiwan", "Endemic fauna of Taiwan"]
+
+[names.environment]
+fetch = 160
+categories = ["Air pollution", "Water pollution", "Waste management", "Natural hazards", "Demography", "Demographic economics", "Economic indicators"]
+
+# Where the Wikipedia revisions of finished question sets come from: the files
+# of Natural Questions, the dump of TyDi, and the last archived dump before DRCD
+# was published on 2018-05-30.
+[attribution]
+questions = "datasets/google-research-datasets/natural_questions@e8103d566bef4154c2c12b17c6095ec5275840cc/default/train-*.parquet"
+mrtydi = "{}wiki-20190201-page.sql.gz"
+drcd = "zhwiki-20180301-page.sql.gz"
+redirects = "zhwiki-20180301-redirect.sql.gz"
+
+[attribution.files]
+"zhwiki-20180301-page.sql.gz" = ["1a339e2c135ddcd0fcfce5f537061f05044df3f6811d1e17b222c94538ce73d7", "https://archive.org/download/zhwiki-20180301/zhwiki-20180301-page.sql.gz"]
+"zhwiki-20180301-redirect.sql.gz" = ["52358d4b4d1f42ac62b2e0e305c701d69c8d32ae37195e87b459363352aca45e", "https://archive.org/download/zhwiki-20180301/zhwiki-20180301-redirect.sql.gz"]
+"jawiki-20190201-page.sql.gz" = ["c39377c9fae23195ceb9b5a7abe3ce4710c5ab5fdf6aa697b8709fd8baf142b5", "https://archive.org/download/jawiki-20190201/jawiki-20190201-page.sql.gz"]
+"enwiki-20190201-page.sql.gz" = ["4220a5905ae9435611fa4c1023c433f1b8d65e2de7b8368dba6d7b6cbd6e4057", "https://archive.org/download/enwiki-20190201/enwiki-20190201-page.sql.gz"]
+
+# Pinned files: name, SHA-256, URL. The first six are the snapshots of the
+# live sources, taken on 2026-12-22. The titles are those of the public
+# catalog, so that no record with nearly the same title is used.
+[files]
+"catalog-titles.jsonl.gz" = ["064122d8df218f7b19c8e54f202389f5bdde9823987c6f14e682f0ad75d4e263", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/catalog-titles.jsonl.gz"]
+"taiwan.jsonl.gz" = ["3265393e2f07f7549a17c5573f5eeea38ea1af8e12cfdd67ffd52f1fadeac6f3", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/taiwan.jsonl.gz"]
+"egov.jsonl.gz" = ["a00bbfbdc0612687f79a471477e38877cfab436d256c8cf3134f9d5c21591592", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/egov.jsonl.gz"]
+"overheid.jsonl.gz" = ["3d16bae6550ca4ef5dd2688fc44b48d80b4306a537c65dc688996ed05f2d0453", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/overheid.jsonl.gz"]
+"datacite.jsonl.gz" = ["11beed35217082b15d1b070b5c2e0d559b88ab6e5b3bd1bbdc8cf3fabefb0ac7", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/datacite.jsonl.gz"]
+"mkqa.jsonl.gz" = ["ad7a11823154840c55cad9fb68162772bf5576ef48dfc761b59b6e96707f8891", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/mkqa.jsonl.gz"]
+"names.jsonl.gz" = ["8122df7e61757602146172601ab745a0470442c48dd4beaf54807dc45c7f2330", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/names.jsonl.gz"]
+# Result of the step on the GPU, and the exclusion list.
+"ranked.jsonl" = ["55db338c44c757b542fc8ffd4d8b8d13976b233be2d4ab50fb404a88e9e9e461", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/ranked.jsonl"]
+"dropped.txt" = ["c2607e8bd3ebc0c6e1cf0c2a3ba8d7197f4899c3be3b80938066679d044fc79f", "https://github.com/ThreeMonth03/depositarAI-research/releases/download/b-v5/dropped.txt"]
+# Files that others publish.
+"ntcir-e.jsonl.bz2" = ["5902767fb04d90b22a233f8bc54631753017c578431d5be55f9ac18aa71f5a97", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_e_collection.jsonl.bz2"]
+"ntcir-j.jsonl.bz2" = ["6700cbf64f7686da2225e5de02c96242b7fd80a4c24ae1a72fa5ee15b58336d8", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_j_collection.jsonl.bz2"]
+"mrtydi-en.jsonl.gz" = ["5cd9dccd7bf65bfbb68ed67ef0785eef76702de622e237641ad34f4a9ab32392", "https://huggingface.co/datasets/castorini/mr-tydi/resolve/1d43c80218d06d0ef80f5b172ccabd848b948bc1/mrtydi-v1.1-english/train.jsonl.gz"]
+"mrtydi-ja.jsonl.gz" = ["8bd0afbb6aaeca771cfb0b1e978a8a1600eacbeb1521eecbd20b6c7faecb4752", "https://huggingface.co/datasets/castorini/mr-tydi/resolve/1d43c80218d06d0ef80f5b172ccabd848b948bc1/mrtydi-v1.1-japanese/train.jsonl.gz"]
+"mkqa-all.jsonl.gz" = ["f77ac6bf6306e98816c5c047880db71a3c67d2f1491b169896d63e9bb14ef3d3", "https://raw.githubusercontent.com/apple/ml-mkqa/f964fe1bac4d580cee3d4928572df1f676f8e656/dataset/mkqa.jsonl.gz"]
+"nq.parquet" = ["8cfb5e5a7cb1cd09dbb035a581aa42ce5db5852acb3e70f070d89d7035887de9", "https://huggingface.co/datasets/sentence-transformers/natural-questions/resolve/f9e894e1081e206e577b4eaa9ee6de2b06ae6f17/pair/train-00000-of-00001.parquet"]
+"drcd.json" = ["5e6268091ab98f0bb858f03c77fba85e23b31e49a91638e4f22d0d8ec703f79a", "https://raw.githubusercontent.com/DRCKnowledgeTeam/DRCD/b944790de5af02c5fbb7cd9cb1473d27d169eebf/DRCD_training.json"]
+"ntcir-e-train-topics.tsv" = ["5eaa4b99e2390ca2fc05decfa52183d4dad9047237f63f0b26bce9698945454c", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_2_e_train_topics.tsv"]
+"ntcir-e-train-qrels.txt" = ["495ee393891e5baab2ff99aac2d63379da02e23b94ffed04c4f026d3ebdb5647", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_2_e_train_qrels.txt"]
+"ntcir-j-train-topics.tsv" = ["141c98ea9bd7e712e2b7ac01267e4adbd77bf75cc0f1bc254fcfa3fad05be6d9", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_2_j_train_topics.tsv"]
+"ntcir-j-train-qrels.txt" = ["85e15fbeb4a4d373139ad83e754397b63e8e09b1ef16677965a279a520b88d1f", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_2_j_train_qrels.txt"]
+"ntcir-e-test-topics.tsv" = ["f2a07d811a974f6a4abcbef73905afe681619a4117aec2026f8e9c5b2622e519", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_2_e_test_topics.tsv"]
+"ntcir-e-test-qrels.txt" = ["d55475d3677a6ac0fa88edcad10a15880f4f37520226483ee2506bdcb47b5559", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_2_e_test_qrels.txt"]
+"ntcir-j-test-topics.tsv" = ["11f198f8d5b06f82f627485ec6fb883223224124c971eaf017cba24a0798a217", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_2_j_test_topics.tsv"]
+"ntcir-j-test-qrels.txt" = ["9d2b9a5734892480d9d82f19fc9d02be0f17c077b5ab656d079c0e15a3406a11", "https://huggingface.co/datasets/mpkato/ntcir_data_search/resolve/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3/data_search_2_j_test_qrels.txt"]
+
+# Records for which a question is written, and how many of the questions are
+# used. The rest replaces questions that a step before the ranking removes.
+[quota.taiwan]
+minimum = 40
+publisher = 50
+records = 7200
+pairs = 5000
+
+[quota.egov]
+minimum = 40
+publisher = 300
+records = 1000
+pairs = 750
+
+[quota.datacite]
+minimum = 200
+publisher = 1300
+records = 6400
+pairs = 2700
+
+[quota.datagov]
+minimum = 200
+publisher = 80
+records = 1700
+pairs = 1000
+
+[quota.overheid]
+minimum = 100
+publisher = 100
+records = 450
+pairs = 300
+
+# Questions that people wrote. At most this many for each topic or article.
+[human]
+ntcir = 5
+drcd = 1200
+mrtydi = 500
+mkqa = 1500
+names = 800
+
+# Hard negatives. The score of a candidate must be this far from the score of
+# the right document. In 174 graded training topics of NTCIR-16, the best ten
+# candidates of a query were highly relevant in 12.5% of the cases, and at least
+# partly relevant in 56%. With this limit it was 0 of 151, and 11%.
+[negatives]
+keep = 4
+limit = -8.0
