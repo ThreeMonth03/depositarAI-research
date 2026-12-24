@@ -16,8 +16,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from embedding.artifacts import jsonl, sha256
+from embedding.artifacts import jsonl, sha256, write_jsonl
 from embedding.bv5 import (
+    attribution,
     build,
     candidates,
     documents,
@@ -305,6 +306,63 @@ class PathTests(unittest.TestCase):
                     self.assertEqual(
                         doc["family"].startswith("wikipedia/"), wiki
                     )
+
+
+class AttributionTests(unittest.TestCase):
+    def test_each_text_of_wikipedia_gets_its_revision(self):
+        def article(key, title, redirect, revision):
+            start = f"({key},0,'{title}','',{redirect},0,0.5,'2019','2019',"
+            return f"{start}{revision},9,'wikitext',NULL)"
+
+        zh = article(7, "臺北市", 0, 71), article(8, "台北", 1, 81)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(
+                attribution, "pinned", lambda root, name: root / name
+            ),
+            patch.object(
+                attribution, "natural_questions", return_value={"3": "nq"}
+            ),
+        ):
+            root = Path(folder)
+            pack(
+                root / "names.jsonl.gz",
+                [{"id": "5", "revision": 51, "title": "河"}],
+            )
+            pack(root / "mkqa.jsonl.gz", [{"id": "3", "title": "River"}])
+            docs = "mrtydi/en/6", "mrtydi/en/9", "drcd/1", "drcd/2"
+            rows = [{"document": {"id": doc, "title": "t"}} for doc in docs]
+            write_jsonl(root / "ours-wikipedia.jsonl", rows)
+            entries = (
+                {"id": "1", "title": "台北市"},
+                {"id": "2", "title": "台北"},
+            )
+            (root / "drcd.json").write_text(json.dumps({"data": entries}))
+            for name, text in (
+                ("enwiki-20190201-page", article(6, "Lake", 0, 61)),
+                ("jawiki-20190201-page", ""),
+                ("zhwiki-20180301-page", ",".join(zh)),
+                ("zhwiki-20180301-redirect", "(8,0,'臺北市','','')"),
+            ):
+                path = root / f"{name}.sql.gz"
+                path.write_bytes(gzip.compress(text.encode()))
+            run(attribution, root)
+            found = {
+                row["id"]: row["url"]
+                for row in jsonl(root / "wikipedia-articles.jsonl")
+            }
+        taipei = "https://zh.wikipedia.org/w/index.php?curid=7&oldid=71"
+        self.assertEqual(
+            found,
+            {
+                "names/5": "https://zh.wikipedia.org/w/index.php?curid=5&oldid=51",
+                "mkqa/3": "nq",
+                "mrtydi/en/6": "https://en.wikipedia.org/w/index.php?curid=6&oldid=61",
+                "mrtydi/en/9": None,
+                "drcd/1": taipei,
+                "drcd/2": taipei,
+            },
+        )
 
 
 class WikipediaTests(unittest.TestCase):

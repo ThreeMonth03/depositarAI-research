@@ -9,6 +9,7 @@ asking the portals again.
 import argparse
 import gzip
 import json
+import shutil
 import time
 import tomllib
 import urllib.request
@@ -19,6 +20,8 @@ from embedding.artifacts import private_directory, sha256, write_jsonl
 from embedding.bv5 import documents, mkqa, sources, wikipedia
 
 CONFIG = tomllib.loads(Path(__file__).with_name("bv5.toml").read_text())
+# The build doesn't need the files of the attribution, about 2 GB.
+PINNED = CONFIG["files"] | CONFIG["attribution"]["files"]
 
 
 def download(url, path):
@@ -28,7 +31,8 @@ def download(url, path):
     for wait in (10, 60, 0):
         try:
             with urllib.request.urlopen(request, timeout=300) as response:
-                path.write_bytes(response.read())
+                with path.open("wb") as stream:
+                    shutil.copyfileobj(response, stream)
             break
         except OSError:
             if not wait:
@@ -39,7 +43,7 @@ def download(url, path):
 
 def pinned(root, name):
     """Return a pinned file; download it only if it is missing."""
-    digest, url = CONFIG["files"][name]
+    digest, url = PINNED[name]
     path = root / name
     if not path.exists():
         download(url, path)

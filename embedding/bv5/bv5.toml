@@ -95,6 +95,21 @@ categories = ["Birds of Taiwan", "Endemic birds of Taiwan", "Mammals of Taiwan",
 fetch = 160
 categories = ["Air pollution", "Water pollution", "Waste management", "Natural hazards", "Demography", "Demographic economics", "Economic indicators"]
 
+# Where the Wikipedia revisions of finished question sets come from: the files
+# of Natural Questions, the dump of TyDi, and the last archived dump before DRCD
+# was published on 2018-05-30.
+[attribution]
+questions = "datasets/google-research-datasets/natural_questions@e8103d566bef4154c2c12b17c6095ec5275840cc/default/train-*.parquet"
+mrtydi = "{}wiki-20190201-page.sql.gz"
+drcd = "zhwiki-20180301-page.sql.gz"
+redirects = "zhwiki-20180301-redirect.sql.gz"
+
+[attribution.files]
+"zhwiki-20180301-page.sql.gz" = ["1a339e2c135ddcd0fcfce5f537061f05044df3f6811d1e17b222c94538ce73d7", "https://archive.org/download/zhwiki-20180301/zhwiki-20180301-page.sql.gz"]
+"zhwiki-20180301-redirect.sql.gz" = ["52358d4b4d1f42ac62b2e0e305c701d69c8d32ae37195e87b459363352aca45e", "https://archive.org/download/zhwiki-20180301/zhwiki-20180301-redirect.sql.gz"]
+"jawiki-20190201-page.sql.gz" = ["c39377c9fae23195ceb9b5a7abe3ce4710c5ab5fdf6aa697b8709fd8baf142b5", "https://archive.org/download/jawiki-20190201/jawiki-20190201-page.sql.gz"]
+"enwiki-20190201-page.sql.gz" = ["4220a5905ae9435611fa4c1023c433f1b8d65e2de7b8368dba6d7b6cbd6e4057", "https://archive.org/download/enwiki-20190201/enwiki-20190201-page.sql.gz"]
+
 # Pinned files: name, SHA-256, URL. The first six are the snapshots of the
 # live sources, taken on 2026-12-22. The titles are those of the public
 # catalog, so that no record with nearly the same title is used.
