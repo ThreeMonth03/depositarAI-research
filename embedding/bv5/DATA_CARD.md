@@ -94,7 +94,7 @@ list of its authors. Where the revision comes from:
 | Article names | the one that we fetched |
 | MKQA | the one that Natural Questions names |
 | Mr. TyDi | that of the dump of 2019-02-01, which [TyDi](https://github.com/google-research-datasets/tydiqa#source-data) used |
-| DRCD | that of the dump of 2018-03-01. DRCD names no date, so this is the last archived dump before it was published, and its text can differ a little |
+| DRCD | that of the dump of 2018-03-01, the last archived one before DRCD was published. The [paper](https://arxiv.org/abs/1806.00920) names the dump of 2017-03-20 in a footnote, which we saw only after the set was made. So the text can differ a little |
 
 In 3 of the 1,425 texts of MKQA, our title isn't the title of the article in the link. The
 program that cut the title off had to guess it.
@@ -110,8 +110,9 @@ program that cut the title off had to guess it.
    contains personal data, if its query or text repeats, or if a judge saw its record. It is
    also dropped if its query, title or text is nearly the same as the title of a public
    catalog record, a test topic of NTCIR-16 or the title of a record that answers one.
-4. **Wrong documents** come from BM25 and from the unchanged base model, five each, as in
-   [DPR](https://arxiv.org/abs/2004.04906). They have the language of the right document.
+4. **Wrong documents** come from BM25, as in [DPR](https://arxiv.org/abs/2004.04906), and
+   also from the unchanged base model, five each. They have the language of the right
+   document.
    A reranker removes those that may be right answers, as in
    [RocketQA](https://arxiv.org/abs/2010.08191). It removes a document if its score is less
    than 8 points below the score of the right document. This limit was set on 174 graded
@@ -243,9 +244,10 @@ the first filters. In a sample of 200, Claude found 18 bad, Codex 31, and both 1
 doesn't say.
 
 The protocol allows one change of the filters. We tried stronger ones: a wider rule against
-questions about "this data", a reranker that keeps the best 60% of each source as in
-[InPars-v2](https://arxiv.org/abs/2301.01820), and a prompt in which the model has to name
-the weakest point of a question first. We chose them on the pilot and on one half of the
+questions about "this data", a reranker that keeps the best 60% of each source, and a prompt
+in which the model has to name the weakest point of a question first. The reranker as a
+filter is the idea of [InPars-v2](https://arxiv.org/abs/2301.01820), which keeps far fewer:
+the best 10,000 of 100,000 questions. We chose them on the pilot and on one half of the
 200 questions, after we had also tried two other prompts, a second model and the reranker
 alone. Then we fixed them (commit `c9cd8af`) and counted the other half once:
 
@@ -329,7 +331,7 @@ source of a work. Wikipedia texts name public persons.
 - **Same portals as the catalog.** Records with nearly the same title as a public record
   of the catalog were left out.
 - **NTCIR-16.** The training topics are in the set. All test topics are left out, with
-  every record that is relevant to them and every record with nearly the same title,
+  every record that the graders found relevant and every record with nearly the same title,
   because the study uses them as a public check.
 
 ## Uses

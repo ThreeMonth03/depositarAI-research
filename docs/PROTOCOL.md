@@ -111,7 +111,7 @@ graded each English pair of NTCIR-16 and five each Japanese pair. Their agreemen
 only moderate (0.44 and 0.47), and the searches are for government statistics, not for
 this catalog. Only datasets with a grade are ranked, because the grades cover the
 results of other systems. The training set contains none of these topics, no dataset
-that is relevant to them, and no dataset with nearly the same title. The base model may
+that the graders found relevant to them, and no dataset with nearly the same title. The base model may
 have seen this collection before; we can't check that.
 
 ## 2. Training data
@@ -188,7 +188,9 @@ have seen this collection before; we can't check that.
 
 ## 3. Metrics
 
-- **Primary:** nDCG@10 of vector search. Each dataset scores as its best chunk.
+- **Primary:** nDCG@10 of vector search. Each dataset scores as its best chunk. The grades
+  0, 1 and 2 count as 0, 1 and 3 (Burges et al.). `trec_eval` counts the grades
+  themselves, so numbers from it can't be compared with ours.
 - **Always next to it:** the same after equal-weight fusion with BM25, recall of known
   relevant datasets at 20 after fusion (the reranker sees 20 candidates), MRR@10,
   success@10, and the primary metric for each language with its number of questions.
@@ -444,7 +446,7 @@ seeds.
 | --- | --- |
 | Bergstra and Bengio, [Random Search for Hyper-Parameter Optimization](https://www.jmlr.org/papers/v13/bergstra12a.html) | Random instead of grid search |
 | McKay et al., [A Comparison of Three Methods for Selecting Values of Input Variables in the Analysis of Output from a Computer Code](https://doi.org/10.1080/00401706.1979.10489755) | Latin hypercube for the 16 recipes |
-| Jamieson and Talwalkar, [Non-stochastic Best Arm Identification and Hyperparameter Optimization](https://arxiv.org/abs/1502.07943) | Successive halving |
+| Jamieson and Talwalkar, [Non-stochastic Best Arm Identification and Hyperparameter Optimization](https://arxiv.org/abs/1502.07943) | Successive halving. We keep the best 4 of 16 instead of half, and start the next fits anew on more data |
 | Karpukhin et al., [Dense Passage Retrieval for Open-Domain Question Answering](https://arxiv.org/abs/2004.04906) | Range for hard negatives and batch size |
 | Wang et al., [Text Embeddings by Weakly-Supervised Contrastive Pre-training](https://arxiv.org/abs/2212.03533) | Range for temperature and learning rate (E5) |
 | Gao et al., [Scaling Deep Contrastive Learning Batch Size under Memory Limited Setup](https://arxiv.org/abs/2101.06983) | Gradient caching |
@@ -453,7 +455,9 @@ seeds.
 | Holm, [A Simple Sequentially Rejective Multiple Test Procedure](https://www.jstor.org/stable/4615733) | Correction for several tests |
 | Efron and Tibshirani, [Bootstrap Methods for Standard Errors, Confidence Intervals, and Other Measures of Statistical Accuracy](https://doi.org/10.1214/ss/1177013815) | Intervals; here whole families are resampled |
 | Cormack et al., [Reciprocal rank fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114) | Fusion with BM25 |
-| Kato et al., [A Test Collection for Ad-hoc Dataset Retrieval](https://doi.org/10.1145/3404835.3463261) | The public check (NTCIR Data Search) |
+| Kato et al., [Overview of the NTCIR-16 Data Search 2 Task](https://research.nii.ac.jp/ntcir/workshop/OnlineProceedings16/pdf/ntcir/01-NTCIR16-OV-DATA-KatoM.pdf) | The topics and grades of the public check |
+| Kato et al., [A Test Collection for Ad-hoc Dataset Retrieval](https://doi.org/10.1145/3404835.3463261) | The collection of the round before (NTCIR-15), and how its grades were made |
+| Burges et al., [Learning to Rank using Gradient Descent](https://doi.org/10.1145/1102351.1102363) | The gain 2^grade − 1 in nDCG |
 | Schechter Vera et al., [EmbeddingGemma 2: Unified and Efficient Multimodal Representations](https://arxiv.org/abs/2610.37364) | The base model |
 | Babakhin et al., [Nemotron 3.5 Embed and Rerank: Open State-of-the-Art Models for Multimodal and Multilingual Retrieval](https://arxiv.org/abs/2612.02850) | The larger encoder in the comparison |
 | Microsoft, [model card of harrier-oss-v1-270m](https://huggingface.co/microsoft/harrier-oss-v1-270m), without a paper | The encoder of similar size in the comparison |
