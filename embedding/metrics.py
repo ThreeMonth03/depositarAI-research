@@ -9,9 +9,24 @@ from functools import lru_cache
 DEPTH = 50
 SAMPLES = 10_000
 SEED = 499
-# Two equal results can differ in the last of about 16 digits, because each
-# step rounds. With fewer digits, a tie stays a tie.
-DIGITS = 12
+# Above last-place noise near 1 (about 1e-16), below 2.5e-13 / 196.
+TIE_TOLERANCE = 1e-15
+
+
+def tied(a, b=0):
+    """Compare means, gains and interval ends without rounding them."""
+    return abs(a - b) < TIE_TOLERANCE
+
+
+def best(choices, key):
+    """Take the first choice tied with the highest score, or first if none."""
+    scores = [(choice, key(choice)) for choice in choices]
+    top = max((v for _, v in scores if v is not None), default=None)
+    if top is None:
+        return scores[0][0]
+    return next(
+        choice for choice, v in scores if v is not None and tied(v, top)
+    )
 
 
 def rank(ids, offsets, documents, queries):
@@ -42,7 +57,7 @@ def fuse(rankings, constant):
 
 
 def dcg(grades):
-    return sum(
+    return math.fsum(
         (2**grade - 1) / math.log2(position + 1)
         for position, grade in enumerate(grades, 1)
     )
@@ -88,9 +103,7 @@ def means(rows):
         values = [row[metric] for row in rows if row[metric] is not None]
         summary[metric] = {
             "n": len(values),
-            "mean": round(sum(values) / len(values), DIGITS)
-            if values
-            else None,
+            "mean": math.fsum(values) / len(values) if values else None,
         }
     return summary
 
@@ -128,14 +141,17 @@ def family_bootstrap(differences, families):
     sums = np.asarray([math.fsum(values) for values in groups.values()])
     sizes = np.asarray([len(values) for values in groups.values()])
     sample = draws(len(groups))
-    drawn = sums[sample].sum(axis=1) / sizes[sample].sum(axis=1)
-    drawn = np.sort(drawn.round(DIGITS))
+    totals = np.fromiter(map(math.fsum, sums[sample]), dtype=float)
+    drawn = totals / sizes[sample].sum(axis=1)
+    drawn[tied(drawn)] = 0
+    drawn.sort()
     below = int((drawn <= 0).sum())
     above = int((drawn >= 0).sum())
+    delta = math.fsum(differences.values()) / len(differences)
     return {
         "n": len(differences),
         "families": len(groups),
-        "delta": round(sums.sum().item() / len(differences), DIGITS),
+        "delta": 0.0 if tied(delta) else delta,
         "interval_95": [
             drawn[math.floor(0.025 * SAMPLES)].item(),
             drawn[math.ceil(0.975 * SAMPLES) - 1].item(),

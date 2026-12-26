@@ -31,6 +31,7 @@ from embedding.metrics import (
     means,
     question_metrics,
     rank,
+    tied,
 )
 
 SETTINGS = """
@@ -87,8 +88,45 @@ class MetricTests(unittest.TestCase):
                 rows.append(question_metrics(ranking, grades, set()))
             return means(rows)["ndcg_at_10"]["mean"]
 
-        self.assertEqual(mean((1,), (2, 3)), mean((1, 3), (2,)))
-        self.assertEqual(mean((1,), (2, 4)), mean((1, 2), (4,)))
+        self.assertTrue(tied(mean((1,), (2, 3)), mean((1, 3), (2,))))
+        self.assertTrue(tied(mean((1,), (2, 4)), mean((1, 2), (4,))))
+
+    def test_question_order_does_not_change_the_mean(self):
+        rows = [{"score": x} for x in [1.0, 1e-16, 1e-16]]
+        self.assertEqual(means(rows), means(list(reversed(rows))))
+        self.assertEqual(means(rows)["score"]["mean"], 1.0000000000000002 / 3)
+
+    def test_ties_and_small_leads_in_ndcg(self):
+        def mean(ideals, results):
+            rows = []
+            for ideal, result in zip(ideals, results, strict=True):
+                grades = dict(enumerate(map(int, ideal)))
+                pool = list(grades) + [None] * 10
+                ranking = []
+                for grade in map(int, result):
+                    key = next(k for k in pool if grades.get(k, 0) == grade)
+                    ranking.append(key)
+                    pool.remove(key)
+                rows.append(question_metrics(ranking, grades, set()))
+            return means(rows)["ndcg_at_10"]["mean"]
+
+        ideals = ["2222211111"] * 2
+        a = mean(ideals, ["0200222102", "1012000122"])
+        b = mean(ideals, ["0012222102", "1200000122"])
+        self.assertTrue(tied(a, b))
+
+        ideals = ["222211111", "22111111", "22221111"]
+        a = mean(ideals, ["0002002210", "1000101021", "2220010111"])
+        b = mean(ideals, ["1010121210", "0210001121", "0022002201"])
+        self.assertGreater(b, a)
+        self.assertFalse(tied(a, b))
+        # Add 193 questions on which both systems score the same.
+        gain = (b - a) * 3 / 196
+        self.assertFalse(tied(gain))
+        differences = dict.fromkeys(range(196), 0.0)
+        differences[0] = (b - a) * 3
+        result = family_bootstrap(differences, dict.fromkeys(differences, 0))
+        self.assertEqual(result["interval_95"], [gain, gain])
 
     def test_a_target_below_grade_2_counts_as_not_found(self):
         for grades in ({"a": 1}, {"a": 0, "b": 2}, {}):
@@ -228,6 +266,13 @@ class BootstrapTests(unittest.TestCase):
         result = family_bootstrap(gains, dict.fromkeys(gains, "f"))
         self.assertEqual(result["interval_95"], [0, 0])
         self.assertEqual((result["delta"], result["p"]), (0, 1))
+
+    def test_a_small_gain_survives_in_both_ends_and_the_tails(self):
+        gain = 4e-13
+        result = family_bootstrap({"q": gain}, {"q": "f"})
+        self.assertEqual(result["delta"], gain)
+        self.assertEqual(result["interval_95"], [gain, gain])
+        self.assertEqual(result["p"], 2 / 10_001)
 
     def test_no_scored_question_gives_no_difference(self):
         result = family_bootstrap({}, {})
@@ -476,6 +521,7 @@ class ProgramTests(unittest.TestCase):
 
     def test_scores_seeds_and_comparisons(self):
         status, result, _ = self.run_score()
+        self.assertEqual(result["scorer_sha256"], score.scorer_sha256())
         self.assertEqual(status, 0)
         self.assertFalse(result["descriptive"])
         second = 1 / math.log2(3)
@@ -680,6 +726,23 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(
             result["arms"]["base"]["vector"]["ndcg_at_10"]["mean"], 1
         )
+
+    def test_standalone_validation_checks_families_languages_and_targets(self):
+        self.register("validation")
+        questions = load_questions(self.folder / "questions.json")
+        known = inputs.full_question_hash(questions)
+        case = self.questions[0]
+        (target,) = case["turns"][0]["expected"]["datasets"]
+        with patch.object(inputs, "VALIDATION_SHA256", known):
+            self.assertFalse(self.run_score()[1]["descriptive"])
+            for row, key, value in (
+                (case, "family_id", "q2"),
+                (case, "language", "ja"),
+                (target, "dataset_id", "c"),
+            ):
+                with patch.dict(row, {key: value}):
+                    self.write_questions("validation")
+                    self.assert_refused("a family, a language or a target")
 
     def test_the_registry_decides_the_split(self):
         self.write_questions("validation")

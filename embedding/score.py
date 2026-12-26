@@ -5,18 +5,21 @@ start at its own folder. If a top-ten result has no grade, the program writes
 no scores and ends with status 3.
 
 round2.toml maps the questions to their split. The result for other questions
-is descriptive. This program refuses the test set: only embedding.finals, which
-calls score_set, may open it.
+is descriptive. Validation also needs the registered families, languages and
+targets. Only embedding.finals may open the test set. Local scoring inherits
+the thread settings of the caller.
 """
 
 import argparse
 import json
+import math
 import os
 import sys
 import tomllib
 from collections import defaultdict
 from pathlib import Path
 
+from embedding import inputs
 from embedding.artifacts import (
     jsonl,
     private_directory,
@@ -46,6 +49,25 @@ SETTINGS = Path(__file__).with_name("round2.toml")
 UNGRADED = 3
 STAGES = ("vector", "fused", "decided")
 MODEL = ("weights_sha256", "vocabulary_sha256", "format")
+
+
+def scorer_sha256(folder=Path(__file__).parent):
+    """Identify the code that reads the inputs, ranks and scores."""
+    sources = ("score", "metrics", "inputs", "bm25", "prompts")
+    return digest([sha256(folder / f"{name}.py") for name in sources])
+
+
+def set_files(config, folder):
+    names = ("questions", "qrels", "corpus", "metadata", "undecidable")
+    return {name: folder / config[name] for name in names if name in config}
+
+
+def set_hashes(files, settings):
+    """Hash the files of a set, including all grades and undecided results."""
+    return {
+        "settings": sha256(settings),
+        **{name: sha256(path) for name, path in files.items()},
+    }
 
 
 def load_grades(path, questions, datasets):
@@ -110,17 +132,7 @@ class QuestionSet:
     """Hold the questions, the grades and the catalog of one set."""
 
     def __init__(self, config, folder):
-        paths = {
-            name: folder / config[name]
-            for name in (
-                "questions",
-                "qrels",
-                "corpus",
-                "metadata",
-                "undecidable",
-            )
-            if name in config
-        }
+        paths = set_files(config, folder)
         self.settings = tomllib.loads(SETTINGS.read_text(encoding="utf-8"))
         self.corpus = read_json(paths["corpus"])
         self.ids = [dataset["id"] for dataset in self.corpus["datasets"]]
@@ -158,10 +170,7 @@ class QuestionSet:
                 )
                 for q in self.questions
             ),
-            "sha256": {
-                "settings": sha256(SETTINGS),
-                **{name: sha256(path) for name, path in paths.items()},
-            },
+            "sha256": set_hashes(paths, SETTINGS),
         }
 
     def eligible(self, rankings):
@@ -253,7 +262,7 @@ class QuestionSet:
 
         def average(runs, position):
             values = [run[position]["ndcg_at_10"] for run in runs]
-            return None if None in values else sum(values) / len(values)
+            return None if None in values else math.fsum(values) / len(values)
 
         differences = {}
         for position, key in enumerate(self.keys):
@@ -397,6 +406,7 @@ def score_set(
         return UNGRADED
     result = {
         "descriptive": allow_ungraded or questions.split is None,
+        "scorer_sha256": scorer_sha256(),
         "final_sha256": final_sha256,
         "rankings_sha256": rankings and sha256(rankings),
         **score(questions, pairs, systems, arms),
@@ -427,6 +437,11 @@ def main(argv=None):
     config = tomllib.loads(args.arms.read_text(encoding="utf-8"))
     folder = args.arms.absolute().parent
     questions = QuestionSet(config["set"], folder)
+    if questions.split == "validation" and (
+        inputs.full_question_hash(questions.questions)
+        != inputs.VALIDATION_SHA256
+    ):
+        raise ValueError("a family, a language or a target was changed")
     if questions.split == "test":
         raise ValueError("only embedding.finals scores the test set")
     for arm in config["arm"]:

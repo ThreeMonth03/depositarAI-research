@@ -214,15 +214,23 @@ have seen this collection before; we can't check that.
   reads the first 50 results of each system, and from BM25 only real matches.
 - `embedding/round2.toml` says which questions belong to which set. It knows them by a
   hash of their IDs and texts. A result for any other questions is descriptive. For the
-  validation set, `embedding/search.py` has a second hash. It also covers the families,
-  the languages and the targets, because other families can choose another recipe. For the
-  other sets, `embedding/final.toml` has the hash of the whole file.
-- **Ties:** scores, gains and the ends of an interval are rounded to 12 digits before they
-  are compared. Without this, the rounding of the computer can turn an exact tie into a
-  win. If two recipes or two epochs have the same score, the recipe that comes first in
-  `embedding/round2.toml` counts, and the earlier epoch. Two nearly equal results of one
-  question can still change places with another number of CPU threads. In stage 1, this
-  happened in 1 of 20,580 rankings, and in no top ten. The search always uses two threads.
+  validation set, `embedding/inputs.py` has a second hash. It also covers the families,
+  languages and targets. Both the search and the scoring program check it. For the other
+  sets, `embedding/final.toml` has the hash of the whole file.
+- **Restart:** the search checks the hashes of the scoring code, settings, questions,
+  catalog, metadata, grades, undecided results and rankings. A missing or changed input
+  stops the search before it uses the old score. This includes new grades.
+- **Ties:** we use a tolerance of 1e-15. Two means tie if their difference is smaller
+  than this. A gain or an end of an interval this close to zero counts as zero. This
+  also applies to the samples used for the p-value. We add with `math.fsum` and keep
+  the full means. The limit is above rounding noise near 1 and below 2.5e-13 / 196.
+  Smaller leads can still tie when gains and losses nearly cancel.
+- At each stage we take the first recipe tied with the best score. We use the recipe
+  order in `embedding/round2.toml`. For a tie between epochs we take the earlier one.
+- **Threads:** Only the search fixes the number of threads. Its jobs on the training
+  machine set it to two. Local scoring inherits the thread settings of the caller.
+  Changing this number can swap two close results. In stage 1 this happened in 1 of
+  20,580 rankings and in no top ten.
 - The test set is scored once, as described below.
 - All arms of a comparison use the same number format: full precision during the search,
   the served 8-bit format for the finalists.
@@ -400,7 +408,8 @@ the pairs and the choice of negatives. The report calls it that.
 1. The **best new recipe** is the one with the best validation score after stage 2. The
    C2-chunk recipe doesn't count here. In stage 3, both get three seeds. The best new
    recipe becomes the final recipe if the interval of its lead over the C2-chunk recipe
-   is above zero. If not, the C2-chunk recipe stays and is the final one.
+   is above zero. If not, the C2-chunk recipe stays and is the final one. It also stays
+   if no question can be scored. In that case we take its first epoch and first seed.
 2. **"Fine-tuning improves vector search on new questions that language models wrote
    from catalog records and graded"** is the full sentence that the study can support.
    It needs an interval above zero for the final recipe against the base **on the test
@@ -520,3 +529,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-26 | Ties are defined (section 3). A second hash fixes the families, languages and targets of the validation set. | A review showed two counter-examples. In an exact tie, rounding gave the new recipe an interval above zero. With other families, the same questions got another interval, and no check noticed. All 17 fits of stage 1 were done, and their top ten results were waiting for grades. Known were the training losses, the times and the number of ungraded results of each recipe. No recipe of the second round had a score. |
 | 2026-12-26 | The report gets the scores with the final grades, the sources of the gain, and a list of what wasn't tested (section 7). Undecided results are counted for vector search and for the fusion. | The questions of a strict reviewer. All of this is descriptive and decides nothing. No recipe of the second round had a score. |
 | 2026-12-26 | Text only: the source for the range of the learning rate, and the hours of the dearest case (section 5). | The old text named no source, and left out the one case in which the budget is too small. No rule changed. |
+| 2026-12-26 | The search uses the recipe order at every stage. A tolerance replaces rounding. Both programs check the validation set. The search checks old scores before reuse. C2 stays if no question can be scored. | A second review found a split tie, a lost lead and a crash. Old scores could still decide after a change. No recipe of the second round had a score. |

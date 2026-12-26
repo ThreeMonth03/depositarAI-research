@@ -14,6 +14,12 @@ from pathlib import Path
 from embedding.artifacts import private_directory, private_file
 from embedding.prompts import document_prompt, query_prompt
 
+# round2.toml fixes IDs and texts. This hash also fixes the families,
+# languages and targets of the validation set used since stage 1.
+VALIDATION_SHA256 = (
+    "938c006b145b04267cd530bf406d0fd3c037fbcc6424979c5fa86fee36427615"
+)
+
 
 def read_json(path):
     opener = gzip.open if path.suffix == ".gz" else open
