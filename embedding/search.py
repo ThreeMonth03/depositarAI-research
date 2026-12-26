@@ -68,6 +68,7 @@ from embedding.inputs import (
 )
 from embedding.metrics import best, tied
 from embedding.score import (
+    MODEL,
     load_undecidable,
     scorer_sha256,
     set_files,
@@ -261,6 +262,21 @@ def ablations(spec, final, stop):
         )
 
 
+def shortlist(spec, stage, rows, arms):
+    """Rank by the scores indexed by run and epoch, as in the search."""
+    scores = {
+        name: {
+            epoch: arms[f"{row['run']}-e{epoch}"]["vector"]["ndcg_at_10"][
+                "mean"
+            ]
+            for epoch in EPOCHS
+        }
+        for name, row in rows.items()
+    }
+    keep = spec["search"]["keep"] if stage == 1 else 1
+    return ranked(scores, spec["recipes"])[:keep], scores
+
+
 def search(spec, lab):
     """Follow sections 5 and 6 of the protocol up to the ablations."""
     first, *more = spec["search"]["fit_seeds"]
@@ -280,15 +296,8 @@ def search(spec, lab):
             for epoch in EPOCHS
         ]
         made = lab.score(f"stage-{number}", arms)["arms"]
-        return rows, {
-            name: {
-                epoch: made[f"{row['run']}-e{epoch}"]["vector"]["ndcg_at_10"][
-                    "mean"
-                ]
-                for epoch in EPOCHS
-            }
-            for name, row in rows.items()
-        }
+        chosen, scores = shortlist(spec, number, rows, made)
+        return rows, chosen, scores
 
     keep = spec["search"]["keep"]
     # The dearest case: stages 2 and 3 have the most hard negatives.
@@ -298,10 +307,8 @@ def search(spec, lab):
     most += [plan(3, n, s, "ours") for n in (REFERENCE, dear) for s in more]
     if all(row["stage"] == "0" for row in lab.rows()) and not lab.fits(most):
         raise Stop("stages 1 to 3 may not fit into the budget")
-    _, scores = stage(1, recipes, "stage1")
-    chosen = ranked(scores, recipes)[:keep]
-    full, scores = stage(2, [REFERENCE, *chosen], "ours")
-    winner = ranked(scores, recipes)[0]
+    _, chosen, _ = stage(1, recipes, "stage1")
+    full, (winner,), scores = stage(2, [REFERENCE, *chosen], "ours")
     stops = {
         name: best(EPOCHS, key=scores[name].__getitem__)
         for name in (REFERENCE, winner)
@@ -331,6 +338,29 @@ def decide(result, seeds):
     return lead["b"] if lower > 0 and not tied(lower) else REFERENCE
 
 
+def replay(spec, stage, rows, old, new):
+    """Repeat one choice on the same rankings with the final judgments."""
+    fields = ("recipe", "seed", *MODEL, "query_prompt", "document_prompt")
+
+    def identity(result):
+        arms = result["arms"]
+        models = {n: [arms[n][k] for k in fields] for n in arms}
+        pairs = [(p["a"], p["b"], p["metric"]) for p in result["comparisons"]]
+        fixed = result["set"]["sha256"].copy()
+        fixed.pop("qrels")
+        fixed.pop("undecidable", None)
+        return result["rankings_sha256"], models, pairs, fixed
+
+    if not old["rankings_sha256"] or identity(old) != identity(new):
+        raise Stop("the two scores must use the same runs and comparisons")
+    if stage == 3:
+        seeds = spec["search"]["fit_seeds"]
+        return [decide(old, seeds)], [decide(new, seeds)]
+    before, _ = shortlist(spec, stage, rows, old["arms"])
+    after, _ = shortlist(spec, stage, rows, new["arms"])
+    return before, after
+
+
 def run_ablations(spec, lab, final, stop, arms):
     arms = [arm for arm in arms if arm[2] == final]
     pairs = []
@@ -346,6 +376,14 @@ def run_ablations(spec, lab, final, stop, arms):
         pairs.append(pair)
     if pairs:
         lab.score("stage-5", arms, pairs)
+
+
+def read_rows(table):
+    """Read the attempts in the order in which the search recorded them."""
+    if not table.exists():
+        return []
+    with table.open(encoding="utf-8", newline="") as stream:
+        return list(csv.DictReader(stream))
 
 
 class Lab:
@@ -380,10 +418,7 @@ class Lab:
             raise Stop("round2.toml changed after the first fit")
 
     def rows(self):
-        if not self.table.exists():
-            return []
-        with self.table.open(encoding="utf-8", newline="") as stream:
-            return list(csv.DictReader(stream))
+        return read_rows(self.table)
 
     def attempts(self, run):
         return [row for row in self.rows() if row["run"] == run.key]

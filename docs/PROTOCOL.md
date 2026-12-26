@@ -463,8 +463,9 @@ it for five recipes.
 - each seed, all ablations and all baselines;
 - the steps of each run, because fewer pairs also shorten the schedule, and the number of
   hard negatives that it really used;
-- the number of ungraded results, and each run on dev and test, from the journals, and
-  the use of dev in ThreeMonth03/depositarAI#698;
+- the number of ungraded and undecided results for each system, in vector search and
+  after fusion, with BM25 on its own, and each run on dev and test from the journals;
+- the use of dev in ThreeMonth03/depositarAI#698;
 - the validation scores of stages 1 to 3 once more with the final grades, and whether they
   would have chosen another recipe. The choice itself stays;
 - where the gain of the final recipe over the base on the test set comes from, without a
@@ -476,6 +477,38 @@ it for five recipes.
 - examples of errors, described without quoting questions;
 - if nothing improves: the upper end of the interval, as "a gain above X points is
   unlikely with this data and budget".
+
+The keeper makes the tables with one command, before the plain files are deleted:
+
+```bash
+python -m embedding.report LAB --finals RESULTS --set JOB.toml \
+  --writers WRITERS.json --journal JOURNAL
+```
+
+| | What it is |
+|---|---|
+| `LAB` | The folder of the search |
+| `RESULTS` | The scores and rankings of the final models |
+| `JOB.toml` | The settings of the test run, with its `[set]`. Add the `[set]` of the validation run under the name `[validation]`, with the current files of grades and undecided results. |
+| `WRITERS.json` | For each question key, whether Claude or Codex wrote it |
+| `JOURNAL` | The record of each opening of a set. Give `--journal` once for each file, also for the rehearsals. |
+
+For stages 1 to 3 the keeper uses the saved rankings and all the grades of the validation
+set to score the same arms and comparisons again, in the same order. Each new score
+stands in `LAB` beside the old one as `stage-N-final.json`. The program checks the
+hashes against `[validation]` and shows what each stage would have chosen from the runs
+it made. The old scores and choices stay as they are. The program also reads the
+projection scores that `final.toml` names in `[search]` from `LAB`.
+
+For the gain without the largest project, all test questions count when finding the
+project. Only questions with a score enter the mean. Even a group of one gets a row.
+
+The authors add the figures for the checks of the training data, the screens, the time
+spent on the data, the judges' first votes, their agreement and the checks of the grades.
+From the scores they add MRR@10, success@10, the number of questions without a target
+of grade 2, and nDCG@10 by language, with the counts behind each mean. They give the
+coverage of the grades on the public set, the fused results of section 1 from
+`embedding.title_words` and the p-values with the corrections from `embedding.holm`.
 
 ## 8. Rebuild
 
@@ -548,3 +581,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-26 | Text only: the source for the range of the learning rate, and the hours of the dearest case (section 5). | The old text named no source, and left out the one case in which the budget is too small. No rule changed. |
 | 2026-12-26 | The search uses the recipe order at every stage. A tolerance replaces rounding. Both programs check the validation set. The search checks old scores before reuse. C2 stays if no question can be scored. | A second review found a split tie, a lost lead and a crash. Old scores could still decide after a change. No recipe of the second round had a score. |
 | 2026-12-27 | The search checks each score against private copies of its grades and undecided results. Later stages can add judgments. No choice changes. | The restart check rejected the additions that section 1 requires. The scores of stage 1 were known and its choice had been made. Stage 2 was running. |
+| 2026-12-27 | The new report program prints six tables. Section 7 says which figures the authors add. The replay with the last grades and the groups of the test gain are exploratory. | The scores of stage 1 were known. These descriptions can't support a claim of section 6. The registered metrics and decisions stay the same. |
