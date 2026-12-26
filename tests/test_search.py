@@ -12,15 +12,15 @@ from collections import Counter
 from pathlib import Path
 from unittest import mock
 
-from embedding import search
+from embedding import inputs, score, search
 from embedding.artifacts import sha256
 from embedding.bm25 import BM25
-from embedding.metrics import fuse
+from embedding.metrics import TIE_TOLERANCE, fuse
 from embedding.train import load_recipe
 
 STAND_IN = '''#!/usr/bin/env -S python3 -I -S
 """Stand in for training, encoding and scoring. Logs each fit."""
-import json, os, sys, tomllib
+import hashlib, json, os, sys, tomllib
 from pathlib import Path
 
 module, args = sys.argv[3], sys.argv[4:]
@@ -69,7 +69,18 @@ elif module == "embedding.score":
          "seeds": [len(groups[a]), len(groups[b])]}
         for a, b in job["set"]["comparisons"]
     ]
-    head = {"descriptive": False, "set": {"split": job["set"]["name"]}}
+    def digest(path):
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+    files = ("questions", "qrels", "undecidable")
+    hashes = {key: digest(job["set"][key]) for key in files}
+    hashes["settings"] = os.environ["SETTINGS_HASH"]
+    head = {
+        "descriptive": False,
+        "scorer_sha256": os.environ["SCORER_HASH"],
+        "rankings_sha256": digest(rankings),
+        "set": {"split": job["set"]["name"], "sha256": hashes},
+    }
     Path(args[1]).write_text(
         json.dumps({**head, "arms": arms, "comparisons": comparisons})
     )
@@ -79,6 +90,17 @@ elif module == "embedding.score":
 class DrawTests(unittest.TestCase):
     def setUp(self):
         self.spec = tomllib.loads(search.SPEC.read_text(encoding="utf-8"))
+
+    def test_protocol_states_the_tie_and_thread_rules(self):
+        path = search.REPO / "docs" / "PROTOCOL.md"
+        text = " ".join(path.read_text(encoding="utf-8").split())
+        rules = text.split("**Ties:**")[1].split("The test set is scored")[0]
+        self.assertIn(f"tolerance of {TIE_TOLERANCE:g}", rules)
+        self.assertIn("recipe order in `embedding/round2.toml`", rules)
+        self.assertIn("Only the search fixes the number of threads", rules)
+        self.assertIn("Local scoring inherits the thread settings", rules)
+        note = text.split("| 2026-12-26 |")[-1]
+        self.assertIn("No recipe of the second round had a score.", note)
 
     def test_registered_recipes_come_from_the_registered_seed(self):
         drawn = search.draw(
@@ -180,7 +202,13 @@ class TableLab(search.Lab):
                 for row, epoch, recipe in arms
             },
             "comparisons": [
-                {"a": a, "b": b, "interval_95": [self.lead, 1]}
+                {
+                    "a": a,
+                    "b": b,
+                    "interval_95": None
+                    if self.lead is None
+                    else [self.lead, 1],
+                }
                 for a, b in pairs
             ],
         }
@@ -243,6 +271,42 @@ class RuleTests(unittest.TestCase):
             },
         )
 
+    def test_a_tie_follows_the_table_of_recipes_and_the_earlier_epoch(self):
+        with mock.patch(f"{__name__}.likes_high_rates", lambda *_: 0.5):
+            final, lab = self.search()
+        self.assertEqual(final, "r01")
+        full = [row for row in lab.rows() if row["stage"] == "2"]
+        names = ["c2", "r01", "r02", "r03", "r04"]
+        self.assertEqual([row["name"] for row in full], names)
+        later = [row for row in lab.rows() if row["stage"] == "3"]
+        self.assertEqual({row["stop_epoch"] for row in later}, {"1"})
+
+    def test_stage_two_ties_ignore_the_order_from_stage_one(self):
+        def score(run, epoch):
+            return 0.9 if run.stage == 1 and run.name == "r02" else 0.5
+
+        with mock.patch(f"{__name__}.likes_high_rates", score):
+            final, lab = self.search()
+        full = [row["name"] for row in lab.rows() if row["stage"] == "2"]
+        self.assertEqual(full[:3], ["c2", "r02", "r01"])
+        self.assertEqual(final, "r01")
+
+    def test_small_differences_in_means_and_intervals(self):
+        def score(run, epoch):
+            return 0.5 + 4e-16 * (int(run.name == "r02") + epoch)
+
+        with mock.patch(f"{__name__}.likes_high_rates", score):
+            final, lab = self.search(lead=4e-16)
+        self.assertEqual(final, "c2")
+        self.assertEqual(lab.compared["stage-3"][0], ("c2", "r01"))
+        self.assertEqual(lab.kept["s2-r01-1"], 1)
+
+    def test_no_measurable_question_keeps_c2(self):
+        with mock.patch(f"{__name__}.likes_high_rates", lambda *_: None):
+            final, lab = self.search(lead=None)
+        self.assertEqual(final, "c2")
+        self.assertEqual(lab.kept["s2-c2-1"], 1)
+
     def test_reference_stays_without_a_clear_lead(self):
         self.assertEqual(self.search(lead=-0.001)[0], search.REFERENCE)
 
@@ -255,6 +319,8 @@ class RuleTests(unittest.TestCase):
         lead = {"a": "c2", "b": "r03", "interval_95": [0.01, 1]}
         result = {"arms": arms, "comparisons": [lead]}
         self.assertEqual(search.decide(result, (1, 2, 3)), "r03")
+        lead["interval_95"] = None
+        self.assertEqual(search.decide(result, (1, 2, 3)), "c2")
         for changed in (
             {"arms": {k: v for k, v in arms.items() if k != "c2-3"}},
             {"comparisons": [{**lead, "a": "base"}]},
@@ -370,6 +436,11 @@ class RuleTests(unittest.TestCase):
         with self.assertRaisesRegex(search.Stop, "validation questions"):
             search.check(file, lab)
         lab.spec["splits"] = {search.question_hash([]): "validation"}
+        with self.assertRaisesRegex(search.Stop, "a family, .* was changed"):
+            search.check(file, lab)
+        known = search.full_question_hash([])
+        change = mock.patch.object(inputs, "VALIDATION_SHA256", known)
+        self.enterContext(change)
         search.check(file, lab)
         lab.spec_sha256 = "older"
         lab.add("s1-c2-1", "1", "done", stage=1)
@@ -420,6 +491,7 @@ class FullRunTests(unittest.TestCase):
         turns = {"q/1": {"undecidable": ["private-c"]}}
         unclear.write_text(json.dumps({"turns": turns}))
         unclear.chmod(0o600)
+        (self.root / "private-questions").write_text("{}")
         self.spec, self.grades, self.unclear = spec, grades, unclear
         self.site = {
             "ssh": ["bash", "-c"],
@@ -458,6 +530,8 @@ class FullRunTests(unittest.TestCase):
                 os.environ,
                 PATH=f"{card.parent}:{os.environ['PATH']}",
                 FITS=str(self.root / "fits"),
+                SETTINGS_HASH=sha256(search.SPEC),
+                SCORER_HASH=score.scorer_sha256(),
                 CRASH="s0-pilot-0-a1 s1-r01-1-a1",
             ),
         ):
@@ -508,12 +582,15 @@ class FullRunTests(unittest.TestCase):
             self.start()
         graded = self.grades.read_text()
         self.grades.write_text(graded.replace("a 2", "a 1"))
-        with self.assertRaisesRegex(search.Stop, "a grade .* was changed"):
+        with self.assertRaisesRegex(search.Stop, "qrels"):
             self.start()
         self.grades.write_text(graded + "q/1 0 private-b 0\n")
+        with self.assertRaisesRegex(search.Stop, "qrels"):
+            self.start()
+        self.grades.write_text(graded)
         undecided = self.unclear.read_text()
         self.unclear.write_text(undecided.replace("private-c", "private-b"))
-        with self.assertRaisesRegex(search.Stop, "a grade .* was changed"):
+        with self.assertRaisesRegex(search.Stop, "undecidable"):
             self.start()
         self.unclear.write_text(undecided)
         for stage in (3, 5):
@@ -559,6 +636,52 @@ class FullRunTests(unittest.TestCase):
         # CRASH names only attempts of the first commit.
         runs = ("s0-pilot-0", "s1-c2-1", "s1-r01-1", "s1-r03-1")
         self.assertEqual(again, [f"{run}-a1-def" for run in runs])
+
+    def test_restart_refuses_a_score_with_other_inputs_or_scorer(self):
+        with self.assertRaisesRegex(search.Stop, "grade .*stage-1"):
+            self.start()
+        with self.assertRaisesRegex(search.Stop, "grade .*stage-2"):
+            self.start()
+        lab = search.Lab(self.spec, self.site)
+        name = "stage-1"
+        result = lab.result(name)
+        with mock.patch.object(search, "scorer_sha256", return_value="new"):
+            with self.assertRaisesRegex(search.Stop, "scorer"):
+                lab.result(name)
+        score = lab.folder / f"{name}.json"
+        ranks = lab.folder / f"{name}.rankings.jsonl"
+        questions = Path(self.site["set"]["questions"])
+        for path, reason in (
+            (score, "scorer"),
+            (questions, "questions"),
+            (self.grades, "qrels"),
+            (self.unclear, "undecidable"),
+            (ranks, "rankings"),
+        ):
+            original = path.read_bytes()
+            if path == score:
+                old = dict(result)
+                old.pop("scorer_sha256", None)
+                path.write_text(json.dumps(old))
+            else:
+                path.write_bytes(original + b"\n")
+            with self.assertRaisesRegex(search.Stop, reason):
+                lab.result(name)
+            path.write_bytes(original)
+        self.assertEqual(lab.result(name), result)
+
+    def test_a_new_commit_keeps_the_finished_stages(self):
+        with self.assertRaisesRegex(search.Stop, "grade .*stage-1"):
+            self.start()
+        first = (self.root / "fits").read_text().split()
+        self.answers["rev-parse"] = b"def\n"
+        with self.assertRaisesRegex(search.Stop, "grade .*stage-2"):
+            self.start()
+        fits = (self.root / "fits").read_text().split()
+        self.assertEqual(fits[: len(first)], first)
+        self.assertEqual(
+            fits[len(first) :], ["s2-c2-1-a1-def", "s2-r03-1-a1-def"]
+        )
 
     def check_table(self, rows):
         """Each finished fit has scores for the epochs that were encoded."""

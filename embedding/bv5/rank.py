@@ -1,9 +1,10 @@
 """Rank hard negatives for each pair and score them with a reranker.
 
-BM25 and the base model each name the documents that look most like an answer,
-as in DPR (https://arxiv.org/abs/2004.04906). The scores of a cross-encoder
-later remove the ones that may be real answers, as in RocketQA
-(https://arxiv.org/abs/2010.08191). This step only ranks and scores.
+BM25 names the documents that look most like an answer, as in DPR
+(https://arxiv.org/abs/2004.04906). We added those that the base model names.
+The scores of a cross-encoder later remove the ones that may be real answers,
+as in RocketQA (https://arxiv.org/abs/2010.08191). This step only ranks and
+scores.
 """
 
 import argparse

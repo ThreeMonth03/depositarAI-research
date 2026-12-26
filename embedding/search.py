@@ -4,11 +4,12 @@ The search is plain sequential code. A finished run is read from the table
 instead of being repeated, so a restart continues where the last one stopped.
 Fits and catalog vectors are made on the training machine. Questions and
 grades stay on this host.
+The search jobs on the training machine set two threads. Local scoring
+inherits the thread settings of the caller.
 
 After the fits of a stage, the search stops until all new top-ten results in
-stage-N.rankings.jsonl have a grade. Then it scores the stage, once. New grades
-can change the score of an older run a little. The table shows its last score,
-and stage-N.json the one that decided.
+stage-N.rankings.jsonl have a grade. Then it scores the stage, once. On restart
+the scorer, the files of the set and the rankings must still match that score.
 
 Exit code 2 means that something has to happen first, such as grading. After
 any other error, such as a lost connection, start the same command again:
@@ -54,9 +55,21 @@ from itertools import combinations, product, takewhile
 from pathlib import Path, PurePosixPath
 from statistics import correlation, median
 
+from embedding import inputs
 from embedding.artifacts import sha256
-from embedding.inputs import load_questions, question_hash, read_json
-from embedding.score import load_undecidable
+from embedding.inputs import (
+    full_question_hash,
+    load_questions,
+    question_hash,
+    read_json,
+)
+from embedding.metrics import best, tied
+from embedding.score import (
+    load_undecidable,
+    scorer_sha256,
+    set_files,
+    set_hashes,
+)
 from embedding.train import FIXED, draw_negatives, known_documents
 
 SPEC = Path(__file__).with_name("round2.toml")
@@ -193,10 +206,20 @@ def expected_hours(spec, run):
     )
 
 
-def ranked(scores):
-    """Order the recipes by their best epoch, without the reference."""
-    names = [name for name in scores if name != REFERENCE]
-    return sorted(names, key=lambda name: -max(scores[name].values()))
+def ranked(scores, recipes):
+    """Rank the new recipes by their best epoch. Ties follow round2.toml."""
+
+    def peak(name):
+        values = scores[name].values()
+        return max((v for v in values if v is not None), default=None)
+
+    names = [name for name in recipes if name in scores and name != REFERENCE]
+    ordered = []
+    while names:
+        choice = best(names, key=peak)
+        ordered.append(choice)
+        names.remove(choice)
+    return ordered
 
 
 def ablations(spec, final, stop):
@@ -273,10 +296,11 @@ def search(spec, lab):
     if all(row["stage"] == "0" for row in lab.rows()) and not lab.fits(most):
         raise Stop("stages 1 to 3 may not fit into the budget")
     _, scores = stage(1, recipes, "stage1")
-    full, scores = stage(2, [REFERENCE, *ranked(scores)[:keep]], "ours")
-    winner = ranked(scores)[0]
+    chosen = ranked(scores, recipes)[:keep]
+    full, scores = stage(2, [REFERENCE, *chosen], "ours")
+    winner = ranked(scores, recipes)[0]
     stops = {
-        name: max(EPOCHS, key=scores[name].__getitem__)
+        name: best(EPOCHS, key=scores[name].__getitem__)
         for name in (REFERENCE, winner)
     }
     for name, row in full.items():
@@ -298,7 +322,10 @@ def decide(result, seeds):
     needed = {*product((REFERENCE, lead["b"]), seeds)}
     if lead["a"] != REFERENCE or not needed <= made:
         raise Stop("stage 3 needs both recipes with all seeds")
-    return lead["b"] if lead["interval_95"][0] > 0 else REFERENCE
+    if lead["interval_95"] is None:
+        return REFERENCE
+    lower = lead["interval_95"][0]
+    return lead["b"] if lower > 0 and not tied(lower) else REFERENCE
 
 
 def run_ablations(spec, lab, final, stop, arms):
@@ -325,6 +352,7 @@ class Lab:
         self.spec, self.site = spec, site
         self.folder = Path(site["folder"])
         self.table = self.folder / "runs.csv"
+        self.spec_file = spec_file
         self.spec_sha256 = sha256(spec_file)
         self.commit = clean_commit()
         self.gpu_folder = PurePosixPath(site["remote"])
@@ -336,9 +364,12 @@ class Lab:
         for name, key in (("corpus", "catalog"), ("metadata", "metadata")):
             if sha256(files[name]) != self.spec["sets"][f"{key}_sha256"]:
                 raise Stop(f"{name} isn't the registered file")
-        questions = question_hash(load_questions(files["questions"]))
-        if self.spec["splits"].get(questions) != "validation":
+        questions = load_questions(files["questions"])
+        split = self.spec["splits"].get(question_hash(questions))
+        if split != "validation":
             raise Stop("these aren't the registered validation questions")
+        if full_question_hash(questions) != inputs.VALIDATION_SHA256:
+            raise Stop("a family, a language or a target was changed")
         if any(
             row["stage"] != "0" and row["spec_sha256"] != self.spec_sha256
             for row in self.rows()
@@ -597,7 +628,7 @@ class Lab:
     def score(self, name, arms, pairs=()):
         """Score (row, epoch, recipe) arms once, when all have their grades.
 
-        The result is kept, so later grades can't change a decision.
+        A change to the grades stops a restart before it can use an old score.
         """
         output = self.folder / f"{name}.json"
         if not output.exists():
@@ -618,10 +649,26 @@ class Lab:
         return result
 
     def result(self, name):
-        """Read a score of the search. Only the validation set may decide."""
+        """Use a validation score only with the same scorer and inputs."""
         result = read_json(self.folder / f"{name}.json")
         if result["descriptive"] or result["set"]["split"] != "validation":
             raise Stop(f"{name}.json isn't a score of the validation set")
+        if result.get("scorer_sha256") != scorer_sha256(REPO / "embedding"):
+            raise Stop(f"{name}.json was made by another or unknown scorer.")
+        try:
+            files = set_files(self.site["set"], REPO)
+            current = set_hashes(files, self.spec_file)
+            ranks = self.folder / f"{name}.rankings.jsonl"
+            current["rankings"] = sha256(ranks)
+        except FileNotFoundError as error:
+            raise Stop(f"An input of {name}.json is missing.") from error
+        recorded = {
+            **result["set"].get("sha256", {}),
+            "rankings": result.get("rankings_sha256"),
+        }
+        for key in sorted(current.keys() | recorded.keys()):
+            if current.get(key) != recorded.get(key):
+                raise Stop(f"The {key} input of {name}.json has changed.")
         return result
 
     def grades(self):

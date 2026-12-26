@@ -58,6 +58,7 @@ from embedding.inputs import (
     query_texts,
     read_json,
 )
+from embedding.metrics import best
 from embedding.score import QuestionSet, load_vectors, score_set
 from embedding.search import (
     REFERENCE,
@@ -145,7 +146,9 @@ class Finals(Lab):
                 self.finalists.append((row, epoch, arm["weights_sha256"]))
             if arm["recipe"] == self.final:
                 scores[arm["seed"]] = arm["vector"]["ndcg_at_10"]["mean"]
-        middle = median_low(scores.values())
+        # No measured score leaves the first seed of C2.
+        measured = [v for v in scores.values() if v is not None]
+        middle = median_low(measured) if measured else None
         self.median_seed = next(s for s in scores if scores[s] == middle)
         self.pairs = list(jsonl(Path(site["data"]["ours"])))
         # The projection sees the texts and the token limits of the recipes.
@@ -282,7 +285,7 @@ class Finals(Lab):
             score = scores[f"{arm[0]['run']}-e{arm[1]}"]
             return score["vector"]["ndcg_at_10"]["mean"]
 
-        row, epoch, _ = max(arms, key=quality)
+        row, epoch, _ = best(arms, key=quality)
         vectors, receipt = self.vectors(row, epoch)[:2]
         folder = self.models / "projection-0-fp32"
         folder.mkdir(mode=0o700, exist_ok=True)

@@ -18,11 +18,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from embedding import finals, holm, score, search
+from embedding import finals, holm, inputs, score, search
 from embedding.artifacts import jsonl, sha256
 from embedding.holm import correct
 from embedding.inputs import (
     document_texts,
+    full_question_hash,
     load_questions,
     payload,
     query_texts,
@@ -81,6 +82,7 @@ class FinalTests(unittest.TestCase):
         for patch in (
             mock.patch.object(search, "git", self.git),
             mock.patch.object(search, "REPO", self.repo),
+            mock.patch.object(inputs, "VALIDATION_SHA256", self.validation),
             mock.patch.object(finals, "SPEC", self.settings),
             mock.patch.object(score, "SETTINGS", self.settings),
             mock.patch.object(finals, "FINAL", self.final),
@@ -230,6 +232,8 @@ class FinalTests(unittest.TestCase):
         for name, files in self.sets.items():
             questions = load_questions(Path(files["questions"]))
             changes[splits[name]] = question_hash(questions)
+            if name == "validation":
+                self.validation = full_question_hash(questions)
         changes["fit_seeds = [1, 2, 3]"] = "fit_seeds = [1, 2]"
         text = path.read_text()
         (ours,) = [x for x in text.splitlines() if x.startswith("ours = ")]
@@ -239,6 +243,12 @@ class FinalTests(unittest.TestCase):
             self.assertIn(old, text)
             text = text.replace(old, new)
         path.write_text(text)
+        # The scorer runs in the copy, with the fixture's validation hash.
+        source = path.with_name("inputs.py")
+        code = source.read_text()
+        source.write_text(
+            code.replace(inputs.VALIDATION_SHA256, self.validation)
+        )
         return path
 
     def write_search(self):
@@ -278,8 +288,17 @@ class FinalTests(unittest.TestCase):
                     "fp32",
                     32,
                 )
-        head = {"descriptive": False}
-        head["set"] = {"split": "validation", "sha256": {}}
+        files = score.set_files(self.site["set"], self.root)
+        hashes = score.set_hashes(files, self.settings)
+        head = {
+            "descriptive": False,
+            "scorer_sha256": score.scorer_sha256(self.settings.parent),
+            "set": {"split": "validation", "sha256": hashes},
+        }
+        for name in ("stage-3", "stage-5"):
+            ranks = lab.folder / f"{name}.rankings.jsonl"
+            write(ranks, "rankings")
+        head["rankings_sha256"] = sha256(ranks)
         lead = {"a": "c2", "b": "r03", "interval_95": [0.01, 1]}
         stage = {**head, "arms": arms, "comparisons": [lead]}
         write(lab.folder / "stage-3.json", stage)

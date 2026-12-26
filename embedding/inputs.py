@@ -1,6 +1,7 @@
 """Write the texts of one question set and one catalog for encoding.
 
-The program prints the hash of the questions for round2.toml.
+The program prints the hash of the questions for round2.toml, and then the one
+that also covers their families, languages and targets.
 """
 
 import argparse
@@ -12,6 +13,12 @@ from pathlib import Path
 
 from embedding.artifacts import private_directory, private_file
 from embedding.prompts import document_prompt, query_prompt
+
+# round2.toml fixes IDs and texts. This hash also fixes the families,
+# languages and targets of the validation set used since stage 1.
+VALIDATION_SHA256 = (
+    "938c006b145b04267cd530bf406d0fd3c037fbcc6424979c5fa86fee36427615"
+)
 
 
 def read_json(path):
@@ -50,6 +57,21 @@ def question_hash(questions):
     whatever else the file says.
     """
     return digest(sorted([row["key"], row["text"]] for row in questions))
+
+
+def full_question_hash(questions):
+    """Give a hash that also covers families, languages and targets.
+
+    The bootstrap draws whole families. So other families can choose another
+    recipe, although the questions are the same.
+    """
+    names = ("key", "text", "family", "language")
+    return digest(
+        sorted(
+            [*(row[name] for name in names), sorted(row["targets"])]
+            for row in questions
+        )
+    )
 
 
 def query_texts(questions, template=None):
@@ -104,6 +126,7 @@ def main():
     (output / "documents.json").write_bytes(payload(documents))
     (output / "queries.json").write_bytes(payload(queries))
     print(question_hash(questions))
+    print(full_question_hash(questions))
 
 
 if __name__ == "__main__":
