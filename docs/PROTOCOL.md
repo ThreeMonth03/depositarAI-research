@@ -477,6 +477,31 @@ it for five recipes.
 - if nothing improves: the upper end of the interval, as "a gain above X points is
   unlikely with this data and budget".
 
+The keeper makes the tables with one command, before the plain files are deleted:
+
+```bash
+python -m embedding.report LAB --finals RESULTS --set JOB.toml \
+  --writers WRITERS.json --journal JOURNAL
+```
+
+| | What it is |
+|---|---|
+| `LAB` | The folder of the search |
+| `RESULTS` | The scores and rankings of the final models |
+| `JOB.toml` | The settings of the test run, with its `[set]` |
+| `WRITERS.json` | For each question key, whether Claude or Codex wrote it |
+| `JOURNAL` | The record of each opening of a set. Give `--journal` once for each file, also for the rehearsals. |
+
+The report also shows whether the last grades would have changed a choice. For this, the
+keeper scores each stage again with the rankings that the search saved, and with all
+grades of the validation set. The result stands beside the old one as
+`stage-N-final.json`, with the same arms and comparisons. The old scores and choices stay
+as they are.
+
+The authors write everything else about the study themselves, for example how far the
+judges agreed. The report has no tables for first votes and audits of grades, and none for
+hits or coverage by language.
+
 ## 8. Rebuild
 
 A lock file records the training environment. CI tests the loss, gradient caching,
@@ -548,3 +573,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-26 | Text only: the source for the range of the learning rate, and the hours of the dearest case (section 5). | The old text named no source, and left out the one case in which the budget is too small. No rule changed. |
 | 2026-12-26 | The search uses the recipe order at every stage. A tolerance replaces rounding. Both programs check the validation set. The search checks old scores before reuse. C2 stays if no question can be scored. | A second review found a split tie, a lost lead and a crash. Old scores could still decide after a change. No recipe of the second round had a score. |
 | 2026-12-27 | The search checks each score against private copies of its grades and undecided results. Later stages can add judgments. No choice changes. | The restart check rejected the additions that section 1 requires. The scores of stage 1 were known and its choice had been made. Stage 2 was running. |
+| 2026-12-27 | The report program has no tables for agreement, first votes, audits of grades, hits, or coverage by language and on the public set. The authors describe these themselves. | Reviews of the program found errors in these extra tables. No score of the test set of the second round existed. The registered metrics and decisions stay the same. |
