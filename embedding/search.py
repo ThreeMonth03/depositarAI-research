@@ -55,13 +55,23 @@ from pathlib import Path, PurePosixPath
 from statistics import correlation, median
 
 from embedding.artifacts import sha256
-from embedding.inputs import load_questions, question_hash, read_json
+from embedding.inputs import (
+    full_question_hash,
+    load_questions,
+    question_hash,
+    read_json,
+)
 from embedding.score import load_undecidable
 from embedding.train import FIXED, draw_negatives, known_documents
 
 SPEC = Path(__file__).with_name("round2.toml")
 REPO = Path(__file__).parents[1]
 REFERENCE = "c2"
+# The validation set with its families, languages and targets. It stands here
+# because round2.toml only covers IDs and texts, and is fixed since stage 1.
+VALIDATION_SHA256 = (
+    "938c006b145b04267cd530bf406d0fd3c037fbcc6424979c5fa86fee36427615"
+)
 GRADES_MISSING = 3
 EPOCHS = (1, 2, 3)
 NO_PATHS = {"ssh", "cpus", "poll_seconds", "python", "server", "name"}
@@ -336,9 +346,12 @@ class Lab:
         for name, key in (("corpus", "catalog"), ("metadata", "metadata")):
             if sha256(files[name]) != self.spec["sets"][f"{key}_sha256"]:
                 raise Stop(f"{name} isn't the registered file")
-        questions = question_hash(load_questions(files["questions"]))
-        if self.spec["splits"].get(questions) != "validation":
+        questions = load_questions(files["questions"])
+        split = self.spec["splits"].get(question_hash(questions))
+        if split != "validation":
             raise Stop("these aren't the registered validation questions")
+        if full_question_hash(questions) != VALIDATION_SHA256:
+            raise Stop("a family, a language or a target was changed")
         if any(
             row["stage"] != "0" and row["spec_sha256"] != self.spec_sha256
             for row in self.rows()

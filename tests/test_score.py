@@ -75,6 +75,21 @@ class MetricTests(unittest.TestCase):
         self.assertEqual(summary["ndcg_at_10"], {"n": 1, "mean": 1})
         self.assertEqual(summary["success_at_10"], {"n": 0, "mean": None})
 
+    def test_equal_sums_give_equal_means(self):
+        """Two systems find the same ranks, but for other questions."""
+        grades = dict.fromkeys("abcd", 1)
+
+        def mean(*questions):
+            rows = []
+            for ranks in questions:
+                found = dict(zip(ranks, grades, strict=False))
+                ranking = [found.get(rank, "x") for rank in range(1, 11)]
+                rows.append(question_metrics(ranking, grades, set()))
+            return means(rows)["ndcg_at_10"]["mean"]
+
+        self.assertEqual(mean((1,), (2, 3)), mean((1, 3), (2,)))
+        self.assertEqual(mean((1,), (2, 4)), mean((1, 2), (4,)))
+
     def test_a_target_below_grade_2_counts_as_not_found(self):
         for grades in ({"a": 1}, {"a": 0, "b": 2}, {}):
             result = question_metrics(["a", "b"], grades, {"a"})
@@ -200,6 +215,19 @@ class BootstrapTests(unittest.TestCase):
             self.assertAlmostEqual(got, expected)
         below = sum(value <= 0 for value in drawn)
         self.assertAlmostEqual(result["p"], 2 * (below + 1) / 10_001)
+
+    def test_rounding_does_not_break_a_tie(self):
+        """Three seeds find the one relevant dataset at these ranks."""
+        ranks = {"new": [(1, 1, 2), (1, 1, 7)], "old": [(1, 2, 7), (1, 1, 1)]}
+        new, old = (
+            [sum(1 / math.log2(rank + 1) for rank in q) / 3 for q in ranks[a]]
+            for a in ("new", "old")
+        )
+        gains = {"1": new[0] - old[0], "2": new[1] - old[1]}
+        self.assertNotEqual(sum(gains.values()), 0)
+        result = family_bootstrap(gains, dict.fromkeys(gains, "f"))
+        self.assertEqual(result["interval_95"], [0, 0])
+        self.assertEqual((result["delta"], result["p"]), (0, 1))
 
     def test_no_scored_question_gives_no_difference(self):
         result = family_bootstrap({}, {})
@@ -543,14 +571,19 @@ class ProgramTests(unittest.TestCase):
                 self.run_score()
 
     def rank_in_order(self, count):
-        """Make a catalog that the only arm ranks by the dataset ID."""
+        """Make a catalog that the only arm ranks by the dataset ID.
+
+        Keyword search finds d12 for q1.
+        """
         ids = [f"d{i:02}" for i in range(count)]
         self.corpus = {
             "datasets": [
                 {"id": key, "title": "", "chunks": [i]}
                 for i, key in enumerate(ids)
             ],
-            "unique_chunks": [f"text {i}" for i in range(count)],
+            "unique_chunks": [
+                "rain" if i == 12 else f"text {i}" for i in range(count)
+            ],
         }
         self.write("corpus.json", self.corpus)
         steps = np.linspace(0, 1, count, dtype=np.float32)
@@ -585,6 +618,8 @@ class ProgramTests(unittest.TestCase):
             base["decided"]["ndcg_at_10"]["mean"], 1 / math.log2(11)
         )
         self.assertEqual(base["ungraded_skipped"], 1)
+        # The fusion adds d12 to the undecided d00 and d01 of q1.
+        self.assertEqual(base["undecidable"], {"vector": 3, "fused": 4})
 
     def test_rank_51_can_take_the_place_of_an_undecided_result(self):
         ids = self.rank_in_order(60)
@@ -678,8 +713,21 @@ class ProgramTests(unittest.TestCase):
             path = self.folder / f"{name}.json"
             self.assertEqual(sha256(path), digest(texts))
         self.questions.reverse()
-        self.questions[0]["language"] = "ja"
         self.assertEqual(written(), first)
+        # The first line stays, whatever else changes. The second one doesn't.
+        case, seen = self.questions[0], {first}
+        (target,) = case["turns"][0]["expected"]["datasets"]
+        for part, name, value in (
+            (case, "language", "ja"),
+            (case, "family_id", "another"),
+            (target, "dataset_id", "c"),
+        ):
+            with patch.dict(part, {name: value}):
+                seen.add(written())
+        self.assertEqual(len(seen), 4)
+        self.assertEqual(
+            {text.split()[0] for text in seen}, {first.split()[0]}
+        )
         self.questions[0]["case_id"] = "q3"
         second = written()
         self.questions[0]["turns"][0]["query"] = "風?"

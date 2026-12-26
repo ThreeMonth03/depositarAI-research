@@ -207,12 +207,22 @@ have seen this collection before; we can't check that.
   grade, also not during the search. An output that allows such results is marked
   "descriptive" and can't support a claim.
 - A result on which the judges can't decide counts as zero, and the report gives the
-  number. The primary comparison is repeated without these results. No ungraded result
-  takes their place. A grade for a dataset outside of the catalog stops the program.
+  number, for vector search and for the fusion. The primary comparison is repeated
+  without these results. A lower result with a grade can take their place, but no ungraded
+  one. A grade for a dataset outside of the catalog stops the program.
 - All systems rank all datasets. BM25 puts those without a match last, by ID. The fusion
   reads the first 50 results of each system, and from BM25 only real matches.
 - `embedding/round2.toml` says which questions belong to which set. It knows them by a
-  hash of their IDs and texts. A result for any other questions is descriptive.
+  hash of their IDs and texts. A result for any other questions is descriptive. For the
+  validation set, `embedding/search.py` has a second hash. It also covers the families,
+  the languages and the targets, because other families can choose another recipe. For the
+  other sets, `embedding/final.toml` has the hash of the whole file.
+- **Ties:** scores, gains and the ends of an interval are rounded to 12 digits before they
+  are compared. Without this, the rounding of the computer can turn an exact tie into a
+  win. If two recipes or two epochs have the same score, the recipe that comes first in
+  `embedding/round2.toml` counts, and the earlier epoch. Two nearly equal results of one
+  question can still change places with another number of CPU threads. In stage 1, this
+  happened in 1 of 20,580 rankings, and in no top ten. The search always uses two threads.
 - The test set is scored once, as described below.
 - All arms of a comparison use the same number format: full precision during the search,
   the served 8-bit format for the finalists.
@@ -310,7 +320,7 @@ its header differ.
 
 | Setting | Values | Reason |
 | --- | --- | --- |
-| Learning rate | 5e-6 to 1e-4, log-uniform | 2e-5 is usual for encoders of this size |
+| Learning rate | 5e-6 to 1e-4, log-uniform | E5 was fine-tuned with 3e-5, 2e-5 and 1e-5 for its small, base and large model. The range goes further on both sides |
 | Temperature | 0.01, 0.02, 0.03, 0.05 | E5 uses 0.01; the first round used 0.05 |
 | Hard negatives for each query | 0, 1, 2 | DPR: one helps much, a second hardly |
 | Effective batch | 64, 128 | More negatives; gradient caching keeps the memory constant. With 5,000 pairs, a batch of 256 leaves 20 steps for each epoch, so stage 1 would test the number of steps instead |
@@ -343,8 +353,9 @@ The hours come from the pilot on the real training data (2026-12-24): 2.15 minut
 1,000 documents, and 16 minutes for encoding the catalog with one checkpoint, which is
 included. They are for 14,514 training pairs, one hard negative on average, and a stop
 after epoch 2. The total is about 85 hours, with the pilot. With two hard negatives in
-the final recipe it is about 98 hours, which still fits. The hours of stage 4 come from
-the speed of a sample of the catalog in 8 bits.
+the final recipe it is about 98 hours, which still fits. With two and a stop after
+epoch 3, it would be about 113 hours. Then the last ablation is left out, as described
+below. The hours of stage 4 come from the speed of a sample of the catalog in 8 bits.
 
 **Budget: 110 hours** on one GTX 1080 Ti. A short pilot measures the real speed on the
 new data before stage 1. It computes no score. The training set has 8,000 to 15,000
@@ -429,6 +440,14 @@ it for five recipes.
   hard negatives that it really used;
 - the number of ungraded results, and each run on dev and test, from the journals, and
   the use of dev in ThreeMonth03/depositarAI#698;
+- the validation scores of stages 1 to 3 once more with the final grades, and whether they
+  would have chosen another recipe. The choice itself stays;
+- where the gain of the final recipe over the base on the test set comes from, without a
+  p-value: the questions of each of the two writers; targets with one chunk and with
+  several; all targets except those of the project with the most questions; and the mean
+  in which each project counts the same;
+- what the study didn't test: grades from people for this catalog, search in other
+  collections, adapters such as LoRA, and more than three seeds;
 - examples of errors, described without quoting questions;
 - if nothing improves: the upper end of the interval, as "a gain above X points is
   unlikely with this data and budget".
@@ -498,3 +517,6 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-23 | Arm R has 8,936 pairs instead of 8,994. Of these, 8,038 have a hard negative that the loss doesn't mask. | The overlap screens now ran on Arm R too, with the question sets of the second round. They removed 58 rows. As for our set, some of these are random, so that the list doesn't show which rows are close to a question. No recipe of the second round had a score. |
 | 2026-12-24 | The hard negatives are checked a second time, although the first check passed with 7 bad of 200. The rule for such a repetition is written down. The values were [fixed in #26](https://github.com/ThreeMonth03/depositarAI-research/issues/26#issuecomment-8021691746) before a judge saw an item. | A review of the finished file found gaps in the rules of the data programs. Closing them changed 330 of the 14,523 rows (2.3%): 9 left the set, and 321 lost or replaced a hard negative or changed their list of known answers. No row was chosen by a verdict of the judges. No recipe of the second round had a score. |
 | 2026-12-24 | The hours of all stages, and the time that stays free for stage 4 (6.5 instead of 6 hours), come from the pilot. The budget stays at 110 hours. The training files are registered. | The old hours came from two fits of the first round, with other data. No score of the second round existed yet. |
+| 2026-12-26 | Ties are defined (section 3). A second hash fixes the families, languages and targets of the validation set. | A review showed two counter-examples. In an exact tie, rounding gave the new recipe an interval above zero. With other families, the same questions got another interval, and no check noticed. All 17 fits of stage 1 were done, and their top ten results were waiting for grades. Known were the training losses, the times and the number of ungraded results of each recipe. No recipe of the second round had a score. |
+| 2026-12-26 | The report gets the scores with the final grades, the sources of the gain, and a list of what wasn't tested (section 7). Undecided results are counted for vector search and for the fusion. | The questions of a strict reviewer. All of this is descriptive and decides nothing. No recipe of the second round had a score. |
+| 2026-12-26 | Text only: the source for the range of the learning rate, and the hours of the dearest case (section 5). | The old text named no source, and left out the one case in which the budget is too small. No rule changed. |

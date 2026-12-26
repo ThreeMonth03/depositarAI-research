@@ -23,6 +23,7 @@ from embedding.artifacts import jsonl, sha256
 from embedding.holm import correct
 from embedding.inputs import (
     document_texts,
+    full_question_hash,
     load_questions,
     payload,
     query_texts,
@@ -81,6 +82,7 @@ class FinalTests(unittest.TestCase):
         for patch in (
             mock.patch.object(search, "git", self.git),
             mock.patch.object(search, "REPO", self.repo),
+            mock.patch.object(search, "VALIDATION_SHA256", self.validation),
             mock.patch.object(finals, "SPEC", self.settings),
             mock.patch.object(score, "SETTINGS", self.settings),
             mock.patch.object(finals, "FINAL", self.final),
@@ -230,6 +232,8 @@ class FinalTests(unittest.TestCase):
         for name, files in self.sets.items():
             questions = load_questions(Path(files["questions"]))
             changes[splits[name]] = question_hash(questions)
+            if name == "validation":
+                self.validation = full_question_hash(questions)
         changes["fit_seeds = [1, 2, 3]"] = "fit_seeds = [1, 2]"
         text = path.read_text()
         (ours,) = [x for x in text.splitlines() if x.startswith("ours = ")]

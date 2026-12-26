@@ -313,6 +313,11 @@ def score(questions, pairs, systems, arms):
             **{stage: means(values) for stage, values in rows.items()},
             "languages": questions.languages(rows["vector"]),
             **questions.open_results(vector, fused),
+            # The same result can be in both top tens, so each has its count.
+            "undecidable": {
+                stage: questions.open_results(ranks)["undecidable_top10"]
+                for stage, ranks in (("vector", vector), ("fused", fused))
+            },
             "ungraded_skipped": skipped,
         }
 

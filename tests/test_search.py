@@ -243,6 +243,16 @@ class RuleTests(unittest.TestCase):
             },
         )
 
+    def test_a_tie_follows_the_table_of_recipes_and_the_earlier_epoch(self):
+        with mock.patch(f"{__name__}.likes_high_rates", lambda *_: 0.5):
+            final, lab = self.search()
+        self.assertEqual(final, "r01")
+        full = [row for row in lab.rows() if row["stage"] == "2"]
+        names = ["c2", "r01", "r02", "r03", "r04"]
+        self.assertEqual([row["name"] for row in full], names)
+        later = [row for row in lab.rows() if row["stage"] == "3"]
+        self.assertEqual({row["stop_epoch"] for row in later}, {"1"})
+
     def test_reference_stays_without_a_clear_lead(self):
         self.assertEqual(self.search(lead=-0.001)[0], search.REFERENCE)
 
@@ -370,6 +380,11 @@ class RuleTests(unittest.TestCase):
         with self.assertRaisesRegex(search.Stop, "validation questions"):
             search.check(file, lab)
         lab.spec["splits"] = {search.question_hash([]): "validation"}
+        with self.assertRaisesRegex(search.Stop, "a family, .* was changed"):
+            search.check(file, lab)
+        known = search.full_question_hash([])
+        change = mock.patch.object(search, "VALIDATION_SHA256", known)
+        self.enterContext(change)
         search.check(file, lab)
         lab.spec_sha256 = "older"
         lab.add("s1-c2-1", "1", "done", stage=1)
@@ -559,6 +574,19 @@ class FullRunTests(unittest.TestCase):
         # CRASH names only attempts of the first commit.
         runs = ("s0-pilot-0", "s1-c2-1", "s1-r01-1", "s1-r03-1")
         self.assertEqual(again, [f"{run}-a1-def" for run in runs])
+
+    def test_a_new_commit_keeps_the_finished_stages(self):
+        with self.assertRaisesRegex(search.Stop, "grade .*stage-1"):
+            self.start()
+        first = (self.root / "fits").read_text().split()
+        self.answers["rev-parse"] = b"def\n"
+        with self.assertRaisesRegex(search.Stop, "grade .*stage-2"):
+            self.start()
+        fits = (self.root / "fits").read_text().split()
+        self.assertEqual(fits[: len(first)], first)
+        self.assertEqual(
+            fits[len(first) :], ["s2-c2-1-a1-def", "s2-r03-1-a1-def"]
+        )
 
     def check_table(self, rows):
         """Each finished fit has scores for the epochs that were encoded."""

@@ -9,6 +9,9 @@ from functools import lru_cache
 DEPTH = 50
 SAMPLES = 10_000
 SEED = 499
+# Two equal results can differ in the last of about 16 digits, because each
+# step rounds. With fewer digits, a tie stays a tie.
+DIGITS = 12
 
 
 def rank(ids, offsets, documents, queries):
@@ -85,7 +88,9 @@ def means(rows):
         values = [row[metric] for row in rows if row[metric] is not None]
         summary[metric] = {
             "n": len(values),
-            "mean": sum(values) / len(values) if values else None,
+            "mean": round(sum(values) / len(values), DIGITS)
+            if values
+            else None,
         }
     return summary
 
@@ -123,13 +128,14 @@ def family_bootstrap(differences, families):
     sums = np.asarray([math.fsum(values) for values in groups.values()])
     sizes = np.asarray([len(values) for values in groups.values()])
     sample = draws(len(groups))
-    drawn = np.sort(sums[sample].sum(axis=1) / sizes[sample].sum(axis=1))
+    drawn = sums[sample].sum(axis=1) / sizes[sample].sum(axis=1)
+    drawn = np.sort(drawn.round(DIGITS))
     below = int((drawn <= 0).sum())
     above = int((drawn >= 0).sum())
     return {
         "n": len(differences),
         "families": len(groups),
-        "delta": sums.sum().item() / len(differences),
+        "delta": round(sums.sum().item() / len(differences), DIGITS),
         "interval_95": [
             drawn[math.floor(0.025 * SAMPLES)].item(),
             drawn[math.ceil(0.975 * SAMPLES) - 1].item(),
