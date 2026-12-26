@@ -301,7 +301,8 @@ class FinalTests(unittest.TestCase):
         head["rankings_sha256"] = sha256(ranks)
         lead = {"a": "c2", "b": "r03", "interval_95": [0.01, 1]}
         stage = {**head, "arms": arms, "comparisons": [lead]}
-        write(lab.folder / "stage-3.json", stage)
+        for number in (1, 2, 3):
+            write(lab.folder / f"stage-{number}.json", stage)
         pair = {**lead, "a": "r03", "b": "192-tokens"}
         ablation = {**pair, "n": 2, "families": 2, "delta": 0.1, "p": 0.01}
         stage = {**head, "comparisons": [ablation]}
@@ -436,6 +437,9 @@ class FinalTests(unittest.TestCase):
         others = {("similar", 0), ("larger", 0), ("base", 0)}
         others.add(("projection", 0))
         self.assertEqual(set(full), others | {("r03", 1), ("r03", 2)})
+        for name in ("stage-1.json", "stage-2.json", "stage-3.json"):
+            chosen = sha256(self.root / "lab" / name)
+            self.assertEqual(final["search"][name], chosen)
         self.check_projection(final["search"], full["projection", 0])
         for seed in (1, 2):
             arm = arms["r03", seed]

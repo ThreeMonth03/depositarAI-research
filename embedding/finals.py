@@ -376,7 +376,9 @@ class Finals(Lab):
 
     def final_toml(self, test_questions, dev_questions):
         """Name all models, input files, result files and comparisons."""
-        stages, rows = ["stage-3.json", self.projection], []
+        stages = [f"stage-{number}.json" for number in (1, 2, 3)]
+        stages.append(self.projection)
+        rows = []
         if (self.folder / "stage-5.json").exists():
             stages.append("stage-5.json")
             rows = self.result("stage-5")["comparisons"]

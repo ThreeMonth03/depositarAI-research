@@ -1,156 +1,321 @@
-"""Check all six tables with invented inputs."""
+"""Read the study's own files with a small invented catalog."""
 
 import io
-import json
+import os
 import tempfile
+import tomllib
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from embedding import holm, report, score, search
+import torch
+
+from embedding import (
+    finals,
+    holm,
+    inputs,
+    projection,
+    report,
+    score,
+    search,
+    train,
+)
 from embedding.artifacts import sha256
+from tests.test_finals import write
 from tests.test_keeper_programs import case, key_of
+from tests.test_projection import ROWS
 
 SECRET = "PRIVATE_TEXT"
-METRIC = "ndcg_at_10"
+IDS = list("abcdefghijk")
+PROJECTION = "projection-0123456789ab"
+PILOT = "s0-pilot-0-ebase"
 
 
 class ReportTests(unittest.TestCase):
-    def write(self, name, value):
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(value if isinstance(value, str) else json.dumps(value))
-        path.chmod(0o600)
-        return path
-
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        plan = 'product.recipe = "r01"\nsearch = {}\n'
-        plan += 'results."test.json" = "test"\n'
-        plan += 'groups.primary."test.json" = [["base", "r01"]]'
-        self.plan = self.write("final.toml", plan)
+        self.out = self.root / "out"
+        self.out.mkdir(mode=0o700)
+        self.plan = self.root / "final.toml"
         for module in (holm, report):
             self.enterContext(patch.object(module, "FINAL", self.plan))
-        self.digest = sha256(self.plan)
-        self.argv = [str(self.root), "--set", str(self.root / "job")]
+        self.enterContext(patch.dict(os.environ, HOME=str(self.root)))
+        self.source = search.SPEC.read_text()
+        self.spec = tomllib.loads(self.source)
+        self.spec["splits"] = {
+            k: v for k, v in self.spec["splits"].items() if v == "dev"
+        }
+        self.settings = self.root / "round2.toml"
+        self.enterContext(patch.object(score, "SETTINGS", self.settings))
+        self.enterContext(patch.object(search, "SPEC", self.settings))
+        self.argv = [str(self.root), "--finals", str(self.out)]
+        self.argv += ["--set", str(self.root / "job")]
         self.argv += ["--writers", str(self.root / "writers")]
-        self.make_test()
-        self.make_stages()
+        self.make_sets()
         self.make_runs()
+        self.make_stages()
+        self.make_test()
 
-    def make_test(self):
-        # Twenty gains of 2/3 and ten of -1/3. Each family has two turns.
-        cases, grades, ranks, writers = [], [], [], {}
-        ids = [f"d{i}" for i in range(11)]
-        datasets = [{"id": d, "title": SECRET, "chunks": [0]} for d in ids]
-        datasets[1]["chunks"].append(1)
-        corpus = {"datasets": datasets, "unique_chunks": ["a", "b"]}
-        self.write("corpus", corpus)
+    def make_sets(self):
+        datasets = [
+            {"id": d, "title": SECRET, "chunks": [i]}
+            for i, d in enumerate(IDS)
+        ]
+        datasets[1]["chunks"].append(len(IDS))
+        write(
+            self.root / "corpus",
+            {"datasets": datasets, "unique_chunks": [*IDS, "more"]},
+        )
         for d in datasets:
             d.update(project="other", notes="", tags=[], resources=[])
         datasets[1]["project"] = SECRET
-        self.write("metadata", datasets)
-        for i in range(30):
-            key = key_of(f"{SECRET}{i}")
-            target = ids[int(i >= 20)]
-            row = case(key[:-2], SECRET, target)
-            cases.append(dict(row, family_id=i // 2))
-            writers[key] = "Claude" if i < 15 else "Codex"
-            grades.append(f"{key} 0 {target} 1")
-            rest = [d for d in ids if d != target]
-            hit, miss = [target, *rest], [*rest, target]
-            systems = {"r01-1": hit, "r01-2": hit, "r01-3": miss}
-            systems["base-0"] = miss if i < 20 else hit
-            ranks.append(json.dumps({"key": key, "ranks": systems}))
-        self.write("writers", writers)
-        self.write("questions", {"split": "dev", "cases": cases})
-        self.write("qrels", "\n".join(grades))
-        names = ("corpus", "metadata", "questions", "qrels")
-        files = {n: self.root / n for n in names}
-        config = {n: n for n in names} | {"name": "test"}
-        self.write("job", search.toml_table("[set]", config))
-        path = Path(f"test-{self.digest[:12]}") / "rankings.jsonl"
-        ranking = self.write(path, "\n".join(ranks))
-        arms = {"base-0": self.arm("base", 0, 1 / 3)}
-        for seed, value in enumerate((1, 1, 0), 1):
-            arms[f"r01-{seed}"] = self.arm("r01", seed, value)
-        result = self.result(arms, [self.lead("base", 1 / 3)])
-        hashes = score.set_hashes(files, search.SPEC)
-        result["set"] = {"split": "test", "sha256": hashes}
-        result["final_sha256"] = self.digest
-        result["rankings_sha256"] = sha256(ranking)
-        self.write("test.json", result)
-        spec = report.tomllib.loads(search.SPEC.read_text())
-        for digest, split in spec["splits"].items():
-            if split not in ("validation", "test"):
-                continue
-            plan = self.digest if split == "test" else "0" * 64
-            event = {"time": "2026-01-01T00:00:00+00:00", "output": SECRET}
-            event["final_sha256"] = plan
-            states = ("started", "scored")
-            lines = [json.dumps(dict(event, state=v)) for v in states]
-            path = self.write(digest + ".jsonl", "\n".join(lines))
-            self.argv.extend(["--journal", str(path)])
-
-    def arm(self, recipe, seed, value):
-        def summary(mean):
-            return {"n": 30, "mean": mean}
-
-        vector = {METRIC: summary(value), "recall_at_20": summary(1)}
-        fused = {METRIC: summary(0.5), "recall_at_20": summary(0.75)}
-        arm = {"recipe": recipe, "seed": seed, "vector": vector}
-        return dict(arm, fused=fused, decided={METRIC: summary(value)})
-
-    def lead(self, base, delta):
-        def values(value, low, high):
-            return {"n": 30, "delta": value, "interval_95": [low, high]}
-
-        lead = {"a": base, "b": "r01", **values(delta, 0.1, 0.6)}
-        lead["fused"] = values(0, -0.2, 0.2)
-        lead["decided"] = values(0.25, 0.1, 0.5)
-        return lead
-
-    def result(self, arms, pairs):
-        keyword = self.arm("bm25", 0, 0.5)
-        del keyword["seed"]
-        result = {"arms": arms, "bm25": keyword, "comparisons": pairs}
-        result.update(descriptive=False, scorer_sha256=score.scorer_sha256())
-        return dict(result, ungraded_top10=0, undecidable_top10=7)
-
-    def make_stages(self):
-        for stage in (1, 2, 3):
-            for suffix in ("", "-final"):
-                arms, pairs = {}, []
-                if stage < 3:
-                    for i in range(1, 6 if stage == 1 else 5):
-                        name = f"r0{i}"
-                        value = 1 / i
-                        if suffix and i == (5 if stage == 1 else 2):
-                            value = 1.1
-                        key = f"s{stage}-{name}-1-e1"
-                        arms[key] = self.arm(name + "-e1", 1, value)
-                else:
-                    for name in ("c2", "r01"):
-                        for seed in (1, 2, 3):
-                            key = f"s3-{name}-{seed}-e1"
-                            arms[key] = self.arm(name, seed, 0.5)
-                    pairs.append(self.lead("c2", 0.25))
-                result = self.result(arms, pairs)
-                result["rankings_sha256"] = str(stage)
-                result["set"] = {"sha256": {"qrels": suffix}}
-                self.write(f"stage-{stage}{suffix}.json", result)
+        write(self.root / "metadata", datasets)
+        self.configs = {}
+        writers = {}
+        for split, count in (("test", 41), ("validation", 3)):
+            cases, grades, turns = [], [], {}
+            for i in range(count):
+                name = f"{SECRET}-{split}-{i}"
+                key = key_of(name)
+                target = "a" if i < 20 else "b"
+                cases.append(
+                    dict(case(name, SECRET, target), family_id=i // 2)
+                )
+                writers[key] = "Claude" if i < 15 else "Codex"
+                scored = i < (30 if split == "test" else 1)
+                for d in IDS:
+                    if d == "k":
+                        turns[key] = {"undecidable": [d]}
+                    else:
+                        grades.append(
+                            f"{key} 0 {d} {int(scored and d == target)}"
+                        )
+            config = {
+                "name": split,
+                "corpus": "corpus",
+                "metadata": "metadata",
+            }
+            for field, value in (
+                ("questions", {"split": split, "cases": cases}),
+                ("qrels", "\n".join(grades)),
+                ("undecidable", {"turns": turns}),
+            ):
+                config[field] = f"{split}.{field}"
+                write(self.root / config[field], value)
+            self.configs[split] = config
+            questions = inputs.load_questions(self.root / config["questions"])
+            self.spec["splits"][inputs.question_hash(questions)] = split
+        write(self.root / "writers", writers)
+        settings = self.source.replace("[splits]", "[original]")
+        write(
+            self.settings,
+            settings + search.toml_table("[splits]", self.spec["splits"]),
+        )
+        job = search.toml_table("[set]", self.configs["test"])
+        job += search.toml_table("[validation]", self.configs["validation"])
+        write(self.root / "job", job)
 
     def make_runs(self):
-        runs = """stage,run,name,seed,commit,attempt,status
-1,s1-r01-1,r01,1,abc,1,failed
-1,s1-r01-1,r01,1,abc,2,done
-1,s1-r01-1,r01,1,abc,3,started
-5,r01 / 192-tokens,,,,1,omitted: no time
-"""
-        self.write("runs.csv", runs)
-        log = '{"negatives":8}\n{"epoch":1,"step_seconds":[1,2,3]}'
-        self.write("s1-r01-1-a2-abc/training-run.jsonl", log)
+        site = {"folder": str(self.root), "remote": str(self.root)}
+        with patch.object(search, "clean_commit", return_value="abc"):
+            self.lab = search.Lab(self.spec, site, self.settings)
+        settings = {**self.spec["fixed"], **self.spec["recipes"]["r01"]}
+        for stage in (1, 2):
+            for name in ("c2", *(f"r0{i}" for i in range(1, 7 - stage))):
+                if (stage, name) == (1, "r01"):
+                    continue
+                fit = search.Run(stage, name, 1, "ours", 3, settings)
+                self.lab.add(
+                    fit.key, "1", "done", stage=stage, name=name, seed=1
+                )
+
+        with (
+            patch.object(self.lab, "wait", side_effect=[(1, 0.25), (0, 1.5)]),
+            patch.object(self.lab, "keep"),
+            patch.object(self.lab, "finish"),
+            redirect_stdout(io.StringIO()),
+        ):
+            fit = search.Run(1, "r01", 1, "stage1", 3, settings)
+            row = self.lab.run(fit)
+        folder = self.lab.vectors(row, 1)[0].parent
+        folder.mkdir(mode=0o700)
+        # Exercise the log writer without fitting or saving a model.
+        encoder = Mock()
+        encoder.model.parameters.return_value = [torch.zeros(1)]
+        with (
+            patch.object(train, "optimization", return_value=(None, None)),
+            patch.object(train, "train_epoch", return_value=(0, [1, 2, 3])),
+            patch.object(train, "checkpoint", return_value="toy"),
+        ):
+            train.fit(
+                encoder, ROWS, folder, dict(settings, stop_epoch=1, seed=1), {}
+            )
+        settings = projection.recipe(self.spec, "r01")
+        for rate in self.spec["baselines"]["projection"]["learning_rate"]:
+            fit = search.Run(
+                4,
+                f"{PROJECTION}-{rate}",
+                1,
+                "ours",
+                10,
+                {**settings, "learning_rate": rate},
+            )
+            self.lab.add(
+                fit.key,
+                "1",
+                "done",
+                stage=4,
+                name=fit.name,
+                seed=1,
+                data=fit.data,
+                stop_epoch=10,
+                **{k: fit.settings[k] for k in search.SETTINGS},
+            )
+        self.lab.add("r01 / 192-tokens", "1", "omitted: no time", stage=5)
+
+    def produce(self, label, arms, pairs=(), split="validation", **options):
+        questions = score.QuestionSet(self.configs[split], self.root)
+        folder = self.out if split == "test" else self.root
+        output = folder / f"{label}.json"
+        rankings = folder / f"{label}.rankings.jsonl"
+        if split == "test":
+            rankings = (
+                folder / f"test-{sha256(self.plan)[:12]}" / "rankings.jsonl"
+            )
+            rankings.parent.mkdir(mode=0o700, exist_ok=True)
+            options["final_sha256"] = sha256(self.plan)
+        planned = [
+            {"name": name, "recipe": recipe, "seed": seed}
+            for name, recipe, seed in arms
+        ]
+
+        # Only the encoder stands in. The scorer makes the fusion, the
+        # counts, the comparisons, the hashes and both files.
+        def rank(arm):
+            name = arm["name"]
+            rows = []
+            for i, q in enumerate(questions.questions):
+                (target,) = q["targets"]
+                if split == "test":
+                    hit = (
+                        i >= 20 if name == "base-0" else arm["seed"] in (1, 2)
+                    )
+                else:
+                    hit = (
+                        name.startswith(("s1-r01-", "s2-r01-", "s3-r01-"))
+                        and name.endswith("-e1")
+                        if i == 0
+                        else name.startswith(("s1-r02-", "s2-r02-"))
+                    )
+                rest = [d for d in IDS if d != target]
+                rows.append([target, *rest] if hit else [*rest, target])
+            return rows, {
+                "weights_sha256": name,
+                "format": "fp32",
+                "vocabulary_sha256": "toy",
+            }
+
+        with patch.object(questions, "vector_rankings", rank):
+            self.assertEqual(
+                score.score_set(
+                    questions, planned, pairs, output, rankings, **options
+                ),
+                0,
+            )
+        return output
+
+    def stage(self, number, suffix="", rename=None, pairs=None):
+        arms = [(PILOT, "base", 0)]
+        if number < 3:
+            names = ["c2", *(f"r0{i}" for i in range(1, 7 - number))]
+            for recipe in names:
+                for epoch in search.EPOCHS:
+                    name = f"s{number}-{recipe}-1-e{epoch}"
+                    arms.append((name, f"{recipe}-e{epoch}", 1))
+            defaults = []
+        else:
+            for recipe in ("c2", "r01"):
+                for seed in (1, 2, 3):
+                    arms.append(
+                        (
+                            f"s2-{recipe}-1-e1"
+                            if seed == 1
+                            else f"s3-{recipe}-{seed}-e1",
+                            recipe,
+                            seed,
+                        )
+                    )
+            defaults = [("c2", "r01"), ("base", "c2"), ("base", "r01")]
+        if rename:
+            arms = [(n, rename.get(n, r), s) for n, r, s in arms]
+        return self.produce(
+            f"stage-{number}{suffix}",
+            arms,
+            defaults if pairs is None else pairs,
+        )
+
+    def make_stages(self):
+        for number in (1, 2, 3):
+            self.stage(number)
+        grades = self.root / self.configs["validation"]["qrels"]
+        self.old_grades = grades.read_text()
+        write(grades, self.old_grades.replace(" 0 a 0", " 0 a 1"))
+        for number in (1, 2, 3):
+            self.stage(number, "-final")
+        arms = [(PILOT, "base", 0)]
+        for rate in self.spec["baselines"]["projection"]["learning_rate"]:
+            for epoch in range(1, 11):
+                name = f"s4-{PROJECTION}-{rate}-1-e{epoch}"
+                arms.append((name, f"{rate}-e{epoch}", 1))
+        self.project = self.produce(PROJECTION, arms)
+
+    def make_test(self):
+        files = {
+            **{
+                name: sha256(self.root / name)
+                for name in ("stage-1.json", "stage-2.json", "stage-3.json")
+            },
+            self.project.name: sha256(self.project),
+        }
+        text = search.toml_table("[search]", files)
+        text += search.toml_table("[product]", {"recipe": "r01", "seed": 1})
+        text += search.toml_table("[results]", {"test.json": "test"})
+        text += search.toml_table(
+            "[groups.primary]", {"test.json": [["base", "r01"]]}
+        )
+        write(self.plan, text)
+        arms = [("base-0", "base", 0)]
+        arms += [(f"r01-{s}", "r01", s) for s in (1, 2, 3)]
+        self.test = self.produce("test", arms, [("base", "r01")], "test")
+        for identity, split in self.spec["splits"].items():
+            if split not in ("dev", "validation", "test"):
+                continue
+            digest = sha256(self.plan) if split != "validation" else "0" * 64
+            names = (
+                ("dev.json", "dev-fp32.json")
+                if split == "dev"
+                else ("test.json",)
+            )
+            # The test scratch space can itself be inside a checkout.
+            with (
+                patch.object(
+                    finals,
+                    "private_directory",
+                    return_value=self.root / finals.JOURNALS,
+                ),
+                finals.journal(identity) as (_, log),
+            ):
+                for name in names:
+                    for state in ("started", "scored"):
+                        log(
+                            state=state,
+                            output=str(self.root / SECRET / name),
+                            final_sha256=digest,
+                            commit="abc",
+                        )
+            path = self.root / finals.JOURNALS / f"{identity}.jsonl"
+            self.argv.extend(["--journal", str(path)])
 
     def output(self):
         with redirect_stdout(io.StringIO()) as text:
@@ -163,53 +328,122 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn(SECRET, output)
         self.assertNotIn(str(self.root), output)
         for line in (
-            "1 | 1 | r01 | 1 | failed | unknown | unknown",
-            "1 | 2 | r01 | 1 | done | 3 | 8",
-            "1 | 3 | r01 | 1 | started | unknown | unknown",
-            "5 | 1 | r01 / 192-tokens |  | omitted: no time"
-            " | unknown | unknown",
-            "test | r01-1 | 1 | vector | 30 | 1 | 1",
-            "test | r01-2 | 2 | fused | 30 | 0.5 | 0.75",
-            "test | r01-3 | 3 | vector | 30 | 0 | 1",
-            f"test | r01 over base |  | vector | 30 | {1 / 3} |  | 0.1 | 0.6",
-            "test | r01 over base |  | fused | 30 | 0 |  | -0.2 | 0.2",
-            "test | r01 over base |  | decided | 30 | 0.25 |  | 0.1 | 0.5",
-            "test | 0 | 7",
-            "stage-1 | r01, r02, r03, r04 | r05, r01, r02, r03 | yes",
+            "1 | 1 | r01 | 1 | failed | 0.25",
+            "1 | 2 | r01 | 1 | done | 1.5",
+            "5 | 1 | r01 / 192-tokens |  | omitted: no time",
+            "test | bm25 |  | vector | 30",
+            "test | r01-1 | 1 | vector | 30 | 1.0 | 1.0",
+            "test | r01-3 | 3 | vector | 30 | 0.0 | 1.0",
+            "test | bm25 | vector | 0 | 0",
+            "test | bm25 | fused | 0 | 0",
+            "test | base-0 | vector | 0 | 20",
+            "test | base-0 | fused | 0 | 0",
+            "test | r01-3 | vector | 0 | 41",
+            "stage-1 | r01, r02, r03, r04 | r02, r01, r03, r04 | no",
             "stage-2 | r01 | r02 | yes",
-            "stage-3 | r01 | r01 | no",
+            "stage-3 | r01 | c2 | yes",
+            "dev | dev.json",
+            "dev | dev-fp32.json",
+            "validation | test.json",
+            "test | test.json",
         ):
             self.assertIn(f"| {line} |", output)
-        for state in ("started", "scored"):
-            time = "2026-01-01T00:00:00+00:00"
-            self.assertIn(f"validation | {time} | {state} | rehearsal", output)
-            self.assertIn(f"test | {time} | {state} | opening", output)
+        self.assertIn("| 3 | 8 |", output)
+        self.assertIn("### Scores · 95% interval", output)
+        for rate in (0.0001, 0.001, 0.01):
+            self.assertIn(
+                f"| projection | 1 | done | 0.0 | ours | 10 | {rate} |", output
+            )
+            for epoch in range(1, 11):
+                arm = f"s4-{PROJECTION}-{rate}-1-e{epoch}"
+                self.assertIn(f"| {PROJECTION} | {arm} | 1 | vector |", output)
         for name, n, families, mean in (
             ("Claude", 15, 8, 2 / 3),
             ("Codex", 15, 8, 0),
             ("One chunk", 20, 10, 2 / 3),
             ("Several chunks", 10, 5, -1 / 3),
-            ("Without largest project", 10, 5, -1 / 3),
+            ("Without largest project", 20, 10, 2 / 3),
             ("Equal project weight", 30, 15, 1 / 6),
         ):
             row = output.split(f"| {name} |")[1].splitlines()[0]
             self.assertIn(f" {n} | {families} |", row)
             self.assertAlmostEqual(float(row.split("|")[-2]), mean)
 
+    def test_small_groups(self):
+        groups = {"Claude": [(1, 0)] * 9, "Codex": []}
+        projects = {"A": [(1, 0)] * 10, "B": [(2, 1)] * 9}
+        rows = list(report.group_rows(groups, projects, {"A": 10, "B": 9}))
+        self.assertIn(("Without largest project", 9, 1, 1), rows)
+        self.assertIn(("Claude", 9, 1, 0), rows)
+        self.assertIn(("Codex", 0, 0, "—"), rows)
+
+    def test_replay_uses_run_and_epoch(self):
+        grades = self.root / self.configs["validation"]["qrels"]
+        write(grades, self.old_grades)
+        path = self.stage(2, "-final", {"s2-r01-1-e1": "r03-e1"})
+        result = inputs.read_json(path)
+        rows = {r["name"]: r for r in self.lab.rows() if r["stage"] == "2"}
+        self.assertEqual(
+            search.shortlist(self.spec, 2, rows, result["arms"])[0], ["r01"]
+        )
+        old = inputs.read_json(self.root / "stage-2.json")
+        with self.assertRaises(search.Stop):
+            search.replay(self.spec, 2, rows, old, result)
+        with self.assertRaisesRegex(SystemExit, "invalid:"):
+            self.output()
+
+    def test_replay_rejects_other_comparisons(self):
+        pairs = [("base", "c2"), ("c2", "r01"), ("base", "r01")]
+        self.stage(3, "-final", pairs=pairs)
+        with self.assertRaisesRegex(SystemExit, "invalid: Final grades"):
+            self.output()
+
+    def test_replay_checks_current_grades(self):
+        grades = self.root / self.configs["validation"]["qrels"]
+        current = grades.read_text()
+        write(grades, self.old_grades)
+        for number in (1, 2, 3):
+            self.stage(number, "-final")
+        write(grades, current)
+        with self.assertRaisesRegex(SystemExit, "invalid: Final grades"):
+            self.output()
+
+    def test_replay_checks_undecided_file(self):
+        file = self.root / self.configs["validation"]["undecidable"]
+        write(file, file.read_text() + "\n")
+        with self.assertRaisesRegex(SystemExit, "invalid: Final grades"):
+            self.output()
+
+    def test_projection_hash(self):
+        self.produce(PROJECTION, [(PILOT, "base", 0)])
+        with self.assertRaisesRegex(SystemExit, "invalid: .* score"):
+            self.output()
+
+    def test_missing_scores_have_no_interval(self):
+        self.test.unlink()
+        for stage in ("stage-3", "stage-3-final"):
+            (self.root / f"{stage}.json").unlink()
+        self.assertNotIn("95% interval", self.output())
+
+    def test_private(self):
+        result = inputs.read_json(self.test)
+        result["bm25"]["seed"] = SECRET
+        self.assertEqual(next(report.scores("test", result))[2], "")
+        with redirect_stderr(io.StringIO()) as error:
+            with self.assertRaisesRegex(SystemExit, "^invalid arguments$"):
+                report.main([str(self.root), "--unknown", SECRET])
+        self.assertNotIn(SECRET, error.getvalue())
+        for name, seed in (
+            ("s1-r01-1X1-e1", 1.1),
+            ("s1-r01-1-e1", True),
+            (SECRET, 1),
+        ):
+            self.produce("stage-1", [(name, "r01-e1", seed)])
+            with self.assertRaisesRegex(
+                SystemExit, "^invalid: stage-1 score$"
+            ):
+                self.output()
+
     def test_missing(self):
         (self.root / "writers").unlink()
         self.assertIn("not available: Test gain", self.output())
-
-    def test_omissions(self):
-        groups = {"Claude": [(1, 0)] * 9}
-        projects = {i: [(i, 1)] * 4 for i in range(4)}
-        rows = list(report.group_rows(groups, projects))
-        self.assertIn(("Without largest project", 12, 3, 1), rows)
-        self.assertIn(("Equal project weight", 16, 4, 1), rows)
-        self.assertEqual(rows[-1], ("Under 10 questions: Claude",))
-
-    def test_private(self):
-        path = self.root / "test.json"
-        self.write(path, path.read_text().replace("r01-1", SECRET))
-        with self.assertRaisesRegex(SystemExit, "^invalid: test score$"):
-            self.output()
