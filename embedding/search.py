@@ -9,7 +9,8 @@ inherits the thread settings of the caller.
 
 After the fits of a stage, the search stops until all new top-ten results in
 stage-N.rankings.jsonl have a grade. Then it scores the stage, once. On restart
-the scorer, the files of the set and the rankings must still match that score.
+the scorer, the saved inputs and the rankings must still match that score.
+The current grade files may add judgments but must keep all the old ones.
 
 Exit code 2 means that something has to happen first, such as grading. After
 any other error, such as a lost connection, start the same command again:
@@ -46,8 +47,10 @@ import math
 import os
 import random
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 from dataclasses import dataclass
@@ -56,7 +59,7 @@ from pathlib import Path, PurePosixPath
 from statistics import correlation, median
 
 from embedding import inputs
-from embedding.artifacts import sha256
+from embedding.artifacts import private_file, sha256
 from embedding.inputs import (
     full_question_hash,
     load_questions,
@@ -628,13 +631,16 @@ class Lab:
     def score(self, name, arms, pairs=()):
         """Score (row, epoch, recipe) arms once, when all have their grades.
 
-        A change to the grades stops a restart before it can use an old score.
+        The scorer reads the private copies that will identify this score.
         """
         output = self.folder / f"{name}.json"
         if not output.exists():
-            grades = self.grades()
             inputs = output.with_suffix(".toml")
-            inputs.write_text(self.arms_file(arms, pairs), encoding="utf-8")
+            files = set_files(self.site["set"], REPO)
+            copies = self.grade_files(name, files)
+            self.copy_grades(name, files, copies)
+            text = self.arms_file(arms, pairs, copies)
+            inputs.write_text(text, encoding="utf-8")
             rankings = output.with_suffix(".rankings.jsonl")
             options = ("--rankings", rankings)
             try:
@@ -643,7 +649,6 @@ class Lab:
                 if error.returncode != GRADES_MISSING:
                     raise
                 raise Stop(f"grade {rankings}, then start again") from error
-            (self.folder / "used-grades.txt").write_text("\n".join(grades))
         result = self.result(name)
         self.fill(result["arms"], arms)
         return result
@@ -655,34 +660,77 @@ class Lab:
             raise Stop(f"{name}.json isn't a score of the validation set")
         if result.get("scorer_sha256") != scorer_sha256(REPO / "embedding"):
             raise Stop(f"{name}.json was made by another or unknown scorer.")
-        try:
-            files = set_files(self.site["set"], REPO)
-            current = set_hashes(files, self.spec_file)
-            ranks = self.folder / f"{name}.rankings.jsonl"
-            current["rankings"] = sha256(ranks)
-        except FileNotFoundError as error:
-            raise Stop(f"An input of {name}.json is missing.") from error
         recorded = {
             **result["set"].get("sha256", {}),
             "rankings": result.get("rankings_sha256"),
         }
-        for key in sorted(current.keys() | recorded.keys()):
-            if current.get(key) != recorded.get(key):
-                raise Stop(f"The {key} input of {name}.json has changed.")
+        try:
+            files = set_files(self.site["set"], REPO)
+            used = {key: files[key] for key in recorded if key in files}
+            copies = self.grade_files(name, used)
+            # Also finish the copies if the last start stopped between them.
+            if not all(path.exists() for path in copies.values()):
+                self.copy_grades(name, files, copies, recorded)
+            # An older set may not have had a file for undecided results.
+            fixed = {k: v for k, v in files.items() if k != "undecidable"}
+            current = set_hashes(fixed | copies, self.spec_file)
+            ranks = self.folder / f"{name}.rankings.jsonl"
+            current["rankings"] = sha256(ranks)
+            for key in sorted(current.keys() | recorded.keys()):
+                if current.get(key) != recorded.get(key):
+                    raise Stop(f"The {key} input of {name}.json has changed.")
+            saved, present = self.grades(copies), self.grades(files)
+        except FileNotFoundError as error:
+            raise Stop(f"An input of {name}.json is missing.") from error
+        for pair, grade in saved.items():
+            if present.get(pair) != grade:
+                key = "undecidable" if grade == "undecided" else "qrels"
+                raise Stop(f"A {key} judgment used by {name}.json changed.")
         return result
 
-    def grades(self):
-        """Read all grades. Those that a stage has used must stay the same."""
-        paths = {name: Path(p) for name, p in self.site["set"].items()}
-        grades = paths["qrels"].read_text(encoding="utf-8").splitlines()
-        unclear = load_undecidable(paths.get("undecidable"))
-        grades += [f"{key} {i}" for key, ids in unclear.items() for i in ids]
-        used = self.folder / "used-grades.txt"
-        if used.exists() and not {*used.read_text().splitlines()} <= {*grades}:
-            raise Stop("a grade that a stage has used was changed")
+    def grade_files(self, name, files):
+        """Name the copies of a stage. The end .gz tells how to read a file."""
+        copies = {}
+        for key in files.keys() & {"qrels", "undecidable"}:
+            end = ".gz" if files[key].suffix == ".gz" else ""
+            copies[key] = self.folder / f"{name}.{key}{end}"
+        return copies
+
+    def copy_grades(self, name, files, copies, recorded=None):
+        """Copy both files. For an old score, only the bytes that it used."""
+        with tempfile.TemporaryDirectory(dir=self.folder) as folder:
+            for key, target in copies.items():
+                path = Path(folder) / target.name
+                shutil.copyfile(private_file(files[key]), path)
+                path.chmod(0o600)
+                if recorded is not None and sha256(path) != recorded[key]:
+                    raise Stop(
+                        f"Restore the original {key} file for {name}"
+                        " and restart before adding new grades."
+                    )
+            for target in copies.values():
+                (Path(folder) / target.name).replace(target)
+
+    def grades(self, paths):
+        """Read one judgment per question and dataset, ignoring file order."""
+        grades = {}
+        lines = private_file(paths["qrels"]).read_text(encoding="utf-8")
+        for line in lines.splitlines():
+            fields = line.split()
+            if len(fields) != 4:
+                raise Stop("invalid grade in qrels")
+            key, _, dataset, grade = fields
+            if (key, dataset) in grades or grade not in {"0", "1", "2"}:
+                raise Stop("invalid or repeated grade in qrels")
+            grades[key, dataset] = grade
+        for key, ids in load_undecidable(paths.get("undecidable")).items():
+            for dataset in ids:
+                if (key, dataset) in grades:
+                    raise Stop("a result is both graded and undecided")
+                grades[key, dataset] = "undecided"
         return grades
 
-    def arms_file(self, arms, pairs):
+    def arms_file(self, arms, pairs, copies):
         """Write the input of embedding.score, with the base as first arm."""
         base = next(row for row in self.rows() if row["status"] == "done")
         arms = [(base, "base", "base"), *arms]
@@ -700,6 +748,7 @@ class Lab:
             for row, epoch, recipe_name in arms
         ]
         values = {**self.site["set"], "comparisons": list(pairs)}
+        values.update({key: str(path) for key, path in copies.items()})
         return "\n".join(
             [
                 toml_table("[set]", values),

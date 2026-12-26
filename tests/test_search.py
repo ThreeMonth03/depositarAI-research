@@ -1,6 +1,7 @@
 """Check the recipe search without a GPU: its rules, then a small full run."""
 
 import contextlib
+import gzip
 import io
 import json
 import os
@@ -487,6 +488,7 @@ class FullRunTests(unittest.TestCase):
         spec["sets"]["documents_sha256"] = sha256(text)
         grades = self.root / "grades.txt"
         grades.write_text("q/1 0 private-a 2\n")
+        grades.chmod(0o600)
         unclear = self.root / "unclear.json"
         turns = {"q/1": {"undecidable": ["private-c"]}}
         unclear.write_text(json.dumps({"turns": turns}))
@@ -560,6 +562,36 @@ class FullRunTests(unittest.TestCase):
                 self.start()
         self.assertFalse((self.root / "fits").exists())
 
+    def test_new_grades_before_each_stage_keep_the_earlier_scores(self):
+        self.grades.write_text("")
+        self.unclear.write_text('{"turns": {}}')
+        scores, skipped = {}, []
+        for stage in (1, 2, 3, 5):
+            name = f"stage-{stage}"
+            with self.assertRaisesRegex(search.Stop, f"grade .*{name}"):
+                self.start()
+            with self.grades.open("a") as stream:
+                print(f"q/1 0 item-{stage} 1", file=stream)
+            skipped.append(f"skip-{stage}")
+            turns = {"q/1": {"undecidable": skipped}}
+            self.unclear.write_text(json.dumps({"turns": turns}))
+            scores[stage] = score.set_hashes(
+                score.set_files(self.site["set"], self.root), search.SPEC
+            )
+        final, rows = self.start()
+        self.assertEqual(final, "r03")
+        for stage, hashes in scores.items():
+            path = self.root / "lab" / f"stage-{stage}.json"
+            saved = json.loads(path.read_text())["set"]["sha256"]
+            self.assertEqual(saved, hashes)
+            asked = tomllib.loads(path.with_suffix(".toml").read_text())["set"]
+            for key in ("qrels", "undecidable"):
+                copy = path.with_suffix(f".{key}")
+                self.assertEqual(asked[key], str(copy))
+                self.assertEqual(sha256(copy), hashes[key])
+                self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.start(), (final, rows))
+
     def test_crash_lost_fit_missing_grades_and_restart(self):
         lost = self.root / "gpu" / "s1-c2-1-a1-abc"
         lost.mkdir()
@@ -580,19 +612,6 @@ class FullRunTests(unittest.TestCase):
         (self.root / "away").rename(vectors)
         with self.assertRaisesRegex(search.Stop, "grade .*stage-2"):
             self.start()
-        graded = self.grades.read_text()
-        self.grades.write_text(graded.replace("a 2", "a 1"))
-        with self.assertRaisesRegex(search.Stop, "qrels"):
-            self.start()
-        self.grades.write_text(graded + "q/1 0 private-b 0\n")
-        with self.assertRaisesRegex(search.Stop, "qrels"):
-            self.start()
-        self.grades.write_text(graded)
-        undecided = self.unclear.read_text()
-        self.unclear.write_text(undecided.replace("private-c", "private-b"))
-        with self.assertRaisesRegex(search.Stop, "undecidable"):
-            self.start()
-        self.unclear.write_text(undecided)
         for stage in (3, 5):
             with self.assertRaisesRegex(search.Stop, f"grade .*stage-{stage}"):
                 self.start()
@@ -637,12 +656,78 @@ class FullRunTests(unittest.TestCase):
         runs = ("s0-pilot-0", "s1-c2-1", "s1-r01-1", "s1-r03-1")
         self.assertEqual(again, [f"{run}-a1-def" for run in runs])
 
-    def test_restart_refuses_a_score_with_other_inputs_or_scorer(self):
+    def scored_stage(self):
         with self.assertRaisesRegex(search.Stop, "grade .*stage-1"):
             self.start()
         with self.assertRaisesRegex(search.Stop, "grade .*stage-2"):
             self.start()
-        lab = search.Lab(self.spec, self.site)
+        return search.Lab(self.spec, self.site)
+
+    def test_a_finished_judgment_cannot_change_or_disappear(self):
+        lab = self.scored_stage()
+        graded = self.grades.read_text()
+        unclear = self.unclear.read_text()
+        empty = '{"turns": {}}'
+        for grades, undecided, reason in (
+            (graded.replace("a 2", "a 1"), unclear, "qrels"),
+            ("", unclear, "qrels"),
+            (graded, empty, "undecidable"),
+            (graded + "q/1 0 private-c 0\n", empty, "undecidable"),
+            ("", unclear.replace("private-c", "private-a"), "qrels"),
+            (graded + "q/1 0 private-c 0\n", unclear, "both"),
+            (graded * 2, unclear, "repeated"),
+            ("bad row", unclear, "invalid"),
+        ):
+            self.grades.write_text(grades)
+            self.unclear.write_text(undecided)
+            with self.assertRaisesRegex(search.Stop, reason):
+                lab.result("stage-1")
+        self.grades.write_text(graded.replace(" 0 ", "   0  "))
+        self.unclear.write_text(unclear + "\n")
+        lab.result("stage-1")
+        self.grades.unlink()
+        with self.assertRaisesRegex(search.Stop, "missing"):
+            lab.result("stage-1")
+
+    def test_an_old_score_needs_the_original_grade_files_once(self):
+        lab = self.scored_stage()
+        name = "stage-1"
+        result = lab.result(name)
+        copies = [
+            lab.folder / f"{name}.{key}" for key in ("qrels", "undecidable")
+        ]
+        for path in copies:
+            path.unlink()
+        for path in (self.grades, self.unclear):
+            original = path.read_text()
+            path.write_text(original + "\n")
+            with self.assertRaisesRegex(search.Stop, "Restore .*stage-1"):
+                lab.result(name)
+            self.assertFalse(any(copy.exists() for copy in copies))
+            path.write_text(original)
+        self.assertEqual(lab.result(name), result)
+        # A stop between the two files leaves one of them.
+        copies[1].unlink()
+        self.assertEqual(lab.result(name), result)
+        self.assertTrue(all(copy.exists() for copy in copies))
+        self.grades.write_text(self.grades.read_text() + "q/1 0 new 0\n")
+        self.assertEqual(lab.result(name), result)
+        copies[0].unlink()
+        with self.assertRaisesRegex(search.Stop, "Restore .*stage-1"):
+            lab.result(name)
+
+    def test_a_compressed_file_of_undecided_results_stays_readable(self):
+        packed = self.unclear.with_suffix(".json.gz")
+        packed.write_bytes(gzip.compress(self.unclear.read_bytes()))
+        packed.chmod(0o600)
+        self.site["set"]["undecidable"] = str(packed)
+        lab = self.scored_stage()
+        lab.result("stage-1")
+        copy = lab.folder / "stage-1.undecidable.gz"
+        self.assertEqual(copy.read_bytes(), packed.read_bytes())
+
+    def test_restart_refuses_a_score_with_other_inputs_or_scorer(self):
+        lab = self.scored_stage()
         name = "stage-1"
         result = lab.result(name)
         with mock.patch.object(search, "scorer_sha256", return_value="new"):
@@ -654,8 +739,8 @@ class FullRunTests(unittest.TestCase):
         for path, reason in (
             (score, "scorer"),
             (questions, "questions"),
-            (self.grades, "qrels"),
-            (self.unclear, "undecidable"),
+            (lab.folder / f"{name}.qrels", "qrels"),
+            (lab.folder / f"{name}.undecidable", "undecidable"),
             (ranks, "rankings"),
         ):
             original = path.read_bytes()
