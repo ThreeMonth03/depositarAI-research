@@ -101,7 +101,8 @@ that they are right.
 The judges use the [written guide](../embedding/judge-guide.zh-TW.md) of the first round
 without a change. After each stage of the search, the new top-ten results are graded
 together with some that already have a grade. The scores of the stage come after that.
-A later stage only adds grades. A grade that a stage has used stays as it is.
+A later stage only adds grades or undecided results. Both stay as they were when
+the stage used them.
 A judge can also say "can't decide". Section 3 has the rule for such results. If the
 primary comparison without them has another direction, the first paragraph of the report
 says so.
@@ -217,9 +218,13 @@ have seen this collection before; we can't check that.
   validation set, `embedding/inputs.py` has a second hash. It also covers the families,
   languages and targets. Both the search and the scoring program check it. For the other
   sets, `embedding/final.toml` has the hash of the whole file.
-- **Restart:** the search checks the hashes of the scoring code, settings, questions,
-  catalog, metadata, grades, undecided results and rankings. A missing or changed input
-  stops the search before it uses the old score. This includes new grades.
+- **Restart:** before scoring a stage, the search saves private copies of its grades
+  and undecided results beside the score. On restart it checks their hashes and those
+  of the scoring code, settings, questions, catalog, metadata and rankings. It stops
+  if an input is missing or changed, or if a judgment in the copies is missing or
+  different in the current files. New judgments leave the saved score and choice in
+  place. For an old score without copies, restart with the original files before
+  adding judgments. The search makes the copies only if both hashes match.
 - **Ties:** we use a tolerance of 1e-15. Two means tie if their difference is smaller
   than this. A gain or an end of an interval this close to zero counts as zero. This
   also applies to the samples used for the p-value. We add with `math.fsum` and keep
@@ -542,3 +547,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-26 | The report gets the scores with the final grades, the sources of the gain, and a list of what wasn't tested (section 7). Undecided results are counted for vector search and for the fusion. | The questions of a strict reviewer. All of this is descriptive and decides nothing. No recipe of the second round had a score. |
 | 2026-12-26 | Text only: the source for the range of the learning rate, and the hours of the dearest case (section 5). | The old text named no source, and left out the one case in which the budget is too small. No rule changed. |
 | 2026-12-26 | The search uses the recipe order at every stage. A tolerance replaces rounding. Both programs check the validation set. The search checks old scores before reuse. C2 stays if no question can be scored. | A second review found a split tie, a lost lead and a crash. Old scores could still decide after a change. No recipe of the second round had a score. |
+| 2026-12-27 | The search checks each score against private copies of its grades and undecided results. Later stages can add judgments. No choice changes. | The restart check rejected the additions that section 1 requires. The scores of stage 1 were known and its choice had been made. Stage 2 was running. |
