@@ -379,6 +379,17 @@ hold the card, from the first trial of the writers on 2026-12-22, with all check
 fallback. Two of them stay free for the fallback. If the others are used up before the
 second check has passed, the fallback applies. The report gives the real time.
 
+**Queue.** A lost connection must not leave the card idle. So the training machine can run
+a list of fits by itself, one after another (`embedding.fit_queue`). A list has only fits
+of one stage, in their registered order, and none that depends on a score still to come.
+It is committed before the first fit that the queue starts. From then on, only the queue
+can start these fits, and the search program only collects them. Before each fit, the
+machine compares code, data, base model and settings with their digests, and the time
+that the fit needs with what is left of the budget. One failed fit doesn't stop the
+queue, but two in a row do. The search writes the row of such a fit in the table of runs
+when it comes to it, which is after the start. The report names these fits and gives
+their real times.
+
 The **ablations** change one thing in the final recipe. They compare three seeds with
 three seeds on the validation set. The seeds and the stopping epoch are those of the final
 recipe:
@@ -526,6 +537,7 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-23 | Arm R has 8,936 pairs instead of 8,994. Of these, 8,038 have a hard negative that the loss doesn't mask. | The overlap screens now ran on Arm R too, with the question sets of the second round. They removed 58 rows. As for our set, some of these are random, so that the list doesn't show which rows are close to a question. No recipe of the second round had a score. |
 | 2026-12-24 | The hard negatives are checked a second time, although the first check passed with 7 bad of 200. The rule for such a repetition is written down. The values were [fixed in #26](https://github.com/ThreeMonth03/depositarAI-research/issues/26#issuecomment-8021691746) before a judge saw an item. | A review of the finished file found gaps in the rules of the data programs. Closing them changed 330 of the 14,523 rows (2.3%): 9 left the set, and 321 lost or replaced a hard negative or changed their list of known answers. No row was chosen by a verdict of the judges. No recipe of the second round had a score. |
 | 2026-12-24 | The hours of all stages, and the time that stays free for stage 4 (6.5 instead of 6 hours), come from the pilot. The budget stays at 110 hours. The training files are registered. | The old hours came from two fits of the first round, with other data. No score of the second round existed yet. |
+| 2026-12-24 | The 13 fits of stage 1 that hadn't started yet may run from a list, `embedding/queue-stage-1.toml` (SHA-256 `b82f6cc971e7894ce382bc28d22314a7372073df94cfc530359365191d5f53c8`). The rules for such a queue are written down in section 5. Recipes, seeds, order, code and data stay the same. | On the first day of stage 1, the connection to the training machine broke, and the card was idle for hours. No recipe of the second round had a score, and stage 1 fits every recipe before it scores the first one. |
 | 2026-12-26 | Ties are defined (section 3). A second hash fixes the families, languages and targets of the validation set. | A review showed two counter-examples. In an exact tie, rounding gave the new recipe an interval above zero. With other families, the same questions got another interval, and no check noticed. All 17 fits of stage 1 were done, and their top ten results were waiting for grades. Known were the training losses, the times and the number of ungraded results of each recipe. No recipe of the second round had a score. |
 | 2026-12-26 | The report gets the scores with the final grades, the sources of the gain, and a list of what wasn't tested (section 7). Undecided results are counted for vector search and for the fusion. | The questions of a strict reviewer. All of this is descriptive and decides nothing. No recipe of the second round had a score. |
 | 2026-12-26 | Text only: the source for the range of the learning rate, and the hours of the dearest case (section 5). | The old text named no source, and left out the one case in which the budget is too small. No rule changed. |
