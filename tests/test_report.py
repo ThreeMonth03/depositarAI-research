@@ -444,6 +444,28 @@ class ReportTests(unittest.TestCase):
             ):
                 self.output()
 
-    def test_missing(self):
-        (self.root / "writers").unlink()
-        self.assertIn("not available: Test gain", self.output())
+    def test_an_input_that_was_not_given_leaves_its_table_out(self):
+        for option, table in (
+            ("--writers", "Test gain"),
+            ("--set", "Final grades"),
+        ):
+            at = self.argv.index(option)
+            del self.argv[at : at + 2]
+            with self.subTest(option):
+                self.assertIn(f"not available: {table}", self.output())
+
+    def test_a_wrong_path_stops_before_the_first_table(self):
+        wrong = str(self.root / SECRET)
+        for option, label in (
+            ("--journal", "--journal #4"),
+            ("--set", "--set"),
+            ("--writers", "--writers"),
+            ("--finals", "--finals"),
+        ):
+            with (
+                self.subTest(option),
+                redirect_stdout(io.StringIO()) as text,
+                self.assertRaisesRegex(SystemExit, f"^{label}: no such file$"),
+            ):
+                report.main([*self.argv, option, wrong])
+            self.assertEqual(text.getvalue(), "")
