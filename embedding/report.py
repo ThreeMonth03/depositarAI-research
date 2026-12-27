@@ -226,14 +226,26 @@ class Parser(argparse.ArgumentParser):
         raise SystemExit("invalid arguments")
 
 
-def main(argv=None):
+def arguments(argv):
     parser = Parser(description=__doc__)
     parser.add_argument("folder", type=Path)
     for option in ("finals", "set", "writers"):
         parser.add_argument("--" + option, type=Path)
     parser.add_argument("--journal", type=Path, action="append")
     args = parser.parse_args(argv)
+    given = {f"--{n}": getattr(args, n) for n in ("finals", "set", "writers")}
+    journals = enumerate(args.journal or (), 1)
+    given.update((f"--journal #{n}", path) for n, path in journals)
+    for name, path in {"LAB": args.folder, **given}.items():
+        # A table without its input is left out, so a wrong path must stop.
+        if path and not path.exists():
+            raise SystemExit(f"{name}: no such file")
     args.finals = args.finals or args.folder
+    return args
+
+
+def main(argv=None):
+    args = arguments(argv)
     spec = tomllib.loads(search.SPEC.read_text())
     plan = tomllib.loads(FINAL.read_text()) if FINAL.exists() else {}
     names = {*spec["recipes"], *spec["baselines"], "pilot", "finals", "bm25"}
@@ -268,7 +280,7 @@ def main(argv=None):
     totals = chain.from_iterable(counts(n, r) for n, r in results.items())
     header = "Score | Arm | List | Ungraded | Undecided"
     table("Ungraded results", header, totals)
-    replayed = stages <= results.keys()
+    replayed = args.set and stages <= results.keys()
     choices = replayed and replay(spec, results, rows, args.set)
     table("Final grades", "Stage | Kept | Final | Changed", choices)
     ready = args.set and args.writers and "test" in results
