@@ -300,8 +300,15 @@ class CorrectionTests(unittest.TestCase):
             np.testing.assert_allclose(holm(raw), expected)
 
     def test_a_group_spans_several_files(self):
+        arms = [
+            {"recipe": name, "seed": seed, "weights_sha256": f"{name}{seed}"}
+            for name, seed in (("base", 0), ("new", 1), ("new", 2))
+        ]
         final = {
+            "settings_sha256": "same",
             "search": {},
+            "test": {"sha256": {"questions": "test"}, "arm": arms},
+            "dev": {"sha256": {"questions": "dev"}},
             "results": {"test.json": "test", "dev.json": "dev"},
             "groups": {
                 "primary": {"test.json": [["base", "new"]]},
@@ -313,19 +320,31 @@ class CorrectionTests(unittest.TestCase):
         }
         values = {"n": 9, "families": 3, "delta": 0.1, "interval_95": [0, 1]}
 
+        def used(split, **changes):
+            files = {"settings": "same", "questions": split, **changes}
+            return {"split": split, "sha256": files}
+
         def write(name, *tests, **changes):
             result = {
                 "descriptive": False,
                 "final_sha256": sha256(program.FINAL),
-                "set": {"split": name.removesuffix(".json"), "sha256": {}},
+                "scorer_sha256": score.scorer_sha256(),
+                "set": used(name.removesuffix(".json")),
+                "arms": dict(enumerate(arms)),
                 "comparisons": [
                     {"a": "base", "b": b, "p": p, **values} for b, p in tests
                 ],
             }
             (folder / name).write_text(json.dumps({**result, **changes}))
+            line = {"state": "scored", "result_sha256": sha256(folder / name)}
+            with journal.open("a") as stream:
+                print(json.dumps(line), file=stream)
 
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
+            self.enterContext(patch.dict("os.environ", HOME=temporary))
+            journal = folder / program.JOURNALS / "set.jsonl"
+            journal.parent.mkdir()
             change = patch.object(program, "FINAL", folder / "final.toml")
             change.start()
             self.addCleanup(change.stop)
@@ -345,6 +364,11 @@ class CorrectionTests(unittest.TestCase):
                     ("baselines", "dev.json", "new", 0.06),
                 ],
             )
+            # Nobody can improve a value after the score.
+            made = (folder / "dev.json").read_text()
+            (folder / "dev.json").write_text(made.replace("0.04", "0.01"))
+            with self.assertRaisesRegex(ValueError, "don't have this dev"):
+                list(correct(final, folder))
             new = ("new", 0.04)
             for reason, tests, changes in (
                 ("listed", [], {}),
@@ -353,6 +377,10 @@ class CorrectionTests(unittest.TestCase):
                 ("for the set dev", [new], {"descriptive": True}),
                 ("for the set dev", [new], {"set": {"split": "test"}}),
                 ("another final.toml", [new], {"final_sha256": "0"}),
+                ("another scorer", [new], {"scorer_sha256": "0"}),
+                ("input files", [new], {"set": used("dev", questions="0")}),
+                ("models and seeds", [new], {"arms": {0: arms[0]}}),
+                ("models", [new], {"arms": dict(enumerate(arms[:2] * 2))}),
             ):
                 write("dev.json", *tests, **changes)
                 with (
@@ -372,9 +400,8 @@ class CorrectionTests(unittest.TestCase):
             write("dev.json", ("new", None))
             *_, last = correct(final, folder)
             self.assertEqual((last["p"], last["p_holm"]), (None, 1))
-            other = {"split": "dev", "sha256": {"qrels": "0"}}
             final["results"]["again.json"] = "dev"
-            write("again.json", set=other)
+            write("again.json", set=used("dev", qrels="0"), arms={})
             with self.assertRaisesRegex(ValueError, "other grades"):
                 list(correct(final, folder))
             del final["results"]["again.json"]

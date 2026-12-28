@@ -19,6 +19,7 @@ METRIC = "ndcg_at_10"
 ERRORS = (ValueError, LookupError, TypeError, OSError, AttributeError)
 ERRORS += (EOFError, OverflowError, search.Stop)
 STATES = {"started", "failed", "fitted", "done"}
+EVENTS = {"started", "repaired", "ranked", "scoring", "scored"}
 OMITTED = {"omitted: no time", "failed: seed missing"}
 OUTPUTS = "test dev dev-fp32 public stage-5".split()
 
@@ -75,7 +76,7 @@ def openings(paths, spec):
         split = spec["splits"][path.stem]
         checked(split, ("dev", "validation", "test", "public"))
         for event in jsonl(path):
-            state = checked(event["state"], ("started", "scored"))
+            state = checked(event["state"], EVENTS)
             time = datetime.fromisoformat(event["time"]).isoformat()
             kind = "opening" if event["final_sha256"] == known else "rehearsal"
             file = checked(Path(event["output"]).name, files)

@@ -98,7 +98,7 @@ class DrawTests(unittest.TestCase):
         rules = text.split("**Ties:**")[1].split("The test set is scored")[0]
         self.assertIn(f"tolerance of {TIE_TOLERANCE:g}", rules)
         self.assertIn("recipe order in `embedding/round2.toml`", rules)
-        self.assertIn("Only the search fixes the number of threads", rules)
+        self.assertIn("Only the search and the final run fix", rules)
         self.assertIn("Local scoring inherits the thread settings", rules)
         note = text.split("| 2026-12-26 |")[-1]
         self.assertIn("No recipe of the second round had a score.", note)
@@ -404,6 +404,14 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(
             sha256(search.REPO / grading["guide"]), grading["guide_sha256"]
         )
+
+    def test_the_scoring_code_is_the_registered_one(self):
+        """With other code, the scores of the search wouldn't count any more.
+
+        The protocol says what a change needs before the test set is opened.
+        """
+        protocol = search.REPO / "docs" / "PROTOCOL.md"
+        self.assertIn(score.scorer_sha256(), protocol.read_text())
 
     def test_settings_are_complete_and_stay_fixed(self):
         lab = TableLab(self.spec, self.folder, likes_high_rates)

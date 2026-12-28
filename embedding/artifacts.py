@@ -48,9 +48,20 @@ def write_jsonl(path, rows):
                 print(json.dumps(row, ensure_ascii=False), file=stream)
             stream.flush()
             os.fchmod(stream.fileno(), 0o600)
+            os.fsync(stream.fileno())
         os.replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
+
+
+def sync(path):
+    """Put a file or a folder on the disk, and then its name in the parent."""
+    for place in (path, path.parent):
+        descriptor = os.open(place, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
 
 
 def sha256(path):
