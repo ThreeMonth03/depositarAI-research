@@ -860,6 +860,16 @@ class ProgramTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Git checkout"):
             self.run_score()
 
+    def test_names_what_others_can_read(self):
+        inner = self.folder / "inner"
+        inner.mkdir()
+        inner.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "inner must .* mode 700"):
+            private_directory(inner)
+        (self.folder / "questions.json").chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "questions.json .* mode 600"):
+            self.run_score()
+
     def test_refuses_a_dataset_without_text(self):
         self.corpus["datasets"][0]["chunks"] = []
         self.write("corpus.json", self.corpus)

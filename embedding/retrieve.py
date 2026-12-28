@@ -32,7 +32,10 @@ def wait_for_cpu_window():
 def verify_host(device):
     if device == "cpu":
         if {name for _, name in socket.if_nameindex()} != {"lo"}:
-            raise ValueError("run CPU embedding in a loopback-only namespace")
+            raise ValueError(
+                "run CPU embedding without a network, in a loopback-only "
+                "namespace. README.md has the command with unshare"
+            )
         if os.nice(0) != 19 or len(os.sched_getaffinity(0)) > 8:
             raise ValueError(
                 "run CPU embedding at nice 19 with at most 8 CPUs"
@@ -53,6 +56,7 @@ class LlamaEncoder:
             urllib.request.ProxyHandler({})
         )
         self.url = f"http://localhost:{args.port}/"
+        self.log = log.name
         self.process = subprocess.Popen(
             llama_command(args),
             stdout=log,
@@ -74,7 +78,7 @@ class LlamaEncoder:
                     return
             except URLError:
                 time.sleep(0.5)
-        raise RuntimeError("local embedding server did not become ready")
+        raise RuntimeError(f"the server didn't start. See {self.log}")
 
     def request(self, path, payload=None):
         request = urllib.request.Request(

@@ -20,7 +20,7 @@ def settings():
 def private_directory(path):
     path = path.expanduser().absolute()
     if path.resolve() != path or path.stat().st_mode & 0o777 != 0o700:
-        raise ValueError("use a private, non-symlink directory")
+        raise ValueError(f"{path} must be a non-symlink folder, mode 700")
     if any((folder / ".git").exists() for folder in (path, *path.parents)):
         raise ValueError("use a directory outside of a Git checkout")
     return path
@@ -29,7 +29,7 @@ def private_directory(path):
 def private_file(path):
     mode = path.lstat().st_mode
     if not stat.S_ISREG(mode) or mode & 0o777 != 0o600:
-        raise ValueError("expected a mode-0600 regular file")
+        raise ValueError(f"{path} must be a regular file with mode 600")
     return path
 
 
