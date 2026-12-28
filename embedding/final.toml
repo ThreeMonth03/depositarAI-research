@@ -1,0 +1,166 @@
+
+settings_sha256 = "04e65a7adc9ceddabd36930b27200c08ee5ba3ffbc93dca9dbd9b00f64e389b0"
+
+[search]
+"stage-1.json" = "bdc7305877b974b9c388dac2a32cbcb3155fca9dd1d1aafd546ae7613d042292"
+"stage-2.json" = "5f1b8a7743d39a9c5a3ab3c172017604b0bbb4763f2f4bf5c220fe8737c1a1c7"
+"stage-3.json" = "dbcff7823ccbb6a772ba242c7fed233fc4a55641175466c04e76e1a6b2ff9020"
+"projection-86f151016547.json" = "adb698a5553fffd2bcf9b16be39f04a6d7eaf63282c8f2f0b01d84135cf5f9dd"
+"stage-5.json" = "d0603e6a89cee392e9a4226be28bb79d3c7b3edf5580fd0b555af2a73bcc1649"
+
+[product]
+recipe = "r07"
+seed = 1
+
+[test.sha256]
+questions = "813ebfd2f21b1bdfd7ac00c21ad7084ee8f745aef1f5123d6b051f36256b9a1a"
+corpus = "7a54d8d02e2038f8caf907511f98bdbaac5d8e55951c4d3be47dcf4ca8710e28"
+metadata = "ca9c1679c5c2dfe8d4be1cfb6eab8dc3bf3134fc1d0d5fbc998610a3823c6849"
+
+[dev.sha256]
+questions = "0f6d47c86b7c339cf74e97f572cc09b1ce5c3b917716d408fed91ed3a8421a59"
+corpus = "7a54d8d02e2038f8caf907511f98bdbaac5d8e55951c4d3be47dcf4ca8710e28"
+metadata = "ca9c1679c5c2dfe8d4be1cfb6eab8dc3bf3134fc1d0d5fbc998610a3823c6849"
+
+[public.sha256]
+questions = "a58c1b52f9cb767727b0e76b33c7c5bf240bdeb40f0ba57f4b24ce6ef5cded81"
+qrels = "ef9e6d6cfaa504cdbc74d1a657ccf22dea634ccaf6c9e03e6e6083e6fa5c430e"
+corpus = "4e5a46aa20d9898899ea876445f63b91032989b590c2ad5db7724405e3667024"
+metadata = "44f7fe77322ce8ffcd3c1617b18a1a732e46990d977c613cdb9cc1c3cd53fd41"
+
+[[test.arm]]
+recipe = "base"
+seed = 0
+format = "q8_0"
+weights_sha256 = "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+checkpoint_sha256 = "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+
+[[test.arm]]
+recipe = "c1"
+seed = 0
+format = "q8_0"
+weights_sha256 = "6d0616c670b26201d9657267222a52a4abb09bad03f2c83d7e1ee080b84431f9"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+checkpoint_sha256 = "ef147044a9e14ba906f2fd21e09860b5edce469825f3adc9b545474565d6b1bc"
+
+[[test.arm]]
+recipe = "c2"
+seed = 1
+format = "q8_0"
+weights_sha256 = "3303a507c405c2585714619cb3e5345866a4c749bf2f3fe43d3a9de4907c915c"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+checkpoint_sha256 = "38cfbe9e65f0b58fd6929e8e46faa24d99f3d04c67adfc48c8b1a235f879aaae"
+
+[[test.arm]]
+recipe = "c2"
+seed = 2
+format = "q8_0"
+weights_sha256 = "73239c74ed4c70e3539006b53c205b17b00fe96f7174679ba8463db526869927"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+checkpoint_sha256 = "4069686e241d2385702a4a5cc48db655d3e4bbc3179b151a91db312ed8779be6"
+
+[[test.arm]]
+recipe = "c2"
+seed = 3
+format = "q8_0"
+weights_sha256 = "0277d10a7c0f17e90a3ef72f5e0a30c3812dea9fe4314566b7a3f2f0c7fef507"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+checkpoint_sha256 = "0cb64a31145d9d4d5a42fb159d428b665adff6fabec78b95b8c0ba0bfd541c19"
+
+[[test.arm]]
+recipe = "r07"
+seed = 1
+format = "q8_0"
+weights_sha256 = "d51c79a0e32f58095881afd489082442454f341e5a79dd8d0cd6c29f5ad32b55"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+checkpoint_sha256 = "e38b464a8f02c92a9c8ba396fa45bf4a602561464735856a866033481c0279be"
+
+[[test.arm]]
+recipe = "r07"
+seed = 2
+format = "q8_0"
+weights_sha256 = "06f243d1d1580b50650046c899ba9b4d1d77f0e65b90e399b5c10a6bee11b69c"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+checkpoint_sha256 = "eae23d9baaa7ea36704628771d448493068fd532b05abd2f34900515a331d37c"
+
+[[test.arm]]
+recipe = "r07"
+seed = 3
+format = "q8_0"
+weights_sha256 = "d42d1d5ac346d6a82d746852857b2e71a6d83ad80093c25ab7c6d3912458e1d3"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+checkpoint_sha256 = "46b4d8dc008bdfbf5ac3a5147bc705e3809a12512a962301cf19c1f7c1343fb4"
+
+[[dev-fp32.arm]]
+recipe = "similar"
+seed = 0
+format = "fp32"
+weights_sha256 = "90933b6826b61afd9331e0ebe3c0598b421a32eda5fb301a114fe36f306cb51a"
+vocabulary_sha256 = "6852f8d561078cc0cebe70ca03c5bfdd0d60a45f9d2e0e1e4cc05b68e9ec329e"
+query_prompt = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: {query}"
+document_prompt = "{title}\n{text}"
+
+[[dev-fp32.arm]]
+recipe = "larger"
+seed = 0
+format = "fp32"
+weights_sha256 = "f959c3b04e66b42de280bfb97c140cb7e0bfe25e3ecb0b4464c68a8436b2d04f"
+vocabulary_sha256 = "797410dfb649a5b9ba92bc4fef7dbf4022d00e73de6867c4ac199a8846439421"
+query_prompt = "query: {query}"
+document_prompt = "passage: {title}\n{text}"
+
+[[dev-fp32.arm]]
+recipe = "base"
+seed = 0
+format = "fp32"
+weights_sha256 = "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+
+[[dev-fp32.arm]]
+recipe = "r07"
+seed = 1
+format = "fp32"
+weights_sha256 = "e38b464a8f02c92a9c8ba396fa45bf4a602561464735856a866033481c0279be"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+
+[[dev-fp32.arm]]
+recipe = "r07"
+seed = 2
+format = "fp32"
+weights_sha256 = "eae23d9baaa7ea36704628771d448493068fd532b05abd2f34900515a331d37c"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+
+[[dev-fp32.arm]]
+recipe = "r07"
+seed = 3
+format = "fp32"
+weights_sha256 = "46b4d8dc008bdfbf5ac3a5147bc705e3809a12512a962301cf19c1f7c1343fb4"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+
+[[dev-fp32.arm]]
+recipe = "projection"
+seed = 0
+format = "fp32"
+weights_sha256 = "536892a8164a3aff416a8834c18a5e08c5a7945874986c497bfe89c18d810b94"
+vocabulary_sha256 = "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+
+[results]
+"test.json" = "test"
+"dev.json" = "dev"
+"dev-fp32.json" = "dev"
+"public.json" = "public"
+"stage-5.json" = "validation"
+
+[groups.primary]
+"test.json" = [["base", "r07"]]
+
+[groups.baselines]
+"test.json" = [["bm25", "r07"], ["c1", "r07"], ["c2", "r07"]]
+"dev.json" = [["base", "r07"], ["bm25", "r07"], ["c1", "r07"], ["c2", "r07"]]
+"dev-fp32.json" = [["similar", "r07"], ["larger", "r07"], ["projection", "r07"]]
+"public.json" = [["base", "r07"]]
+
+[groups.ablations]
+"stage-5.json" = [["arm-r", "ours-cut"], ["r07", "other-negatives"], ["r07", "people-only"], ["r07", "192-tokens"]]
+
