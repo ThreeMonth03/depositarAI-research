@@ -86,7 +86,8 @@ From a training set to a score, the steps are:
 | `embedding.train` | Trains on pairs of a query and a document. A recipe file sets everything that can vary. |
 | `embedding.inputs` | Writes the texts of a catalog and a question set, with the prompts of the product or of another model |
 | `embedding.encode` | Turns texts into vectors with a full-precision model |
-| `embedding.export`, `embedding.retrieve` | Convert a model to 8 bits as in the product, and make its vectors |
+| `embedding.export`, `embedding.retrieve` | Write a model as a GGUF file with 32 bits, which `llama-quantize` turns into the 8 bits of the product, and make its vectors |
+| `embedding.product_file` | Gives the 8-bit file of a model the languages, tags and chat template of the product's own file. The tensors stay byte for byte. |
 | `embedding.score` | Scores any number of models on one question set, alone and together with BM25 |
 | `embedding.holm` | Corrects the p-values of all comparisons in the report |
 | `embedding.search` | Runs the whole recipe search of the [protocol](docs/PROTOCOL.md): it starts the fits on the training machine, scores them and keeps one table of all runs. [`round2.toml`](embedding/round2.toml) has all settings. |
@@ -127,6 +128,71 @@ rankings that the judges need. With `--allow-ungraded`, it counts such results a
 and marks the output as descriptive. All these files stay private, outside of the
 checkout.
 
+### Repeat a training and the public check
+
+These commands train the recipe r07 and score it on public data. They need no account and
+no private file. `ROOT` and `PRODUCT` are the folders of the
+[data card](embedding/bv5/DATA_CARD.md#rebuild-and-maintenance), and its commands come
+first. The other names in capitals are folders outside of the checkout. The programs refuse
+a folder without mode 700 and a file without mode 600, also after a copy to another
+machine.
+
+```sh
+umask 077
+mkdir RUN PUBLIC VECTORS VECTORS8
+# 1.5 GB. The training compares the hash with embedding/arm_b.toml.
+uv run --group train hf download google/embeddinggemma-2 --local-dir BASE \
+  --revision f9972ac22e696a105c482202646979e33e4b5a1e
+# 70 minutes on a GTX 1080 Ti. Each epoch leaves a file of 1.1 GB.
+uv run --group train python -B -m embedding.train \
+  ROOT/ours.jsonl BASE RUN --config r07.toml
+PYTHONPATH=PRODUCT:. uv run --group train --group data \
+  python -B -m embedding.public_check ROOT PUBLIC
+uv run --group train python -B -m embedding.inputs \
+  PUBLIC/corpus.json PUBLIC/questions.json PUBLIC
+for texts in documents queries; do
+  uv run --group train python -B -m embedding.encode PUBLIC/$texts.json \
+    BASE/model.safetensors BASE VECTORS/base-$texts.npy --device cuda
+  uv run --group train python -B -m embedding.encode PUBLIC/$texts.json \
+    RUN/epoch-2.safetensors BASE VECTORS/r07-$texts.npy --device cuda
+done
+uv run --group train python -B -m embedding.score arms.toml score.json
+```
+
+`r07.toml` is the recipe file of the
+[model card](embedding/bv5/MODEL_CARD.md#training-recipe-and-hyperparameters). Its numbers come
+from `[data]`, `[fixed]` and `[recipes]` in [`round2.toml`](embedding/round2.toml).
+
+In `arms.toml`, `[set]` names the four files `questions.json`, `qrels.txt`, `corpus.json`
+and `metadata.json` in `PUBLIC`, with `comparisons = [["base", "r07"]]`. Two `[[arm]]`
+parts, `base` and `r07`, name the vectors as in the example above.
+
+**Expected.** On a GTX 1080 Ti with the packages of `uv.lock`, `epoch-2.safetensors` has the
+`checkpoint_sha256` that [`final.toml`](embedding/final.toml) gives for r07 with seed 1. Its
+nDCG@10 × 100 is 50.81, and that of the base is 42.23. Another card can give other bytes and
+other scores. The three seeds of the study lie between 48.79 and 51.43 in 8 bits.
+
+**In 8 bits,** as in the reports, this also needs three archives of
+[llama.cpp](https://github.com/ggml-org/llama.cpp): the source at the commit `converter` in
+`round2.toml`, and the two files of the release `b12532` that `round2.toml` names.
+[`embedding-final.sh`](scripts/embedding-final.sh) has the commands for the conversion and
+for the documents. The questions are encoded one by one on a CPU, without a network:
+
+```sh
+uv sync --group cpu
+unshare --map-root-user --net sh -c 'ip link set lo up && exec "$@"' sh \
+  nice -n 19 taskset -c 0-3 .venv/bin/python -B -m embedding.retrieve cpu \
+  PUBLIC/queries.json model.gguf BASE/tokenizer.json VECTORS8/r07-queries.npy \
+  --batch 1 --port 38868 --server LLAMA/llama-server
+```
+
+The 8-bit vectors of both models go to `VECTORS8`, and a second `arms.toml` names them.
+
+- Ubuntu 24.04 refuses `unshare` without root. There, `embedding.retrieve gpu` with
+  `--batch 1` is close: the base model gets 42.58 instead of 42.27.
+- The released `llama-server` needs a `libstdc++` with `GLIBCXX_3.4.30`, which RHEL 9 doesn't
+  have. A build from the source of the same release gives 42.27, too.
+
 Two files say what a run must be:
 
 - `embedding/round2.toml` has all settings, and the split of each question set.
@@ -160,7 +226,7 @@ Nobody outside can repeat the first round today:
 - **Weights.** They aren't published. The reports give their SHA-256.
 
 The second round solves the first point: its training set can be built and its training
-repeated from public files. An independent repetition is still open. Its questions,
+repeated from public files, and somebody who hadn't written the code has done so. Its questions,
 grades and weights stay private, too. The
 [report](reports/embedding-second-round.md#how-to-repeat-it) has the steps.
 

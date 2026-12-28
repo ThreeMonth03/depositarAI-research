@@ -284,7 +284,9 @@ documents of the batch as wrong answers. The optimizer is
 - **The size of the test set** was chosen by a simulation. With 300 questions, the chance to
   find a true gain of 3 points is 48%, and for 5 points it is 84%.
 - **Every result in every top ten had a grade or was marked as undecided before a score was
-  made.** The scoring program refuses to work otherwise.
+  made.** The scoring program refuses to work otherwise. Before each score, the keeper
+  also compared the grades with the answers of the judges, 10,105 pairs of the test set and 1,771
+  of dev, and found no difference.
 
 | Pool of stage 4 | New pairs | Different first votes | Kappa | Undecided |
 | --- | ---: | ---: | ---: | ---: |
@@ -434,18 +436,23 @@ The base model is, too.
 
    `BASE` is the folder of the base model. `OUTPUT` is an empty folder outside of the checkout
    that only you can read (mode 700).
-3. Make the public check with `embedding.public_check`, encode it with `embedding.encode`, and
-   score it with `embedding.score`. The [README](../README.md#run-a-step) has the file that the
-   last program reads. These steps use full precision. The published 50.53 of r07 and 42.27 of the
-   base are from 8-bit files, so expect values near them, not the same.
+3. Make the public check, encode it and score it. The
+   [README](../README.md#repeat-a-training-and-the-public-check) has the commands, and says what
+   the 8-bit files need. The published 50.53 of r07 and 42.27 of the base are from 8-bit files. In
+   full precision, seed 1 gets 50.81 and the base 42.23.
 
 **What nobody outside can do.** The validation, dev and test questions and their grades stay
 private, because published questions could end up in training data. The weights of r07 aren't
-published either. `embedding/final.toml` has their SHA-256.
+published either, but the training gives them again. `embedding/final.toml` has their SHA-256.
 
-**What nobody has done yet.** Two machines built the same training file. But no agent that
-didn't write the code has repeated a training from the README alone, as section 8 of the protocol
-asks. So an independent repetition is still open.
+**Repeated once.** On 2026-12-28, an AI agent that hadn't written the code repeated seed 1 from a
+fresh clone, as section 8 of the protocol asks. It got the published bytes of the training file, of
+the weights and of their 8-bit file, and the same score of the public check, 51.35. A new export of
+the 8-bit base has another hash and the same score.
+
+- It used the card on which the study was trained. Nobody has tried another card.
+- The README alone didn't lead there. For the recipe file and for the 8-bit files, the agent had to
+  read the code. The commands stand in the README now.
 
 **How the numbers here were made.** The keeper of the questions ran the programs of the
 [last stage](../docs/FINAL.md) at commit `0fe358d`: `embedding.report` for the runs, scores,
