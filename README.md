@@ -12,7 +12,7 @@ ranking rules, and comparisons of ready-made models.
 
 | Study | Result | Where to read |
 | --- | --- | --- |
-| Embedding model, second round | Open. The protocol is fixed before the first new training run. | [#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26), [protocol](docs/PROTOCOL.md) |
+| Embedding model, second round | Finished. The fine-tuned model r07 ranks better than the base model on 299 sealed questions, by 4.14 points of nDCG@10 (95% interval 1.84 to 6.38) in the search by vectors. No person has graded these questions. For the 48 English ones, the lead is close to zero. The product still uses the base model. [Product issue #698](https://github.com/ThreeMonth03/depositarAI/issues/698) decides about r07 with a comparison of the whole search. | [Report](reports/embedding-second-round.md), [tables](reports/embedding-second-round-tables.md), [model card](embedding/bv5/MODEL_CARD.md), [data card](embedding/bv5/DATA_CARD.md), [protocol](docs/PROTOCOL.md) |
 | Embedding model, first round | The fine-tuned models rank better than the base model on our development questions. The product still uses the base model. The reports say what this result can't show. | [C1](reports/c1-evaluation.md), [C2-chunk](reports/embedding-c2-chunk.md), [data card](embedding/DATA_CARD.md), [model card](embedding/MODEL_CARD.md) |
 | Scope classifier for the first question of a conversation | Finished. The product uses this model since [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861). | [Report](reports/scopeft.md), [model card](scopeft/MODEL_CARD.md), [data card](scopeft/DATA_CARD.md) |
 | Small scope classifier | Stopped. The small models missed the targets. | [Report](reports/scope12.md) |
@@ -131,10 +131,9 @@ Two files say what a run must be:
 
 - `embedding/round2.toml` has all settings, and the split of each question set.
   `embedding.inputs` prints the hash that stands there for a set.
-- `embedding/final.toml` doesn't exist yet. After the search, `embedding.finals build`
-  prints it, with every model and comparison of the report. Only `embedding.finals run`
-  can score the test set, and it does so once. [The last stage, step by
-  step](docs/FINAL.md) has the commands.
+- `embedding/final.toml` has every model and comparison of the report. After the search,
+  `embedding.finals build` printed it. Only `embedding.finals run` could score the test
+  set, and it did so once. [The last stage, step by step](docs/FINAL.md) has the commands.
 
 Three more programs belong to the grading and to the report:
 
@@ -160,8 +159,10 @@ Nobody outside can repeat the first round today:
   up in training data. A score would then mean nothing.
 - **Weights.** They aren't published. The reports give their SHA-256.
 
-The second round has to solve the first point. See
-[#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26).
+The second round solves the first point: its training set can be built and its training
+repeated from public files. An independent repetition is still open. Its questions,
+grades and weights stay private, too. The
+[report](reports/embedding-second-round.md#how-to-repeat-it) has the steps.
 
 ## Rules
 
