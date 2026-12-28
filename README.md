@@ -135,11 +135,11 @@ no private file. `ROOT` and `PRODUCT` are the folders of the
 [data card](embedding/bv5/DATA_CARD.md#rebuild-and-maintenance), and its commands come
 first. The other names in capitals are folders outside of the checkout. The programs refuse
 a folder without mode 700 and a file without mode 600, also after a copy to another
-machine.
+machine. Plan about 20 GB for all of them.
 
 ```sh
 umask 077
-mkdir RUN PUBLIC VECTORS VECTORS8
+mkdir RUN PUBLIC VECTORS SCORES
 # 1.5 GB. The training compares the hash with embedding/arm_b.toml.
 uv run --group train hf download google/embeddinggemma-2 --local-dir BASE \
   --revision f9972ac22e696a105c482202646979e33e4b5a1e
@@ -156,42 +156,87 @@ for texts in documents queries; do
   uv run --group train python -B -m embedding.encode PUBLIC/$texts.json \
     RUN/epoch-2.safetensors BASE VECTORS/r07-$texts.npy --device cuda
 done
-uv run --group train python -B -m embedding.score arms.toml score.json
+uv run --group train python -B -m embedding.score SCORES/arms.toml SCORES/score.json
 ```
 
 `r07.toml` is the recipe file of the
 [model card](embedding/bv5/MODEL_CARD.md#training-recipe-and-hyperparameters). Its numbers come
 from `[data]`, `[fixed]` and `[recipes]` in [`round2.toml`](embedding/round2.toml).
 
-In `arms.toml`, `[set]` names the four files `questions.json`, `qrels.txt`, `corpus.json`
-and `metadata.json` in `PUBLIC`, with `comparisons = [["base", "r07"]]`. Two `[[arm]]`
-parts, `base` and `r07`, name the vectors as in the example above.
+Write `SCORES/arms.toml` before the last command. Its `[set]` names the four files
+`questions.json`, `qrels.txt`, `corpus.json` and `metadata.json` in `PUBLIC`, with
+`comparisons = [["base", "r07"]]`. Two `[[arm]]` parts, `base` and `r07`, name the vectors as in
+the example above. In `score.json`, the nDCG@10 is `arms.r07.vector.ndcg_at_10.mean`. PyTorch may
+print that a memory allocation failed. It then frees memory and goes on.
 
 **Expected.** On a GTX 1080 Ti with the packages of `uv.lock`, `epoch-2.safetensors` has the
 `checkpoint_sha256` that [`final.toml`](embedding/final.toml) gives for r07 with seed 1. Its
 nDCG@10 × 100 is 50.81, and that of the base is 42.23. Another card can give other bytes and
 other scores. The three seeds of the study lie between 48.79 and 51.43 in 8 bits.
 
-**In 8 bits,** as in the reports, this also needs three archives of
-[llama.cpp](https://github.com/ggml-org/llama.cpp): the source at the commit `converter` in
-`round2.toml`, and the two files of the release `b12532` that `round2.toml` names.
-[`embedding-final.sh`](scripts/embedding-final.sh) has the commands for the conversion and
-for the documents. The questions are encoded one by one on a CPU, without a network:
+**In 8 bits,** as in the reports, this also needs the 8-bit file of the base and three archives of
+[llama.cpp](https://github.com/ggml-org/llama.cpp). `round2.toml` has the SHA-256 of the
+archives, and the [model card](embedding/bv5/MODEL_CARD.md#base-model-and-licence) that of the
+base. `CHECKOUT` is this repository. All names in capitals must be absolute paths here:
+
+```sh
+mkdir ARCHIVES EIGHT MADE LLAMA
+fetch() { curl -fL --output-dir ARCHIVES -o "$1" "$2"; }
+fetch base.gguf https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf
+fetch source.tar.gz https://github.com/ggml-org/llama.cpp/archive/d270642232e6a6c92a5d4522a163b95efd842b1a.tar.gz
+release=https://github.com/ggml-org/llama.cpp/releases/download/b12532
+fetch cuda.tar.gz $release/llama-b12532-bin-ubuntu-cuda-12.8-x64.tar.gz
+fetch cpu.tar.gz $release/llama-b12532-bin-ubuntu-x64.tar.gz
+tar -xf ARCHIVES/cpu.tar.gz -C LLAMA --strip-components 1
+uv sync --group train
+cp PUBLIC/documents.json EIGHT
+cat > EIGHT/jobs.txt <<'END'
+base ARCHIVES/base.gguf documents
+r07 RUN/epoch-2.safetensors documents
+END
+# It makes the 8-bit file of r07, and encodes the documents on the graphics card.
+(cd EIGHT && bash CHECKOUT/scripts/embedding-final.sh CHECKOUT MADE \
+  CHECKOUT/.venv/bin/python BASE ARCHIVES/source.tar.gz ARCHIVES/cuda.tar.gz \
+  embeddinggemma-2-depositar)
+```
+
+`EIGHT/r07/model.gguf` then has the SHA-256 "8 bits, as scored" of the model card. The questions
+are encoded one by one on a CPU, without a network:
 
 ```sh
 uv sync --group cpu
-unshare --map-root-user --net sh -c 'ip link set lo up && exec "$@"' sh \
-  nice -n 19 taskset -c 0-3 .venv/bin/python -B -m embedding.retrieve cpu \
-  PUBLIC/queries.json model.gguf BASE/tokenizer.json VECTORS8/r07-queries.npy \
-  --batch 1 --port 38868 --server LLAMA/llama-server
+ln -s ARCHIVES/base.gguf EIGHT/base/model.gguf
+for model in base r07; do
+  unshare --map-root-user --net sh -c 'ip link set lo up && exec "$@"' sh \
+    nice -n 19 taskset -c 0-3 .venv/bin/python -B -m embedding.retrieve cpu \
+    PUBLIC/queries.json EIGHT/$model/model.gguf BASE/tokenizer.json \
+    EIGHT/$model-queries.npy --batch 1 --port 38868 --server LLAMA/llama-server
+done
 ```
 
-The 8-bit vectors of both models go to `VECTORS8`, and a second `arms.toml` names them.
+A second file like `arms.toml` names the documents `EIGHT/base/documents.npy` and
+`EIGHT/r07/documents.npy`, and the two files with the questions. The base gets 42.27, and r07 gets
+51.35.
 
-- Ubuntu 24.04 refuses `unshare` without root. There, `embedding.retrieve gpu` with
-  `--batch 1` is close: the base model gets 42.58 instead of 42.27.
+- Ubuntu 24.04 refuses `unshare` without root. There, the graphics card can encode the questions,
+  too, and the scores are 42.58 and 51.24. This needs the packages and the server that made the
+  documents, and the CUDA libraries of PyTorch:
+
+  ```sh
+  uv sync --group train
+  LD_LIBRARY_PATH=$(find "$PWD/.venv" -path '*site-packages/nvidia/*' -name lib -type d -printf '%p:')
+  export LD_LIBRARY_PATH
+  for model in base r07; do
+    .venv/bin/python -B -m embedding.retrieve gpu PUBLIC/queries.json \
+      EIGHT/$model/model.gguf BASE/tokenizer.json EIGHT/$model-queries.npy \
+      --batch 1 --port 38868 --server EIGHT/llama/llama-server
+  done
+  ```
+
 - The released `llama-server` needs a `libstdc++` with `GLIBCXX_3.4.30`, which RHEL 9 doesn't
   have. A build from the source of the same release gives 42.27, too.
+- `embedding.product_file` makes the file for the product from the unpacked source of llama.cpp,
+  `EIGHT/r07/model.gguf` and `ARCHIVES/base.gguf`.
 
 Two files say what a run must be:
 

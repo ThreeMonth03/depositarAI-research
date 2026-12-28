@@ -33,10 +33,13 @@ The weights of r07 aren't published. These are the SHA-256 of the files:
 | r07, seed 3 | 8 bits, as scored | `d42d1d5ac346d6a82d746852857b2e71a6d83ad80093c25ab7c6d3912458e1d3` |
 
 Each 8-bit file comes from the checkpoint of its seed. The program `embedding.export` and
-`llama-quantize` from llama.cpp made the files that were scored. The file for the product has
-the same weights as that of seed 1. A small program that isn't in this repository copied the list of
-languages, the tags and the chat template of the model that runs today into it, and checked that all
-weights stayed the same. The study didn't score this file.
+`llama-quantize` from llama.cpp made the files that were scored. The 8-bit file of the base is
+the [public file of ggml-org](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/blob/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf).
+An own export of the base has another hash and the same score.
+
+The file for the product has the same weights as that of seed 1. `embedding.product_file` copies the
+languages, the tags and the chat template from the 8-bit file of the base, and checks that all
+weights stay the same. The study didn't score this file.
 
 ## Training recipe and hyperparameters
 
