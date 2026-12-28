@@ -1,5 +1,8 @@
 # C1 model card
 
+This is the model of the first round. The final model of the second round, r07, has
+[its own card](bv5/MODEL_CARD.md).
+
 ## Base model and licence
 
 C1 adapts Google DeepMind's 270M text encoder from

@@ -309,12 +309,35 @@ The search can't find a name that stands in a text without a label, such as an a
 citation. Links to a repository on GitHub and ORCID numbers stay, because they name the
 source of a work. Wikipedia texts name public persons.
 
+## What the study found out about the set
+
+The study trained with this set and with parts of it. The
+[report](../../reports/embedding-second-round.md) has the results, and
+[r07](MODEL_CARD.md) is the final model. These comparisons are about the data. Each has three
+trainings on both sides and the 195 validation questions. The values are nDCG@10 × 100, with 95%
+intervals. A lead counts as a gain if p is below 0.05 after a correction for several tests.
+
+| Question | Compared | Lead | Result |
+| --- | --- | ---: | --- |
+| Is the set better than ready-made question sets? | 8,038 pairs of each: 73.65 against 68.12 | +5.53 [3.12, 8.09] | Gain |
+| Do the 9,683 pairs with a title or tags help? | Only the 4,831 pairs from people, 74.59, against all pairs, 73.58 | +1.01 [−0.98, 2.89] | No clear difference |
+| Do the wrong documents help? | One for each query, 73.39, against none, 73.58 | −0.19 [−1.75, 1.36] | No clear difference |
+
+- "No clear difference" doesn't mean that there is none. The study can't tell the two sides apart.
+- In the first row, both sides have only pairs with a usable wrong document, but trained without
+  these documents. So the row compares two subsets, not two ways to choose wrong documents.
+- In the second row, the side with fewer pairs also had fewer steps.
+- The final model uses no wrong document of the set.
+- Exploratory: five recipes were trained with 5,000 pairs and with all 14,514, once each. All five
+  scored lower with all pairs, by 1.25 to 2.61 points. Four of them had been picked for a high
+  score with 5,000 pairs, so a part of the fall was to be expected.
+
 ## Known weaknesses
 
 - **Titles and tags are easy queries.** 67% of the queries are the title or the tags of
   their own document, and the title stands in the document too. Such pairs teach how records
   look and which words belong together. They don't show how people ask. No search log was
-  used.
+  used. The study found no sign that these pairs help.
 - **Queries across languages** are about general knowledge and have English documents, or
   they are names of articles and not questions. No English or Japanese *question* about a
   Chinese record is in the set. The effect of the article names wasn't measured.
@@ -336,8 +359,9 @@ source of a work. Wikipedia texts name public persons.
 
 ## Uses
 
-The set was made to fine-tune one embedding model for searching a dataset catalog. It
-isn't a benchmark: most queries are titles or tags, and nobody checked each pair.
+The set was made to fine-tune one embedding model for searching a dataset catalog, and
+[r07](MODEL_CARD.md) was trained with it. It isn't a benchmark: most queries are titles or
+tags, and nobody checked each pair.
 
 ## Rebuild and maintenance
 
