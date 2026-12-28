@@ -221,7 +221,7 @@ Nobody outside can repeat the first round today:
 - **Weights.** They aren't published. The reports give their SHA-256.
 
 The second round solves the first point: its training set can be built and its training
-repeated from public files. An independent repetition is still open. Its questions,
+repeated from public files, and somebody who hadn't written the code has done so. Its questions,
 grades and weights stay private, too. The
 [report](reports/embedding-second-round.md#how-to-repeat-it) has the steps.
 

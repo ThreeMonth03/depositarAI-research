@@ -25,7 +25,11 @@ DIMENSIONS = 768
 
 
 def wait_for_cpu_window():
+    told = False
     while (now := datetime.now(timezone.utc)).hour == 20 and now.minute < 45:
+        if not told:
+            print("waiting until 20:45 UTC, for the product's nightly work")
+            told = True
         time.sleep(15)
 
 
