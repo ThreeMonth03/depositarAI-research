@@ -19,7 +19,7 @@ METRIC = "ndcg_at_10"
 ERRORS = (ValueError, LookupError, TypeError, OSError, AttributeError)
 ERRORS += (EOFError, OverflowError, search.Stop)
 STATES = {"started", "failed", "fitted", "done"}
-EVENTS = {"started", "repaired", "ranked", "scored"}
+EVENTS = {"started", "repaired", "ranked", "scoring", "scored"}
 OMITTED = {"omitted: no time", "failed: seed missing"}
 OUTPUTS = "test dev dev-fp32 public stage-5".split()
 

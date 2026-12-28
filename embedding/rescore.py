@@ -76,7 +76,8 @@ def compare(name, old, new):
     scorers = [result.pop("scorer_sha256") for result in (old, new)]
     old, new = values(old), values(new)
     places = sorted(old.keys() | new.keys())
-    pairs = {place: [old.get(place), new.get(place)] for place in places}
+    # A null value isn't a missing value.
+    pairs = {p: [x.get(p, "absent") for x in (old, new)] for p in places}
     return {
         "score": name,
         "scorers": scorers,

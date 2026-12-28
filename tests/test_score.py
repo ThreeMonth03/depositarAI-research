@@ -336,9 +336,15 @@ class CorrectionTests(unittest.TestCase):
                 ],
             }
             (folder / name).write_text(json.dumps({**result, **changes}))
+            line = {"state": "scored", "result_sha256": sha256(folder / name)}
+            with journal.open("a") as stream:
+                print(json.dumps(line), file=stream)
 
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
+            self.enterContext(patch.dict("os.environ", HOME=temporary))
+            journal = folder / program.JOURNALS / "set.jsonl"
+            journal.parent.mkdir()
             change = patch.object(program, "FINAL", folder / "final.toml")
             change.start()
             self.addCleanup(change.stop)
@@ -358,6 +364,11 @@ class CorrectionTests(unittest.TestCase):
                     ("baselines", "dev.json", "new", 0.06),
                 ],
             )
+            # Nobody can improve a value after the score.
+            made = (folder / "dev.json").read_text()
+            (folder / "dev.json").write_text(made.replace("0.04", "0.01"))
+            with self.assertRaisesRegex(ValueError, "don't have this dev"):
+                list(correct(final, folder))
             new = ("new", 0.04)
             for reason, tests, changes in (
                 ("listed", [], {}),

@@ -53,6 +53,16 @@ def write_jsonl(path, rows):
         Path(temporary).unlink(missing_ok=True)
 
 
+def sync(path):
+    """Put a file or a folder on the disk, and then its name in the parent."""
+    for place in (path, path.parent):
+        descriptor = os.open(place, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+
+
 def sha256(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()

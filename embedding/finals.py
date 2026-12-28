@@ -18,8 +18,9 @@ models and comparisons final.toml plans for it. After a check of all files, it
 encodes the questions on this host, one by one and without network. The first
 call only writes the rankings and ends with status 3. After the grading, the
 same command scores exactly these rankings, or ends with status 3 again if a
-result has no grade. If the output exists, "run" only prints it. docs/FINAL.md
-has all steps. "run" needs Python of the group "cpu", and another private file:
+result has no grade. If there are new grades, "--grading" names the files that
+they come from. Once there is a score, "run" only prints it. docs/FINAL.md has
+all steps. "run" needs Python of the group "cpu", and another private file:
 
     models             # the folder from above
     python = [...]     # Python of the group "cpu", with nice 19 and its CPUs
@@ -29,9 +30,11 @@ has all steps. "run" needs Python of the group "cpu", and another private file:
     similar, larger    # only for dev-fp32.json
     [set]              # the set for embedding.score
 
-A journal in the home folder has a line for each start, each ranking and each
-score of a set. The scorer, final.toml and the output of a run stay the same
-from its first line on, and so does the commit, unless "--repaired" is given.
+A journal in the home folder has a line for each start of a run, for its
+rankings, for the files behind its score, and for the score. The scorer,
+final.toml and the output of a run stay the same from its first line on, and so
+does the commit, unless "--repaired" is given. If a run ended while it scored,
+the next one stops. With "--repaired" it scores the same files again.
 All else that "run" writes stands next to the output, in a folder with the hash
 of final.toml in its name. Deleting it removes every copy of a question. This
 program knows no path of the test set and can't decrypt it.
@@ -57,10 +60,12 @@ from embedding.artifacts import (
     jsonl,
     private_directory,
     sha256,
+    sync,
     write_jsonl,
 )
 from embedding.holm import (
     FINAL,
+    JOURNALS,
     load_result,
     load_results,
     planned,
@@ -77,10 +82,12 @@ from embedding.metrics import DEPTH, best
 from embedding.score import (
     UNGRADED,
     QuestionSet,
+    load_rankings,
     load_vectors,
     rank_all,
     score_set,
     scorer_sha256,
+    top_tens,
 )
 from embedding.search import (
     REFERENCE,
@@ -105,7 +112,6 @@ PUBLIC_FILES = {
     "corpus": "corpus.json",
     "metadata": "metadata.json",
 }
-JOURNALS = ".depositarai-research-journals"
 # CPU encoding refuses to start where it can reach a network.
 NO_NETWORK = (
     *("unshare", "--map-root-user", "--net", "sh", "-c"),
@@ -168,10 +174,7 @@ class Finals(Lab):
                 self.finalists.append((row, epoch, arm["weights_sha256"]))
             if arm["recipe"] == self.final:
                 scores[arm["seed"]] = arm["vector"]["ndcg_at_10"]["mean"]
-        # No measured score leaves the first seed of C2.
-        measured = [v for v in scores.values() if v is not None]
-        middle = median_low(measured) if measured else None
-        self.median_seed = next(s for s in scores if scores[s] == middle)
+        self.median_seed = median_seed(scores, spec["search"]["fit_seeds"])
         self.pairs = list(jsonl(Path(site["data"]["ours"])))
         # The projection sees the texts and the token limits of the recipes.
         limits = (spec["fixed"][f"{x}_tokens"] for x in ("query", "document"))
@@ -433,6 +436,20 @@ class Finals(Lab):
         return "\n".join(toml_table(*table) for table in tables)
 
 
+def median_seed(scores, seeds):
+    """Take the first seed tied with the median, or the first if none has one.
+
+    The order is that of round2.toml.
+    """
+    measured = [scores[s] for s in seeds if scores[s] is not None]
+    middle = median_low(measured) if measured else 0
+
+    def closeness(seed):
+        return None if scores[seed] is None else -abs(scores[seed] - middle)
+
+    return best(seeds, closeness)
+
+
 def check_seeds(name, arms, pairs, spec):
     """Each compared recipe needs each of its seeds, once.
 
@@ -536,6 +553,8 @@ def journal(identity):
     path = private_directory(folder) / f"{identity}.jsonl"
     with path.open("a+", encoding="utf-8") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
+        sync(path)
+        sync(folder)
         stream.seek(0)
 
         def write(**line):
@@ -549,45 +568,27 @@ def journal(identity):
 class Record:
     """The lines of one run in the journal of its question set."""
 
-    def __init__(self, lines, write, commit, **this):
+    def __init__(self, lines, write, commit, repaired, **this):
         self.write, self.this = write, {"commit": commit, **this}
         self.lines = [x for x in lines if this.items() <= x.items()]
-        self.alone = self.lines == lines
+        self.alone, self.repaired = self.lines == lines, repaired
 
     def last(self, state):
         found = [line for line in self.lines if line["state"] == state]
         return found[-1] if found else None
 
     def note(self, state, **more):
-        self.write(state=state, **self.this, **more)
+        line = {"state": state, **self.this, **more}
+        self.write(**line)
+        self.lines.append(line)
 
-    def start(self, repaired):
-        """Go on with the commit of the last start, or say that it changed."""
+    def start(self):
+        """Go on with the commit of the last start, or after a decision."""
         commits = [line["commit"] for line in self.lines]
         changed = commits and commits[-1] != self.this["commit"]
-        if changed and not repaired:
+        if changed and not self.repaired:
             raise Stop("another commit has started this run")
-        self.note("repaired" if changed else "started")
-
-
-def open_test(final, output, record):
-    """Let the test set wait until all other results of the report exist.
-
-    The journals must have their scores. So a new home folder, which has no
-    journal of the test set, can't open it a second time.
-    """
-    if not record.alone:
-        raise Stop("the test set was opened with another plan")
-    load_results(final, output.parent, without=(output.name,))
-    folder = Path.home() / JOURNALS
-    lines = [line for path in folder.glob("*.jsonl") for line in jsonl(path)]
-    known = {line.get("result_sha256") for line in lines}
-    for name in final["results"].keys() - final["search"].keys():
-        path = output.with_name(name)
-        if name != output.name and sha256(path) not in known:
-            raise Stop(f"the journals here don't have the score of {name}")
-    if record.last("scored") and not output.exists():
-        raise Stop("the test set was scored, but the result is gone")
+        self.note("repaired" if self.repaired else "started")
 
 
 def write_rankings(questions, made, path):
@@ -603,57 +604,114 @@ def write_rankings(questions, made, path):
     write_jsonl(path, rows)
 
 
-def score_ranked(questions, made, pairs, rankings, graded, output):
-    """Score the rankings that were graded, and no others.
+def grade_hashes(questions):
+    known = questions.summary["sha256"]
+    return {k: known[k] for k in ("qrels", "undecidable") if k in known}
 
-    The scorer ranks the catalog again. What it writes stays in a folder that
-    is deleted, unless its rankings are the graded ones, byte for byte.
+
+def without_grade(questions, rankings):
+    """Count the top-ten results and the targets that still need a grade."""
+    tens = top_tens(load_rankings(rankings, questions.keys).values())
+    rows = zip(tens, questions.questions, strict=True)
+    found = [ten | question["targets"] for ten, question in rows]
+    return sum(len(new) for new, _ in questions.without_grade(found))
+
+
+def note_inputs(questions, folder, record, grading):
+    """Write into the journal what will be scored, or stop if it's unclear."""
+    ranked, before = record.last("ranked"), record.last("scoring")
+    files = {
+        "rankings_sha256": ranked["rankings_sha256"],
+        "grades_sha256": grade_hashes(questions),
+        "grading_sha256": {str(path): sha256(path) for path in grading},
+    }
+    if files["grades_sha256"] != ranked["grades_sha256"] and not grading:
+        raise Stop("there are new grades: --grading must name their files")
+    if before and not record.repaired:
+        raise Stop(
+            f"the run that began to score at {before['time']} has no result: "
+            f"look at the end of the journal and at {folder}"
+        )
+    if before and not files.items() <= before.items():
+        raise Stop("the run that began to score had other files")
+    record.note("scoring", **files)
+
+
+def score_ranked(questions, made, pairs, folder, output, record, grading):
+    """Score the rankings that were graded, and no others, once.
+
+    The rankings are compared before the first metric is computed. The journal
+    has the hash of the score before the score gets its place.
     """
-    targets = [question["targets"] for question in questions.questions]
-    new = sum(len(new) for new, _ in questions.without_grade(targets))
-    if new:
-        print(json.dumps({"ungraded_targets": new}), file=sys.stderr)
-        return UNGRADED
-    with tempfile.TemporaryDirectory(dir=rankings.parent) as folder:
-        files = Path(folder, output.name), Path(folder, rankings.name)
+    rankings, staged = folder / "rankings.jsonl", folder / output.name
+    graded = record.last("ranked")["rankings_sha256"]
+    with tempfile.TemporaryDirectory(dir=folder) as temporary:
+        fresh = Path(temporary, rankings.name)
+        result = Path(temporary, output.name)
+        write_rankings(questions, made, fresh)
+        if not rankings.exists() or not (
+            graded == sha256(rankings) == sha256(fresh)
+        ):
+            raise Stop(f"{rankings} is gone, or these weren't graded")
+        if count := without_grade(questions, rankings):
+            print(json.dumps({"without_grade": count}), file=sys.stderr)
+            return UNGRADED
+        note_inputs(questions, folder, record, grading)
         final = sha256(FINAL)
-        code = score_set(questions, made, pairs, *files, final_sha256=final)
-        if not graded == sha256(rankings) == sha256(files[1]):
-            raise Stop("these aren't the rankings that were graded")
-        if not code:
-            files[0].replace(output)
-    return code
+        score_set(questions, made, pairs, result, fresh, final_sha256=final)
+        if sha256(fresh) != graded:
+            raise Stop("the scorer made other rankings")
+        if staged.exists() and sha256(staged) != sha256(result):
+            raise Stop(f"{staged} is another score of the same files")
+        result.replace(staged)
+    sync(staged)
+    record.note("scored", result_sha256=sha256(staged))
+    publish(staged, output, record)
+    return 0
 
 
-def advance(job, arms, pairs, questions, output, record):
+def publish(staged, output, record):
+    """Move the score to its place, if the journal has its hash."""
+    if staged.exists() and not output.exists():
+        staged.replace(output)
+        sync(output)
+    known = record.last("scored")["result_sha256"]
+    if not output.exists() or sha256(output) != known:
+        raise Stop(f"{output.name} is gone, or isn't the one in the journal")
+
+
+def advance(job, arms, pairs, questions, folder, *rest):
     """Rank the set in the first call, and score it in a later one."""
-    # Another final.toml is another run, with a folder of its own.
-    folder = output.with_name(f"{output.stem}-{sha256(FINAL)[:12]}")
     made = encode_all(job, arms, questions, folder)
+    _, record, _ = rest
+    if record.last("ranked"):
+        return score_ranked(questions, made, pairs, folder, *rest)
     rankings = folder / "rankings.jsonl"
-    if line := record.last("ranked"):
-        files = rankings, line["rankings_sha256"], output
-        return score_ranked(questions, made, pairs, *files)
     write_rankings(questions, made, rankings)
-    record.note("ranked", rankings_sha256=sha256(rankings))
+    sync(rankings)
+    sync(folder)
+    known = {"grades_sha256": grade_hashes(questions)}
+    record.note("ranked", rankings_sha256=sha256(rankings), **known)
     print("the rankings are ready: grade, then start again", file=sys.stderr)
     return UNGRADED
 
 
-def check_saved(final, output, record):
-    """Accept an old result only if the journal has it.
+def open_set(final, questions, output, record):
+    """Refuse a second plan, and a result that the journal doesn't have.
 
-    If a run ended just before its last line, the result gets this line now.
+    The test set also waits until the journals have all other results of the
+    report. So a new home folder, which has no journal, can't open it again.
     """
-    load_result(final, output)
-    scored = record.last("scored") or {"result_sha256": sha256(output)}
-    if not record.lines or scored["result_sha256"] != sha256(output):
-        raise Stop(f"{output.name} isn't the result in the journal")
-    return record.last("scored")
+    if questions.split == "test":
+        if not record.alone:
+            raise Stop("the test set was opened with another plan")
+        load_results(final, output.parent, without=(output.name,))
+    if output.exists() and not record.last("scored"):
+        raise Stop(f"the journal doesn't have this {output.name}")
 
 
-def run(job, output, repaired=False):
-    """Score one set as final.toml plans it, and the test set only once.
+def run(job, output, grading=(), repaired=False):
+    """Score one set as final.toml plans it, and only once.
 
     The first look at the test set fixes final.toml, the scorer and the output.
     """
@@ -666,20 +724,21 @@ def run(job, output, repaired=False):
         "scorer_sha256": scorer_sha256(),
         "output": str(output),
     }
+    # Another final.toml is another run, with a folder of its own.
+    folder = output.with_name(f"{output.stem}-{this['final_sha256'][:12]}")
     questions = QuestionSet(job["set"], REPO)
     arms, pairs = planned_run(final, questions, job, output)
     with journal(questions.identity) as (lines, write):
-        record = Record(lines, write, commit, **this)
-        if questions.split == "test":
-            open_test(final, output, record)
-        if not output.exists():
-            record.start(repaired)
-            code = advance(job, arms, pairs, questions, output, record)
-            if code:
+        record = Record(lines, write, commit, repaired, **this)
+        open_set(final, questions, output, record)
+        if record.last("scored"):
+            publish(folder / output.name, output, record)
+        else:
+            record.start()
+            rest = folder, output, record, grading
+            if code := advance(job, arms, pairs, questions, *rest):
                 return code
-            record.note("scored", result_sha256=sha256(output))
-        elif not check_saved(final, output, record):
-            record.note("scored", result_sha256=sha256(output))
+        load_result(final, output)
         print(output.read_text(encoding="utf-8"), end="")
     return 0
 
@@ -715,7 +774,14 @@ def main():
     score.add_argument(
         "--repaired",
         action="store_true",
-        help="go on with a new commit, as docs/FINAL.md allows it",
+        help="go on after a decision, as docs/FINAL.md allows it",
+    )
+    score.add_argument(
+        "--grading",
+        nargs="+",
+        type=Path,
+        default=[],
+        help="map.json of the pool and all answers of the judges",
     )
     args = parser.parse_args()
     try:
@@ -724,7 +790,8 @@ def main():
             # This must stand before the first import of numpy.
             os.environ["OPENBLAS_NUM_THREADS"] = "1"
             job = tomllib.loads(args.job.read_text(encoding="utf-8"))
-            return run(job, args.output.absolute(), args.repaired)
+            output = args.output.absolute()
+            return run(job, output, args.grading, args.repaired)
         spec = tomllib.loads(SPEC.read_text(encoding="utf-8"))
         site = tomllib.loads(args.site.read_text(encoding="utf-8"))
         build(spec, site, args.test_questions, args.dev_questions)

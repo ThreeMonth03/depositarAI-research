@@ -81,6 +81,8 @@ class RescoreTests(unittest.TestCase):
     def test_a_different_value_is_named(self):
         def change(result):
             del result["bm25"]["ungraded_skipped"]
+            # Here, the new score has the value null.
+            del result["final_sha256"]
             result["comparisons"][0]["interval_95"][1] = 7
 
         self.change("stage-2.json", change)
@@ -88,7 +90,11 @@ class RescoreTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(
             {place: old for place, (old, _) in found.items()},
-            {"bm25.ungraded_skipped": None, "comparisons.0.interval_95.1": 7},
+            {
+                "bm25.ungraded_skipped": "absent",
+                "comparisons.0.interval_95.1": 7,
+                "final_sha256": "absent",
+            },
         )
 
     def test_the_grades_of_a_stage_stay_its_own(self):

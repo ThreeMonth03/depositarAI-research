@@ -320,13 +320,15 @@ class ReportTests(unittest.TestCase):
                 finals.journal(identity) as (_, log),
             ):
                 for name in names:
-                    for state in ("started", "ranked", "repaired", "scored"):
-                        log(
-                            state=state,
-                            output=str(self.root / SECRET / name),
-                            final_sha256=digest,
-                            commit="abc",
-                        )
+                    run = {
+                        "output": str(self.root / SECRET / name),
+                        "final_sha256": digest,
+                        "commit": "abc",
+                    }
+                    for state in ("started", "ranked", "repaired", "scoring"):
+                        log(state=state, **run)
+                    result = sha256(self.test)
+                    log(state="scored", result_sha256=result, **run)
             path = self.root / finals.JOURNALS / f"{identity}.jsonl"
             self.argv.extend(["--journal", str(path)])
 
@@ -430,6 +432,11 @@ class ReportTests(unittest.TestCase):
     def test_projection_hash(self):
         self.produce(PROJECTION, [(PILOT, "base", 0)])
         with self.assertRaisesRegex(SystemExit, "invalid: .* score"):
+            self.output()
+
+    def test_a_score_that_no_journal_knows_is_refused(self):
+        self.test.write_text(self.test.read_text() + "\n")
+        with self.assertRaisesRegex(SystemExit, "invalid: test score"):
             self.output()
 
     def test_missing_scores_have_no_interval(self):
