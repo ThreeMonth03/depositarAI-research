@@ -12,7 +12,7 @@ gets a row under [Changes](PROTOCOL.md#changes) before the next step.
 | Coordinator | Merges the code and `final.toml`, starts the build, decides after a stop | The questions and the grades |
 | Keeper | Holds the questions, the grades, the key and the journals, and starts every other command | — |
 | Two judges, one Claude and one Codex | Grade the packets of a pool | The system, the rank, an older grade, the other judge |
-| Third judge | Grades the pairs on which the two differ | The same, and that they differ |
+| Third judges, a new session of Claude and one of Codex | Grade the pairs on which the two differ. Chance divides them | The same, and that they differ |
 
 ## Names on this page
 
@@ -55,8 +55,11 @@ $PY -B -m embedding.inputs PUBLIC/corpus.json PUBLIC/questions.json PUBLIC
 ```
 
 The first command compares the files with their registered hashes, and the questions and
-counts with `round2.toml`. **Stop** if it refuses. It leaves no file then, and it may be
-repeated.
+counts with `round2.toml`. The product folder must have the registered content. **Stop** if
+it refuses. It leaves no file then, and it may be repeated. The keeper saves what it
+prints for the report. It must have 104 questions, 43 in English and 61 in Japanese, and
+the names of the 26 topics without a relevant dataset. It also names the 13 datasets that
+the product refuses, with their 14 grades.
 
 The sources are public, at one fixed
 [revision](https://huggingface.co/datasets/mpkato/ntcir_data_search/tree/ecf8ed660fc228f4279d58591cd5655b5dc0ebc3)
@@ -120,19 +123,27 @@ $PY -B -m embedding.pool SETS.toml POOL \
   RESULTS/dev-HASH/rankings.jsonl RESULTS/dev-fp32-HASH/rankings.jsonl
 ```
 
-"every result has a grade" means that there is nothing to do. Otherwise:
+"every result has a grade" means that there is nothing to grade. Otherwise:
 
-1. The keeper notes the hashes of the rankings, the packets and the guide. A judge gets
-   one file of `POOL/packets` and the [guide](../embedding/judge-guide.zh-TW.md), and
-   nothing else. `POOL/map.json` stays with the keeper.
-2. Each judge answers with one entry for each pair:
+1. A judge gets one file of `POOL/packets` and the
+   [guide](../embedding/judge-guide.zh-TW.md), and nothing else. `POOL/map.json` stays with
+   the keeper.
+2. Each judge answers with a list, with one entry for each pair:
    `{"pair": "0a1b2c3d", "grade": 2, "reason": "..."}`. The grade is 0, 1, 2 or `null`.
-3. The keeper checks each answer: the same codes as in the packet, each once, and no other
-   grade. If this fails, a new session of the same judge grades the whole packet.
-4. The third judge gets the pairs with two different votes, as a packet without votes.
-5. The keeper merges the votes with the program that did it in the search, and adds only
-   new pairs to the grades and the undecided results. The grades of known pairs go into
-   the report and nowhere else. No old line changes.
+   The answers go into `POOL/claude` and `POOL/codex`.
+3. The keeper copies the files with the grades, and merges the votes:
+
+   ```bash
+   $PY -B -m embedding.merge_votes SETS.toml POOL
+   ```
+
+   If a pair is missing, repeated or has another grade, the program stops. Then a new
+   session of the same judge grades the whole packet.
+4. If the judges differ, the program has packed these pairs without a vote in
+   `POOL/third-claude` and `POOL/third-codex`. The answers go into
+   `POOL/third-claude-out` and `POOL/third-codex-out`. The same command then adds the new
+   grades to the files of the set. No old grade changes. How the judges now grade the old
+   pairs stands in `POOL/agreement.json`, for the report.
 
 | Votes | Result |
 | --- | --- |
@@ -140,27 +151,56 @@ $PY -B -m embedding.pool SETS.toml POOL \
 | 0, 1 and 2 | 1 |
 | One `null` and two different grades | The lower grade |
 
-**Second call:** the same three commands. Each prints its score and ends with status 0.
-Status 3 means that a grade is missing. "These aren't the rankings that were graded" is a
-**stop**.
+**Second call:** the same three commands. If there are new grades, both commands for dev
+also get the files behind them, and the journal keeps their hashes:
+
+```bash
+$PY -B -m embedding.finals run JOB-dev.toml RESULTS/dev.json \
+  --grading POOL/map.json POOL/*/*.json
+```
+
+Each command prints its score and ends with status 0. Status 3 means that a grade is
+missing. Any other status is a **stop**, and the message says where to look.
 
 ## 6. Rehearse the test run (keeper)
+
+**Nothing is decrypted in this step, and no file here names the sealed set.** Copies of the
+validation questions and of their grades take its place.
 
 1. Clone the repository into a new folder. In its `embedding/round2.toml`, give the hash of
    the validation set the name "test". In its `embedding/final.toml`, set
    `settings_sha256` to the hash of this file, and `questions` under `[test.sha256]` to
    that of the validation questions. Commit both. Nothing else changes.
-2. Take a new private folder as `HOME` and another one for the results. Copy
-   `stage-5.json` into the second one if `final.toml` lists it. Copy the grades of the
-   validation set, and let `JOB-test.toml` of the rehearsal name the copies. For the
-   report, `WRITERS.json` lists the validation questions.
-3. Do step 5 and step 7 there, up to `embedding.holm` and the report. The dev set has all
-   its grades now, so both calls follow each other. The table "Final grades" isn't
-   available yet, because step 8 makes its scores. Don't start that program earlier.
+2. Take a new private folder as `HOME`, and another one, `TRY`, for the results. Copy
+   `stage-5.json` into `TRY` if `final.toml` lists it. Copy the questions and all grades of
+   the validation set into a third one. `JOB-rehearsal.toml` is `JOB-test.toml` with these
+   copies in `[set]`. `WRITERS.json` lists the validation questions here.
+3. Run these commands. If the pool has pairs to grade, grade them as in step 5. In its
+   `SETS.toml`, `[set]` has the copies, and `[known]` is dev, which has all its grades.
 
-**Go on** if all commands ended with status 0 and the table "Test gain" is there. After a
-repair, repeat the whole step with a new clone, a new `HOME` and a new folder. Keep the
-journals of every try.
+| Command | Status |
+| --- | --- |
+| The three commands of step 5, first call and second call | 3, then 0 |
+| `embedding.finals run JOB-rehearsal.toml TRY/test.json` | 3 |
+| `embedding.pool` for `TRY/test-HASH/rankings.jsonl`, and `embedding.merge_votes` | 0. "every result has a grade" is fine, too |
+| `embedding.finals run JOB-rehearsal.toml TRY/test.json`, with `--grading` if there are new grades | 0 |
+| `embedding.title_words`, `embedding.holm` and `embedding.report`, as in steps 7 and 8 | 0 |
+
+The report must have the table "Test gain". The table "Final grades" isn't available yet,
+because step 8 makes its scores. Don't start that program earlier.
+
+4. Check that the validation set has enough graded pairs for the pool of the test set. In
+   `SETS.toml`, `[set]` has the copies, and `[known]` is the validation set, as it will be
+   for the test set. `EMPTY` is an empty private folder, and nothing is written into it.
+
+```bash
+$PY -B -m embedding.pool SETS.toml EMPTY TRY/test-HASH/rankings.jsonl --questions 300
+```
+
+**Go on** if all commands ended with the status above, and this one with 0. If it says that
+the known set is too small, **stop**. The coordinator decides while the set is still
+encrypted. After a repair, repeat the whole step with a new clone, a new `HOME` and new
+folders. Keep the journals of every try.
 
 ## 7. Open the test set (keeper)
 
@@ -179,7 +219,8 @@ Then the keeper decrypts the questions, and:
 $PY -B -m embedding.finals run JOB-test.toml TEST/test.json          # status 3
 $PY -B -m embedding.pool SETS.toml POOL TEST/test-HASH/rankings.jsonl
 # Grade as in step 5. In SETS.toml, [known] is the validation set.
-$PY -B -m embedding.finals run JOB-test.toml TEST/test.json          # the only score
+$PY -B -m embedding.finals run JOB-test.toml TEST/test.json \
+  --grading POOL/map.json POOL/*/*.json                              # the only score
 $PY -B -m embedding.title_words JOB-test.toml \
   TEST/test-HASH/rankings.jsonl TEST/test.json > TITLE_WORDS
 $PY -B -m embedding.holm TEST > HOLM
@@ -208,11 +249,12 @@ plain questions, `TEST/test-HASH` and the folders of the pools.
 | --- | --- |
 | A command crashes, or the connection breaks | The same command again, as often as needed. The journal has each start |
 | A result has no grade | Grade it as in step 5, then the same command |
-| The program itself has an error before the test has a score | The coordinator merges a repair. The scoring code, `round2.toml` and `final.toml` don't change. The keeper repeats step 6 and starts the test run once with `--repaired` |
+| "the run that began to score at ... has no result" | Stop. The keeper tells the coordinator the last lines of the journal and the names of the files in the folder of the run, but no value. After a row under "Changes", the keeper starts the run once with `--repaired` and the same `--grading`. It scores the same files again and refuses others |
+| "another commit has started this run", because the program had an error before the test had a score | The coordinator merges the repair with a row under "Changes". The scoring code, `round2.toml` and `final.toml` don't change. The keeper repeats step 6 and starts the run once with `--repaired` |
 | A program of step 8, `embedding.title_words` or `embedding.holm` has an error | Repair it and repeat the command. They only read the score |
-| "The test set was opened with another plan", or "the journals here don't have the score" | Stop. Something isn't in its place. Never edit a journal or a result to get past this |
+| The program says that rankings, a result or a plan isn't the one in the journal, or that the journals here don't have a result | Stop. Something isn't in its place. Never edit a journal or a result to get past this |
 
-**Never, whatever the numbers are:** a second score of the test set, a new grade for a pair
-that has one, a second opinion on a complete answer, another recipe or baseline, a change
-of `final.toml` after the first line in the journal of the test set, or a report that
-leaves out a planned comparison.
+**Never, whatever the numbers are:** another score of the test set once the journal has the
+hash of one, a new grade for a pair that has one, a second opinion on a complete answer,
+another recipe or baseline, a change of `final.toml` after the first line in the journal of
+the test set, or a report that leaves out a planned comparison.

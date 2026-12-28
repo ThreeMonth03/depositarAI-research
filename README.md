@@ -136,11 +136,13 @@ Two files say what a run must be:
   can score the test set, and it does so once. [The last stage, step by
   step](docs/FINAL.md) has the commands.
 
-Two more programs belong to the grading and to the report:
+Three more programs belong to the grading and to the report:
 
 - `embedding.pool` packs all results without a grade for the judges, in random order.
   It adds the dataset that each question was written for, and some pairs that already
   have a grade. The packets don't show which system found a result.
+- `embedding.merge_votes` packs the pairs with two different votes for a third judge, adds
+  the new grades to the files of the set, and says how often the judges agreed.
 - `embedding.title_words` splits the Chinese and mixed questions into two groups: those
   that share a word with the title they ask for, and those that don't. It gives the
   means of each group, but only for the ranking file that the scored result names.

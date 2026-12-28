@@ -116,14 +116,18 @@ says so.
 - An answer counts if it has each pair of the packet once, with 0, 1, 2 or `null` for
   "can't decide". Otherwise, a new session of the same judge grades the whole packet. The
   first complete answer counts. Its grades are never a reason to ask again.
-- The third judgment comes from the same model as in the search, in a new session. It gets
-  only the pairs with two different votes, in the form of a packet, and no vote.
+- The third judgment comes from a new session of Claude or Codex. Chance decides between
+  them for each question. The session gets only the pairs with two different votes, in the
+  form of a packet, and no vote. It was the same in the search: `claude-opus-5-6` gave 86
+  of the third judgments and `gpt-6.2-sol` 40.
 - The pairs that already had a grade show whether the judges still grade as before. The
   report says how often each old grade came out again. Whatever this shows, the old
   grade stays and the run goes on. All systems of a pool have the same judges, so a
   change of the judges favours none of them.
-- The agreement is the share of equal first votes and Cohen's kappa. "Can't decide" is a
-  fourth answer there. Only the new pairs count.
+- `embedding.merge_votes` applies the rule for two and three votes. It is the program of
+  the search without its private paths. It also gives the agreement: the share of equal
+  first votes and Cohen's kappa, over the new pairs that both judges could decide. The
+  others are counted for each judge.
 
 **The public check** is the only part with grades from people. Three crowd workers
 graded each English pair of NTCIR-16 and five each Japanese pair. Their agreement was
@@ -132,9 +136,12 @@ this catalog. Only datasets with a grade are ranked, because the grades cover th
 results of other systems. The training set contains none of these topics, no dataset
 that the graders found relevant to them, and no dataset with nearly the same title. The base model may
 have seen this collection before; we can't check that. `embedding.public_check` makes the
-question set. Each topic is a family of its own. Nobody wrote it for one dataset, so
-success@10 isn't defined here. The catalog has the graded datasets of all topics, with the
-text that our training set would give them, and BM25 counts its words there.
+question set. nDCG needs a relevant dataset, and 26 of the 130 topics have none. The other
+104 are the questions: 43 in English and 61 in Japanese. Each is a family of its own.
+Nobody wrote it for one dataset, so success@10 isn't defined here. The catalog has the
+6,851 graded datasets of these questions, with the text that our training set would give
+them, and BM25 counts its words there. The product refuses 13 of them, which takes away 14
+of 8,266 grades and 2 of 1,470 relevant ones. The program names each of them.
 
 ## 2. Training data
 
@@ -253,11 +260,11 @@ text that our training set would give them, and BM25 counts its words there.
   Smaller leads can still tie when gains and losses nearly cancel.
 - At each stage we take the first recipe tied with the best score. We use the recipe
   order in `embedding/round2.toml`. For a tie between epochs we take the earlier one.
-- **Other ties.** The median seed of section 6 compares the full means. If two seeds share
-  the median, the first in the order of `fit_seeds` counts. The projection follows the
-  rule above, with the smaller learning rate first and then the earlier epoch. If two
-  projects have the same number of questions, the one that comes first in the question
-  file is the largest. Datasets without a project count as one project.
+- **Other ties.** The median seed of section 6 is the first one in the order of
+  `fit_seeds` whose mean ties with the median. The projection follows the rule above,
+  with the smaller learning rate first and then the earlier epoch. If two projects have
+  the same number of questions, the one that comes first in the question file is the
+  largest. Datasets without a project count as one project.
 - **Threads:** Only the search and the final run fix the number of threads. The jobs of
   the search on the training machine set it to two, and `embedding.finals run` sets it to
   one. Local scoring inherits the thread settings of the caller.
@@ -294,12 +301,13 @@ commands, who starts them and what stops them.
    hash of every question file, of the settings and of the scores that chose the recipe.
    It also lists all result files of the report with their question set, and all
    comparisons with their group for Holm's method.
-2. The dev set and the public check are scored. `embedding.finals run` is the command for
-   every set. The first call writes the rankings and stops, and a later one scores them.
-   In between, the two dev rankings get one pool, so that no dev score is made before the
-   grades for both exist. The dev set (`dev.json` with the questions, `dev.qrels` and
-   `dev.undecidable.json` with the grades) moves to a permanent private folder. The hash
-   of its questions stays the registered one.
+2. The dev set and the public check are scored. `embedding.finals run` is the command
+   for every set. The first call writes the rankings and stops, and a later one scores
+   them. In between, the two dev rankings get one pool, so that no dev score is made
+   before the grades for both exist. The keeper names the files behind new grades: the
+   list of the pairs and all answers of the judges. The dev set (`dev.json` with the
+   questions, `dev.qrels` and `dev.undecidable.json` with the grades) moves to a
+   permanent private folder. The hash of its questions stays the registered one.
 3. The keeper does a full rehearsal in another clone. In its `embedding/round2.toml`,
    the validation set has the name "test". Its `embedding/final.toml` has the hashes of
    this file and of the validation questions. All else stays: the commands, the models
@@ -309,6 +317,8 @@ commands, who starts them and what stops them.
    with a copy of `stage-5.json` if `final.toml` lists it, and a new home folder
    (`HOME`) for the journals. So it can be repeated after a fix. The scoring,
    `embedding.title_words`, `embedding.holm` and the table of the test gain must finish.
+   Nothing is decrypted for the rehearsal. Its rankings also show whether the validation
+   set has enough graded pairs for the pool of the test set.
    The journals of all tries are kept, because the report lists each run on dev.
 4. The keeper makes a private folder for the test run and copies all other results that
    `final.toml` lists into it. The program looks for them next to `test.json`. Then the
@@ -325,10 +335,13 @@ commands, who starts them and what stops them.
    judges don't see the system, the rank or an older grade. The keeper adds the new
    grades to the grade file. The result will have the hashes of that file and of the
    rankings.
-6. The same command now scores the test set, once. It stops if a top-ten result or the
-   dataset of a question has no grade, or if the rankings aren't the graded ones, byte for
-   byte. A repeated command only prints this result, and only if the journal has its hash.
-   It has only means, intervals and counts, so it is kept next to the other
+6. The same command now scores the test set, once. Before it computes a metric, it stops if
+   a top-ten result or the dataset of a question has no grade, or if the rankings aren't
+   the graded ones, byte for byte. Then the journal gets the hashes of the rankings, of
+   both files with grades and of the files behind them. After the score, it gets the hash
+   of the result, and only then the result gets its place. A repeated command only prints
+   it. The programs for the report also accept only results with a hash in the journals.
+   The result has only means, intervals and counts, so it is kept next to the other
    results. Before anything is deleted, `embedding.title_words` computes the fused
    result for the two groups of section 1, from the questions, the rankings and the
    grades. It stops if its means for all questions aren't those of `test.json`. The
@@ -340,17 +353,26 @@ commands, who starts them and what stops them.
 in the home folder of the account. Only the keeper copies them, and nobody edits them.
 Another home folder is only for a rehearsal. If a power cut leaves half a line at the end,
 the keeper saves a copy of the file, removes this half line, and the report says so. The
-program then does the step again, or finds its result.
+program then does the step again, or stops as described below.
 
 **After a crash,** the same command goes on. The program compares all files with
 `final.toml` before it encodes a question, and the vectors again before it scores. Each
 result has the hash of its `final.toml`, and `embedding.holm` accepts no other. A start of
-`embedding.finals run` isn't a fit: it can be repeated until there is a score, because it
-can't give another one. The report lists each start. If the program itself has to be
-repaired, the change gets a row under "Changes", and the option `--repaired` lets the run
-go on with the new commit. The scoring code and `final.toml` stay as they are, and the
-rankings must come out as before if they were already written. If there is no way to a
-score under these rules, the report says that the test gave no result.
+`embedding.finals run` isn't a fit: it can be repeated until the score begins. The report
+lists each start.
+
+**Two cases need a decision** of the coordinator and a row under "Changes". Then the option
+`--repaired` lets the run go on, and the journal says so:
+
+- The program itself had to be repaired. The scoring code and `final.toml` stay as they
+  are, and the rankings must come out as before if they were already written.
+- A run ended after the journal had the files for the score, but before it had the hash of
+  a result. Nobody can tell from the journal whether somebody saw a score. The program
+  scores the same files again and refuses others. If the first try left a result, both
+  must be equal.
+
+If there is no way to a score under these rules, the report says that the test gave no
+result.
 
 ## 4. Baselines
 
@@ -423,19 +445,23 @@ below. The hours of stage 4 come from the speed of a sample of the catalog in 8 
 **Budget: 110 hours** on one GTX 1080 Ti. A short pilot measures the real speed on the
 new data before stage 1. It computes no score. The training set has 8,000 to 15,000
 pairs, so that the plan fits. If a smaller set needs fewer hours, they buy no more
-recipes and no more seeds. A run starts only if its expected time still fits, also when
-it repeats a crashed run. If time runs out, the last ablations are left out, and the
+recipes and no more seeds. If time runs out, the last ablations are left out, and the
 report says so. An ablation without all its seeds isn't scored. Stages 1 to 4 are never
 shortened: stage 1 starts only if the dearest case of stages 1 to 3 fits. The ablations
 run before stage 4, so that every planned comparison is known before the test set is
-opened. 6.5 hours stay free for stage 4. If it needs more, it still runs to its end, and
-the report gives its time from the table of runs. Like a fit, its job on the training
-machine and each projection get a second attempt after a crash, and no third. Writing
-the questions and choosing the hard negatives isn't part of this budget. It has its own
-limit: 26 hours in which its jobs hold the card, from the first trial of the writers on
-2026-12-22, with all checks and the fallback. Two of them stay free for the fallback. If
-the others are used up before the second check has passed, the fallback applies. The
-report gives the real time.
+opened.
+
+**One rule for time and crashes.** 6.5 of the 110 hours stay free for stage 4. A fit of
+another stage starts only if its expected time fits into the rest, also when it repeats
+a crashed one. Stage 4 always runs to its end, even beyond its 6.5 hours, because
+without it no comparison has a result. In every stage, a job or fit that crashes is
+repeated once, and never a second time.
+
+Writing the questions and choosing the hard negatives isn't part of this budget. It has
+its own limit: 26 hours in which its jobs hold the card, from the first trial of the
+writers on 2026-12-22, with all checks and the fallback. Two of them stay free for the
+fallback. If the others are used up before the second check has passed, the fallback
+applies. The report gives the real time.
 
 **Queue.** A lost connection must not leave the card idle. So the training machine can run
 a list of fits by itself, one after another (`embedding.fit_queue`). A list has only fits
@@ -645,6 +671,7 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-26 | The search uses the recipe order at every stage. A tolerance replaces rounding. Both programs check the validation set. The search checks old scores before reuse. C2 stays if no question can be scored. | A second review found a split tie, a lost lead and a crash. Old scores could still decide after a change. No recipe of the second round had a score. |
 | 2026-12-27 | The search checks each score against private copies of its grades and undecided results. Later stages can add judgments. No choice changes. | The restart check rejected the additions that section 1 requires. The scores of stage 1 were known and its choice had been made. Stage 2 was running. |
 | 2026-12-27 | The new report program prints six tables. Section 7 says which figures the authors add. The replay with the last grades and the groups of the test gain are exploratory. | The scores of stage 1 were known. These descriptions can't support a claim of section 6. The registered metrics and decisions stay the same. |
-| 2026-12-28 | **Written down as the code has it:** how a bootstrap sample is drawn, and the ties between seeds, epochs of the projection and projects (section 3). | A rehearsal of stage 4 with made-up data showed that only the code said this. The rule for projects is from 2026-12-27, and the others are older than the first score of the search. |
-| 2026-12-28 | **Stricter checks around the test run** (section 3): two calls for each set, one pool for dev before any dev score, a grade for the dataset of each question, only the graded rankings, one commit, one place for the journals, one thread, and each seed exactly once. The scoring code is still the one of 2026-12-26 with the hash `f53124e1b03330d2c2dc7d69a0ff919e0e2d8e7e77c14e247c5900c1ffde0953`. | The rehearsal showed that the programs went on with other code, replaced rankings after the grading, and corrected the p-values although a seed was missing. The checks can stop a run, but change no number. Because they stand outside the scoring code, the scores of the search stay valid. `embedding.rescore check` compares them again, value by value. |
-| 2026-12-28 | New rules for the answers of the judges, for the time of stage 4, for repairs, for the words of the secondary comparisons, and for the question set of the public check (sections 1, 3, 5 and 6). Exploratory. | They were open. Each holds for all systems alike, so it favours none. As for the two rows above, scores of the search on the validation set were known. The second round had no score on dev, on the public check or on the test set, and the test set was encrypted. The primary test, all comparisons, their groups and all registered numbers stay the same. |
+| 2026-12-28 | **Written down as the code has it:** how a bootstrap sample is drawn, and the ties between epochs of the projection and between projects (section 3). A tie between seeds now follows the tolerance and the order of all other ties. | A rehearsal of stage 4 with made-up data showed that only the code said this. The rule for projects is from 2026-12-27, and the others are older than the first score of the search. The old code took the first of two equal seeds in the order of a file. |
+| 2026-12-28 | **Stricter checks around the test run** (section 3): two calls for each set, one pool for dev before any dev score, a grade for the dataset of each question, only the graded rankings, one commit, one place for the journals, one thread, and each seed exactly once. The journal has the hashes of the grades, of the votes behind them and of each result. A score that was interrupted needs a decision. The scoring code is still the one of 2026-12-26 with the hash `f53124e1b03330d2c2dc7d69a0ff919e0e2d8e7e77c14e247c5900c1ffde0953`. | The rehearsal and a review showed that the programs went on with other code, accepted replaced rankings, grades and results, and corrected the p-values although a seed was missing. The checks can stop a run, but change no number. Because they stand outside the scoring code, the scores of the search stay valid. `embedding.rescore check` compares them again, value by value. |
+| 2026-12-28 | **One rule for time and crashes** (section 5). It replaces "a run starts only if its expected time still fits" for stage 4. | This rule and "stages 1 to 4 are never shortened" contradicted each other if stage 4 needs more than 6.5 hours. The program always ran stage 4 to its end. |
+| 2026-12-28 | New rules for the answers of the judges, for repairs and for the words of the secondary comparisons (sections 1, 3 and 6). Section 1 now names the third judges and the questions of the public check. Exploratory. | The rules were open. Each holds for all systems alike, so it favours none. The questions of the public check are those with the registered hash. As for the three rows above, scores of the search on the validation set were known. The second round had no score on dev, on the public check or on the test set, and the test set was encrypted. The primary test, all comparisons, their groups and all registered numbers stay the same. |
