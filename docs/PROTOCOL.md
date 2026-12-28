@@ -336,11 +336,12 @@ commands, who starts them and what stops them.
    grades to the grade file. The result will have the hashes of that file and of the
    rankings.
 6. The same command now scores the test set, once. Before it computes a metric, it stops if
-   a top-ten result or the dataset of a question has no grade, or if the rankings aren't
-   the graded ones, byte for byte. Then the journal gets the hashes of the rankings, of
-   both files with grades and of the files behind them. After the score, it gets the hash
-   of the result, and only then the result gets its place. A repeated command only prints
-   it. The programs for the report also accept only results with a hash in the journals.
+   a top-ten result or the dataset of a question has no grade, if a grade isn't the one
+   that its votes give, or if the rankings aren't the graded ones, byte for byte. Then the
+   journal gets the hashes of the rankings, of both files with grades and of the files
+   behind them. After the score, it gets the hash of the result, and only then the result
+   gets its place. A repeated command only prints it, and only if the grades are still the
+   same. The programs for the report also accept only results with a hash in the journals.
    The result has only means, intervals and counts, so it is kept next to the other
    results. Before anything is deleted, `embedding.title_words` computes the fused
    result for the two groups of section 1, from the questions, the rankings and the
@@ -368,8 +369,8 @@ lists each start.
   are, and the rankings must come out as before if they were already written.
 - A run ended after the journal had the files for the score, but before it had the hash of
   a result. Nobody can tell from the journal whether somebody saw a score. The program
-  scores the same files again and refuses others. If the first try left a result, both
-  must be equal.
+  accepts only the same files. If the first try left a score in the folder of the run, it
+  takes this one. If not, it scores the files again. A temporary file isn't a score.
 
 If there is no way to a score under these rules, the report says that the test gave no
 result.
@@ -672,6 +673,6 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-27 | The search checks each score against private copies of its grades and undecided results. Later stages can add judgments. No choice changes. | The restart check rejected the additions that section 1 requires. The scores of stage 1 were known and its choice had been made. Stage 2 was running. |
 | 2026-12-27 | The new report program prints six tables. Section 7 says which figures the authors add. The replay with the last grades and the groups of the test gain are exploratory. | The scores of stage 1 were known. These descriptions can't support a claim of section 6. The registered metrics and decisions stay the same. |
 | 2026-12-28 | **Written down as the code has it:** how a bootstrap sample is drawn, and the ties between epochs of the projection and between projects (section 3). A tie between seeds now follows the tolerance and the order of all other ties. | A rehearsal of stage 4 with made-up data showed that only the code said this. The rule for projects is from 2026-12-27, and the others are older than the first score of the search. The old code took the first of two equal seeds in the order of a file. |
-| 2026-12-28 | **Stricter checks around the test run** (section 3): two calls for each set, one pool for dev before any dev score, a grade for the dataset of each question, only the graded rankings, one commit, one place for the journals, one thread, and each seed exactly once. The journal has the hashes of the grades, of the votes behind them and of each result. A score that was interrupted needs a decision. The scoring code is still the one of 2026-12-26 with the hash `f53124e1b03330d2c2dc7d69a0ff919e0e2d8e7e77c14e247c5900c1ffde0953`. | The rehearsal and a review showed that the programs went on with other code, accepted replaced rankings, grades and results, and corrected the p-values although a seed was missing. The checks can stop a run, but change no number. Because they stand outside the scoring code, the scores of the search stay valid. `embedding.rescore check` compares them again, value by value. |
+| 2026-12-28 | **Stricter checks around the test run** (section 3): two calls for each set, one pool for dev before any dev score, a grade for the dataset of each question, only the graded rankings, one commit, one place for the journals, one thread, and each seed exactly once. The journal has the hashes of the grades, of the votes behind them and of each result. Each grade must follow from its votes. A score that was interrupted needs a decision. The scoring code is still the one of 2026-12-26 with the hash `f53124e1b03330d2c2dc7d69a0ff919e0e2d8e7e77c14e247c5900c1ffde0953`. | The rehearsal and a review showed that the programs went on with other code, accepted replaced rankings, grades and results, and corrected the p-values although a seed was missing. The checks can stop a run, but change no number. Because they stand outside the scoring code, the scores of the search stay valid. `embedding.rescore check` compares them again, value by value. |
 | 2026-12-28 | **One rule for time and crashes** (section 5). It replaces "a run starts only if its expected time still fits" for stage 4. | This rule and "stages 1 to 4 are never shortened" contradicted each other if stage 4 needs more than 6.5 hours. The program always ran stage 4 to its end. |
 | 2026-12-28 | New rules for the answers of the judges, for repairs and for the words of the secondary comparisons (sections 1, 3 and 6). Section 1 now names the third judges and the questions of the public check. A pair with an old grade also gets a third judgment, and keeps its grade. Exploratory. | The rules were open. Each holds for all systems alike, so it favours none. The questions of the public check are those with the registered hash. As for the three rows above, scores of the search on the validation set were known. The second round had no score on dev, on the public check or on the test set, and the test set was encrypted. The primary test, all comparisons, their groups and all registered numbers stay the same. |

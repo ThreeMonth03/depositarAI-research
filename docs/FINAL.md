@@ -255,10 +255,11 @@ plain questions, `TEST/test-HASH` and the folders of the pools.
 | --- | --- |
 | A command crashes, or the connection breaks | The same command again, as often as needed. The journal has each start |
 | A result has no grade | Grade it as in step 5, then the same command |
-| "the run that began to score at ... has no result" | Stop. The keeper tells the coordinator the last lines of the journal and the names of the files in the folder of the run, but no value. After a row under "Changes", the keeper starts the run once with `--repaired` and the same `--grading`. It scores the same files again and refuses others |
+| "the run that began to score at ... has no result" | Stop. The keeper tells the coordinator the last lines of the journal and the names of the files in the folder of the run, but no value. After a row under "Changes", the keeper starts the run once with `--repaired` and the same `--grading`. It takes the score that is in the folder of the run. If there is none, it scores the same files again. It refuses other files |
+| "the grades aren't those of grades.jsonl" | The merge was interrupted, or a file has changed. Start `embedding.merge_votes` again with the same pool, then the same command. If one of them still refuses, stop |
 | "another commit has started this run", because the program had an error before the test had a score | The coordinator merges the repair with a row under "Changes". The scoring code, `round2.toml` and `final.toml` don't change. The keeper repeats step 6 and starts the run once with `--repaired` |
 | A program of step 8, `embedding.title_words` or `embedding.holm` has an error | Repair it and repeat the command. They only read the score |
-| The program says that rankings, a result or a plan isn't the one in the journal, or that the journals here don't have a result | Stop. Something isn't in its place. Never edit a journal or a result to get past this |
+| The program says that rankings, grades, a result or a plan isn't the one in the journal, or that the journals here don't have a result | Stop. Something isn't in its place. Never edit a journal or a result to get past this |
 
 **Never, whatever the numbers are:** another score of the test set once the journal has the
 hash of one, a new grade for a pair that has one, a second opinion on a complete answer,

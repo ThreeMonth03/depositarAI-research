@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from embedding import pool, score, title_words
 from embedding.artifacts import sha256
+from embedding.holm import JOURNALS
 from embedding.inputs import load_questions, question_hash
 
 SETTINGS = """
@@ -408,6 +409,16 @@ class CardTests(unittest.TestCase):
 
 
 class TitleWordTests(KeeperTests):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.dict("os.environ", HOME=str(self.folder)))
+        (self.folder / JOURNALS).mkdir()
+
+    def note(self, result):
+        """Write the hash of this result into a journal."""
+        line = {"state": "scored", "result_sha256": sha256(result)}
+        self.write(Path(JOURNALS, "set.jsonl"), line)
+
     def test_words(self):
         self.assertEqual(
             title_words.words("甲乙丙丁 Green data ＲＥＤ of ab12 戊"),
@@ -475,6 +486,7 @@ class TitleWordTests(KeeperTests):
         files = [self.folder / name for name in ("r.jsonl", "result.json")]
         with patch.object(score, "rank_all", return_value=(systems, arms)):
             score.score_set(loaded, [], [], files[1], files[0])
+        self.note(files[1])
         return self.folder / "sets.toml", *files
 
     def test_each_group_has_its_own_mean(self):
@@ -505,6 +517,7 @@ class TitleWordTests(KeeperTests):
             path = Path(self.write_rankings("r.jsonl", ranks))
             known = {"rankings_sha256": sha256(path)}
             self.write("result.json", {**made, **known, **changes})
+            self.note(result)
             with self.assertRaisesRegex(ValueError, reason):
                 self.run_program(title_words, sets, rankings, result)
 
@@ -527,6 +540,10 @@ class TitleWordTests(KeeperTests):
         path = self.folder / "set-questions.json"
         path.write_text(path.read_text() + " ")
         refuse("other files")
+        # Only the journal tells a changed p-value.
+        self.write("result.json", {**made, "comparisons": [{"p": 0.01}]})
+        with self.assertRaisesRegex(ValueError, "journals here don't have"):
+            self.run_program(title_words, sets, rankings, result)
 
     def test_a_model_has_a_mean_alone_and_fused(self):
         values = {"ndcg_at_10": {"n": 1, "mean": 0.5}}

@@ -443,29 +443,77 @@ class FinalTests(unittest.TestCase):
         self.assertEqual(found, (3, '{"without_grade": 1}\n'))
         path.write_text(grades)
 
-    def test_a_run_that_ended_while_it_scored_needs_a_decision(self):
-        rankings = self.start_test()
+    def write_votes(self, grade=2):
+        """Write grades.jsonl with this grade for the first pair."""
+        votes = {("test1/1", "a"): grade, ("test1/1", "b"): 0}
+        votes |= {("test1/1", "c"): 0, ("test2/1", "b"): 1}
+        votes |= {("test2/1", "a"): None, ("test2/1", "c"): None}
+        rows = [
+            {"key": key, "dataset": name, "grade": vote, "all": [vote, vote]}
+            for (key, name), vote in votes.items()
+        ]
+        text = "\n".join(map(json.dumps, rows))
+        return write(self.root / "test" / "grades.jsonl", text)
+
+    def end_while_scoring(self, scorer, *options):
         with (
-            mock.patch.object(finals, "score_set", side_effect=MemoryError),
+            mock.patch.object(finals, "score_set", scorer),
             self.assertRaises(MemoryError),
         ):
-            self.score("test", "test.json")
+            self.score("test", "test.json", *options)
         self.refuse("has no result: look at the end of the journal")
+
+    def test_a_run_that_ended_while_it_scored_needs_a_decision(self):
+        staged = self.start_test().with_name("test.json")
+        write(staged, "a score that no journal knows")
+        self.refuse("the journal has no start of the score")
+        staged.unlink()
+        self.end_while_scoring(mock.Mock(side_effect=MemoryError))
+        self.assertFalse(staged.exists())
         # After a decision, the same files are scored, and no others.
         qrels = Path(self.sets["test"]["qrels"])
         grades = qrels.read_text()
         qrels.write_text(grades.replace("a 2", "a 1"))
+        votes = self.write_votes(1)
         found = write(self.root / "map.json", "{}")
         self.refuse("had other files", "--repaired", "--grading", found)
         qrels.write_text(grades)
-        staged = write(rankings.parent / "test.json", "another score")
-        code, message = self.score("test", "test.json", "--repaired")
-        self.assertEqual(code, 2)
-        self.assertIn("is another score of the same files", message)
-        staged.unlink()
-        code, made = self.score("test", "test.json", "--repaired")
+        votes.unlink()
+
+        def score_and_end(*args, **options):
+            score.score_set(*args, **options)
+            raise MemoryError
+
+        self.end_while_scoring(score_and_end, "--repaired")
+        # This score is complete, so nothing is scored again.
+        first = staged.read_text()
+        staged.write_text(first.replace('_sha256": "', '_sha256": "0'))
+        self.refuse("made other rankings", "--repaired")
+        staged.write_text(first)
+        with mock.patch.object(finals, "score_set") as scorer:
+            found = self.score("test", "test.json", "--repaired")
+        scorer.assert_not_called()
+        self.assertEqual(found, (0, first))
+        self.check_saved_score(staged, first)
+
+    def test_only_the_grades_that_the_votes_give_are_scored(self):
+        self.start_test()
+        found = write(self.root / "map.json", "{}")
+        self.refuse("aren't those of grades.jsonl", "--grading", found)
+        qrels, votes = Path(self.sets["test"]["qrels"]), self.write_votes()
+        grades = qrels.read_text()
+        qrels.write_text(grades.replace("a 2", "a 1"))
+        self.refuse("aren't those of grades.jsonl", "--grading", found)
+        self.assertNotIn("scoring", self.journal())
+        qrels.write_text(grades)
+        code, made = self.score("test", "test.json", "--grading", found)
         self.assertEqual(code, 0)
-        self.check_saved_score(staged, made)
+        # The score belongs to these grades, also when it is only printed.
+        qrels.write_text(grades.replace("a 2", "a 1"))
+        self.refuse("the set has other grades now")
+        qrels.write_text(grades)
+        votes.unlink()
+        self.assertEqual(self.score("test", "test.json"), (0, made))
 
     def check_saved_score(self, staged, made):
         """Only the score with the hash in the journal counts."""
@@ -498,7 +546,9 @@ class FinalTests(unittest.TestCase):
         (journal,) = journals.iterdir()
         (folder,) = self.output.glob("dev-*")
         first = [journal, journals, journals, journals.parent, journal]
-        files = [folder / "rankings.jsonl", folder, folder, self.output]
+        # The file is also there before it gets its name.
+        rankings = folder / "rankings.jsonl"
+        files = [rankings, rankings, folder, folder, self.output]
         expected = [path.stat().st_ino for path in (*first, *files, journal)]
         self.assertEqual(order, expected)
 
@@ -696,6 +746,7 @@ class FinalTests(unittest.TestCase):
         # The journal gets the hashes of the grades and of all behind them.
         self.refuse("--grading must name their files")
         behind = write(self.root / "map.json", "{}")
+        self.write_votes()
         with mock.patch.object(finals, "score_set", self.score_alone):
             code, made = self.score("test", "test.json", "--grading", behind)
         self.assertEqual((code, json.loads(made)["final_sha256"]), (0, final))

@@ -34,7 +34,8 @@ A journal in the home folder has a line for each start of a run, for its
 rankings, for the files behind its score, and for the score. The scorer,
 final.toml and the output of a run stay the same from its first line on, and so
 does the commit, unless "--repaired" is given. If a run ended while it scored,
-the next one stops. With "--repaired" it scores the same files again.
+the next one stops. With "--repaired" it takes the score that is there, or
+scores the same files again if there is none.
 All else that "run" writes stands next to the output, in a folder with the hash
 of final.toml in its name. Deleting it removes every copy of a question. This
 program knows no path of the test set and can't decrypt it.
@@ -78,6 +79,7 @@ from embedding.inputs import (
     query_texts,
     read_json,
 )
+from embedding.merge_votes import read_votes
 from embedding.metrics import DEPTH, best
 from embedding.score import (
     UNGRADED,
@@ -617,7 +619,24 @@ def without_grade(questions, rankings):
     return sum(len(new) for new, _ in questions.without_grade(found))
 
 
-def note_inputs(questions, folder, record, grading):
+def check_votes(questions, qrels, grading):
+    """Stop if the grades aren't those that all votes give."""
+    votes = read_votes(qrels)
+    found = {
+        (key, name): grade
+        for key, graded in questions.grades.items()
+        for name, grade in graded.items()
+    }
+    for key, names in questions.undecidable.items():
+        found |= {(key, name): None for name in names}
+    # Without a pool, a set can have grades of people and no votes.
+    if (votes or grading) and found != {
+        pair: row["grade"] for pair, row in votes.items()
+    }:
+        raise Stop("the grades aren't those of grades.jsonl: merge them again")
+
+
+def note_inputs(questions, staged, record, grading):
     """Write into the journal what will be scored, or stop if it's unclear."""
     ranked, before = record.last("ranked"), record.last("scoring")
     files = {
@@ -630,8 +649,10 @@ def note_inputs(questions, folder, record, grading):
     if before and not record.repaired:
         raise Stop(
             f"the run that began to score at {before['time']} has no result: "
-            f"look at the end of the journal and at {folder}"
+            f"look at the end of the journal and at {staged.parent}"
         )
+    if staged.exists() and not before:
+        raise Stop(f"the journal has no start of the score in {staged}")
     if before and not files.items() <= before.items():
         raise Stop("the run that began to score had other files")
     record.note("scoring", **files)
@@ -640,14 +661,15 @@ def note_inputs(questions, folder, record, grading):
 def score_ranked(questions, made, pairs, folder, output, record, grading):
     """Score the rankings that were graded, and no others, once.
 
-    The rankings are compared before the first metric is computed. The journal
-    has the hash of the score before the score gets its place.
+    The rankings are compared before the first metric is computed. The scorer
+    writes the score in one step under its name in the folder of the run. If
+    it's there after a crash, it is the only score. The journal has its hash
+    before it gets its place.
     """
     rankings, staged = folder / "rankings.jsonl", folder / output.name
     graded = record.last("ranked")["rankings_sha256"]
     with tempfile.TemporaryDirectory(dir=folder) as temporary:
         fresh = Path(temporary, rankings.name)
-        result = Path(temporary, output.name)
         write_rankings(questions, made, fresh)
         if not rankings.exists() or not (
             graded == sha256(rankings) == sha256(fresh)
@@ -656,22 +678,22 @@ def score_ranked(questions, made, pairs, folder, output, record, grading):
         if count := without_grade(questions, rankings):
             print(json.dumps({"without_grade": count}), file=sys.stderr)
             return UNGRADED
-        note_inputs(questions, folder, record, grading)
-        final = sha256(FINAL)
-        score_set(questions, made, pairs, result, fresh, final_sha256=final)
-        if sha256(fresh) != graded:
-            raise Stop("the scorer made other rankings")
-        if staged.exists() and sha256(staged) != sha256(result):
-            raise Stop(f"{staged} is another score of the same files")
-        result.replace(staged)
+        note_inputs(questions, staged, record, grading)
+        if not staged.exists():
+            plan = sha256(FINAL)
+            score_set(questions, made, pairs, staged, fresh, final_sha256=plan)
+    if read_json(staged)["rankings_sha256"] != graded:
+        raise Stop("the scorer made other rankings")
     sync(staged)
     record.note("scored", result_sha256=sha256(staged))
-    publish(staged, output, record)
+    publish(questions, staged, output, record)
     return 0
 
 
-def publish(staged, output, record):
-    """Move the score to its place, if the journal has its hash."""
+def publish(questions, staged, output, record):
+    """Move the score to its place, if the journal has it and its grades."""
+    if record.last("scoring")["grades_sha256"] != grade_hashes(questions):
+        raise Stop("the set has other grades now than for the score")
     if staged.exists() and not output.exists():
         staged.replace(output)
         sync(output)
@@ -732,8 +754,9 @@ def run(job, output, grading=(), repaired=False):
         record = Record(lines, write, commit, repaired, **this)
         open_set(final, questions, output, record)
         if record.last("scored"):
-            publish(folder / output.name, output, record)
+            publish(questions, folder / output.name, output, record)
         else:
+            check_votes(questions, REPO / job["set"]["qrels"], grading)
             record.start()
             rest = folder, output, record, grading
             if code := advance(job, arms, pairs, questions, *rest):

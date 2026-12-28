@@ -48,6 +48,7 @@ def write_jsonl(path, rows):
                 print(json.dumps(row, ensure_ascii=False), file=stream)
             stream.flush()
             os.fchmod(stream.fileno(), 0o600)
+            os.fsync(stream.fileno())
         os.replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)

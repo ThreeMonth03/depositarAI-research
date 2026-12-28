@@ -22,6 +22,7 @@ from pathlib import Path
 
 from embedding.artifacts import sha256
 from embedding.bm25 import records
+from embedding.holm import journaled
 from embedding.inputs import read_json
 from embedding.metrics import means
 from embedding.score import QuestionSet, load_rankings
@@ -110,6 +111,8 @@ def main(argv=None):
     folder = args.set.absolute().parent
     questions = QuestionSet(config, folder)
     catalog = records(questions.corpus, read_json(folder / config["metadata"]))
+    if sha256(args.result) not in journaled():
+        raise ValueError("the journals here don't have this result")
     result = read_json(args.result)
     if result.get("rankings_sha256") != sha256(args.rankings):
         raise ValueError("the result comes from other rankings")
