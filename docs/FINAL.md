@@ -31,6 +31,10 @@ journals have one place:** `.depositarai-research-journals` in the home folder o
 account. `HOME` is never set to something else, except in step 6. After each command of
 steps 5 to 7, the keeper copies the journals to the encrypted archive.
 
+**What the journals are for:** they find accidents, and they make it safe for an honest
+operator to start a command again. They can't stop somebody who deletes a journal or
+rewrites files on purpose. For that, there are the published commit and hashes.
+
 ## 1. Compare the scores of the search (keeper)
 
 The search has ended: `embedding.search run` printed the final recipe, and each ablation
