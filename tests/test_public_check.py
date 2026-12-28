@@ -13,10 +13,12 @@ from unittest.mock import patch
 from search.catalog.metadata import MetadataError
 
 from embedding import inputs, public_check, score
+from embedding.artifacts import sha256
 from embedding.bv5 import fetch
 from embedding.finals import PUBLIC_FILES
 from embedding.search import SPEC
 
+CHECK_PRODUCT = public_check.check_product
 TOPICS = {
     "e": {"T-E-1": "bird counts", "T-E-2": "old maps"},
     "j": {"T-J-1": "鳥の数"},
@@ -59,10 +61,9 @@ class PublicTests(unittest.TestCase):
         office = {"担当機関": "庁", "政府統計名": "鳥"}
         rows["j"] += [record("004", "地図", **office)]
         rows["j"] += [record("001", "鳥", **office)]
+        self.rows = rows
         for code, topics in TOPICS.items():
-            text = "\n".join(map(json.dumps, rows[code]))
-            path = self.root / f"ntcir-{code}.jsonl.bz2"
-            path.write_bytes(bz2.compress(text.encode()))
+            self.write_collection(code, rows[code])
             text = "".join(f"{key}\t{text}\n" for key, text in topics.items())
             self.write(f"ntcir-{code}-test-topics.tsv", text)
             self.write(f"ntcir-{code}-test-qrels.txt", GRADES[code])
@@ -73,18 +74,26 @@ class PublicTests(unittest.TestCase):
                 public_check, "pinned", lambda root, name: root / name
             ),
             patch.object(public_check.documents, "document", document),
+            patch.object(public_check, "check_product"),
         ):
             self.enterContext(patched)
+
+    def write_collection(self, code, rows):
+        text = "\n".join(map(json.dumps, rows))
+        path = self.root / f"ntcir-{code}.jsonl.bz2"
+        path.write_bytes(bz2.compress(text.encode()))
 
     def write(self, name, text):
         (self.root / name).write_text(text, encoding="utf-8")
 
-    def register(self, topics="{ en = 2, ja = 1 }", empty="{ en = 1 }"):
-        """Register the hash of the questions as the converter names them."""
+    def register(
+        self, topics="{ en = 2, ja = 1 }", empty="{ en = 1, ja = 0 }"
+    ):
+        """Register the questions with a relevant dataset, as numbered."""
+        names = {"en-1": "bird counts", "ja-1": "鳥の数"}
         rows = [
-            {"key": f"{key}/{public_check.TURN}", "text": text}
-            for topics_ in TOPICS.values()
-            for key, text in topics_.items()
+            {"key": f"{name}/{public_check.TURN}", "text": text}
+            for name, text in names.items()
         ]
         text = SPEC.read_text(encoding="utf-8")
         spec = tomllib.loads(text)
@@ -107,12 +116,16 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(
             self.convert(),
             {
-                "topics": {"en": 2, "ja": 1},
-                "topics_without_relevant": {"en": 1},
-                "grades": 5,
+                "questions": {"en": 1, "ja": 1},
                 "datasets": 4,
                 "texts": 5,
-                "refused": 1,
+                "grades": 4,
+                "relevant_grades": 2,
+                "refused_datasets": 1,
+                "refused_grades": 1,
+                "refused_relevant_grades": 1,
+                "topics_without_relevant": {"en": ["T-E-2"], "ja": []},
+                "refused": {"datagov/003": {"en-1/1": 1}},
             },
         )
         paths = {k: self.output / name for k, name in PUBLIC_FILES.items()}
@@ -124,14 +137,13 @@ class PublicTests(unittest.TestCase):
                 for key, ranks in zip(made.keys, made.keyword, strict=True)
             },
             {
-                "T-E-1/1": {"datagov/001", "datagov/002"},
-                "T-E-2/1": {"datagov/002"},
-                "T-J-1/1": {"estat/001", "estat/004"},
+                "en-1/1": {"datagov/001", "datagov/002"},
+                "ja-1/1": {"estat/001", "estat/004"},
             },
         )
         self.assertEqual(made.keyword[0][0], "datagov/001")
-        self.assertEqual(made.grades["T-J-1/1"]["estat/001"], 1)
-        self.assertEqual(made.summary["families"], 3)
+        self.assertEqual(made.grades["ja-1/1"]["estat/001"], 1)
+        self.assertEqual(made.summary["families"], 2)
         self.assertEqual(made.score(made.keyword)[0]["success_at_10"], None)
         files = [str(paths[name]) for name in ("corpus", "questions")]
         with (
@@ -147,32 +159,56 @@ class PublicTests(unittest.TestCase):
         self.convert()
         self.assertEqual({p: p.read_bytes() for p in paths.values()}, first)
 
-    def test_nothing_is_kept_of_other_topics_or_counts(self):
-        def refuse(reason):
-            with self.assertRaisesRegex(ValueError, reason):
-                self.convert()
-            self.assertEqual(list(self.output.iterdir()), [])
+    def refuse(self, reason):
+        with self.assertRaisesRegex(ValueError, reason):
+            self.convert()
+        self.assertEqual(list(self.output.iterdir()), [])
 
+    def test_nothing_is_kept_of_other_topics_or_counts(self):
         self.register(empty="{ en = 2 }")
-        refuse("other counts")
+        self.refuse("other counts")
         self.register(topics="{ en = 3 }")
-        refuse("other counts")
+        self.refuse("other counts")
         self.register()
         name = "ntcir-e-test-topics.tsv"
-        self.write(name, "T-E-1\tbird counts\nT-E-2\tnew maps\n")
-        refuse("registered questions")
+        self.write(name, "T-E-1\tbird count\nT-E-2\told maps\n")
+        self.refuse("registered questions")
         self.write(name, "T-E-1\tbird counts\n")
-        refuse("unknown topic")
+        self.refuse("unknown topic")
 
-    def test_every_grade_has_its_dataset_and_stands_once(self):
-        name = "ntcir-j-test-qrels.txt"
-        for more, reason in (
-            ("T-J-1 001 L0\n", "repeated"),
-            ("T-J-1 777 L0\n", "estat collection"),
+    def test_a_question_keeps_a_relevant_dataset(self):
+        """The product refuses the only relevant one."""
+        grades = GRADES["e"].replace("001 L2", "001 L0")
+        self.write("ntcir-e-test-qrels.txt", grades)
+        self.refuse("lost all its relevant datasets")
+
+    def test_nothing_is_there_twice(self):
+        for name, more, reason in (
+            ("ntcir-e-test-topics.tsv", "T-E-2\tbig maps\n", "a topic"),
+            ("ntcir-j-test-qrels.txt", "T-J-1 001 L0\n", "a grade"),
+            ("ntcir-j-test-qrels.txt", "T-J-1 777 L0\n", "estat collection"),
         ):
-            self.write(name, GRADES["j"] + more)
-            with self.assertRaisesRegex(ValueError, reason):
-                self.convert()
+            before = (self.root / name).read_text(encoding="utf-8")
+            self.write(name, before + more)
+            self.refuse(reason)
+            self.write(name, before)
+        again = record("001", "Another text")
+        self.write_collection("e", [*self.rows["e"], again])
+        self.refuse("a graded dataset is there twice")
+
+    def test_the_product_is_the_registered_one(self):
+        """The installed package has no table of places."""
+        folder = Path(public_check.product.__file__).parents[1]
+        with self.assertRaisesRegex(ValueError, "has no places.tsv"):
+            CHECK_PRODUCT(folder)
+        table = self.root / "search" / "catalog" / "region_data" / "places.tsv"
+        table.parent.mkdir(parents=True)
+        table.write_text("a changed table")
+        with self.assertRaisesRegex(ValueError, "isn't at the commit"):
+            CHECK_PRODUCT(self.root / "search")
+        files = {"catalog/region_data/places.tsv": sha256(table)}
+        with patch.object(public_check, "PRODUCT", inputs.digest(files)):
+            CHECK_PRODUCT(self.root / "search")
 
     def test_the_folder_must_be_empty(self):
         (self.output / "old").touch()
