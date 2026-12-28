@@ -284,7 +284,9 @@ documents of the batch as wrong answers. The optimizer is
 - **The size of the test set** was chosen by a simulation. With 300 questions, the chance to
   find a true gain of 3 points is 48%, and for 5 points it is 84%.
 - **Every result in every top ten had a grade or was marked as undecided before a score was
-  made.** The scoring program refuses to work otherwise.
+  made.** The scoring program refuses to work otherwise. Before each score, the keeper
+  also compared the grades with the answers of the judges, 10,105 pairs of the test set and 1,771
+  of dev, and found no difference.
 
 | Pool of stage 4 | New pairs | Different first votes | Kappa | Undecided |
 | --- | ---: | ---: | ---: | ---: |

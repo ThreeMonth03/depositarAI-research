@@ -150,6 +150,9 @@ $PY -B -m embedding.pool SETS.toml POOL \
    `POOL/third-claude-out` and `POOL/third-codex-out`. The same command then adds the new
    grades to the files of the set. The old pairs are judged in the same way, but no old
    grade changes. `POOL/agreement.json` has what the judges say now, for the report.
+5. When all grades are there, start this command once more. It compares them with the answers
+   of the judges and changes nothing. `embedding.finals` doesn't do this: it only checks that
+   the two grade files agree with `grades.jsonl`.
 
 | Votes | Result |
 | --- | --- |
