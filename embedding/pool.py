@@ -15,6 +15,10 @@ The output folder gets the packets for the judges. A packet shows no system, no
 rank, no question ID and no older grade, and the order is random. The judges
 don't get the other file, map.json. It has the question and the dataset of each
 pair.
+
+"--questions N" writes nothing. It takes the most results that one question has
+in these ranking files, for N questions without a grade, and stops if [known]
+has too few pairs for them. So a set shows this before anybody opens it.
 """
 
 import argparse
@@ -96,14 +100,28 @@ def draw_known(known, count, new, rng):
     return drawn
 
 
-def new_pairs(questions, systems):
-    """List the pairs that need a grade, also of datasets no system found."""
-    found = [
+def found_datasets(questions, systems):
+    """Give the top tens of all systems and the targets of each question."""
+    return [
         datasets | question["targets"]
         for datasets, question in zip(
             top_tens(systems), questions.questions, strict=True
         )
     ]
+
+
+def check_size(questions, systems, known, count):
+    """Stop if the known set is too small for another set of questions."""
+    sizes = list(map(len, found_datasets(questions, systems)))
+    needed = round(KNOWN * max(sizes) * count)
+    results = {"most": max(sizes), "mean": sum(sizes) / len(sizes)}
+    print(json.dumps({"results": results, "known_pairs": needed}), flush=True)
+    draw_known(known, needed, set(), random.Random(0))
+
+
+def new_pairs(questions, systems):
+    """List the pairs that need a grade, also of datasets no system found."""
+    found = found_datasets(questions, systems)
     if set().union(*found) - set(questions.ids):
         raise ValueError("a result or a target isn't in the catalog")
     return [
@@ -160,6 +178,7 @@ def main(argv=None):
     parser.add_argument("sets", type=Path, metavar="SETS.toml")
     parser.add_argument("output", type=Path, help="a private, empty folder")
     parser.add_argument("rankings", type=Path, nargs="+")
+    parser.add_argument("--questions", type=int, help="only check the size")
     args = parser.parse_args(argv)
     if any(private_directory(args.output).iterdir()):
         raise ValueError("the output folder isn't empty")
@@ -170,6 +189,9 @@ def main(argv=None):
     )
     files = [load_rankings(path, questions.keys) for path in args.rankings]
     systems = [ranking for file in files for ranking in file.values()]
+    if args.questions:
+        check_size(questions, systems, known, args.questions)
+        return
     metadata = read_json(folder / config["set"]["metadata"])
     cards = {r["id"]: card(r) for r in records(questions.corpus, metadata)}
 

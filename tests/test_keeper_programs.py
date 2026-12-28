@@ -214,6 +214,25 @@ class PoolTests(KeeperTests):
         with self.assertRaisesRegex(ValueError, "only has 2 pairs"):
             pool.draw_known(known, 3, new, random.Random(1))
 
+    def test_the_size_of_the_next_set_is_checked_first(self):
+        """One question has ten results, and its target is one more."""
+        self.add_set("set", [case("q", "text", NAMES[30])], {})
+        sets = self.known_set(1)
+        known = self.load("known")
+        with self.assertRaisesRegex(ValueError, "only has") as error:
+            pool.draw_known(known, 10**6, set(), random.Random(0))
+        most = int(str(error.exception).split("only has ")[1].split()[0])
+        rankings = self.write_rankings("r.jsonl", {"q/1": {"a": NAMES[:10]}})
+        args = [sets, str(self.output), rankings, "--questions"]
+        with contextlib.redirect_stdout(io.StringIO()) as text:
+            pool.main([*args, "10"])
+            with self.assertRaisesRegex(ValueError, f"only has {most} pairs"):
+                pool.main([*args, str(most)])
+        first, _ = map(json.loads, text.getvalue().splitlines())
+        results = {"most": 11, "mean": 11}
+        self.assertEqual(first, {"results": results, "known_pairs": 11})
+        self.assertEqual(list(self.output.iterdir()), [])
+
     def test_the_known_pairs_are_random(self):
         self.known_set()
         known = self.load("known")
