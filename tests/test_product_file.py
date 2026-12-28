@@ -57,7 +57,7 @@ class Files:
             add_tensor=add_tensor,
             write_header_to_file=lambda: None,
             write_kv_data_to_file=lambda: None,
-            write_tensors_to_file=lambda: None,
+            write_tensors_to_file=lambda: path.write_bytes(b"copy"),
             close=lambda: None,
         )
 
@@ -82,6 +82,8 @@ class ProductFileTests(unittest.TestCase):
             SimpleNamespace(
                 fields={
                     "GGUF.version": field(3),
+                    "general.languages": field(["fr"]),
+                    "general.tags": field(["old"]),
                     "general.architecture": field("gemma"),
                     "general.name": field("ours"),
                     "tokenizer.tokens": field(["a", "b"], ARRAY, STRING),
@@ -115,10 +117,12 @@ class ProductFileTests(unittest.TestCase):
             patch.object(sys, "argv", ["product_file", *map(str, args)]),
         ):
             product_file.main()
-        return self.files.files["output"]
+        return self.files.files["output.part"]
 
     def test_the_copy_has_our_tensors_and_the_metadata_of_the_product(self):
         copy = self.run_program()
+        self.assertTrue((self.root / "output").is_file())
+        self.assertFalse((self.root / "output.part").exists())
         self.assertEqual(
             {key: value.contents() for key, value in copy.fields.items()},
             {
@@ -135,16 +139,34 @@ class ProductFileTests(unittest.TestCase):
         self.assertEqual(copy.tensors[0].data, b"12345")
         self.assertEqual(self.files.shape, (5,))
 
-    def test_a_changed_tensor_or_a_lost_setting_is_an_error(self):
+    def refused(self):
+        with patch.object(sys, "stderr"), self.assertRaises(SystemExit):
+            self.run_program()
+
+    def test_an_error_leaves_the_earlier_file(self):
+        output = self.root / "output"
+        output.write_bytes(b"earlier")
         for fault in ("changed", "lost"):
             with self.subTest(fault=fault):
                 setattr(self.files, fault, True)
-                with (
-                    patch.object(sys, "stderr"),
-                    self.assertRaises(SystemExit),
-                ):
-                    self.run_program()
+                self.refused()
                 setattr(self.files, fault, False)
+                self.assertEqual(output.read_bytes(), b"earlier")
+
+    def test_the_tensors_must_fit_the_product(self):
+        ours = self.files.files["export"].tensors
+        wide = tensor("weight", "q8_0", b"12345")
+        wide.shape = (1, 5)
+        for case, other in {
+            "one more": [*ours, tensor("extra", "q8_0", b"12345")],
+            "name": [tensor("other", "q8_0", b"12345")],
+            "type": [tensor("weight", "f32", b"12345")],
+            "shape": [wide],
+        }.items():
+            with self.subTest(case=case):
+                self.files.files["export"].tensors = other
+                self.refused()
+                self.assertEqual(list(self.root.iterdir()), [])
 
 
 if __name__ == "__main__":

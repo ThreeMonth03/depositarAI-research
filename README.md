@@ -139,7 +139,7 @@ machine.
 
 ```sh
 umask 077
-mkdir RUN PUBLIC VECTORS
+mkdir RUN PUBLIC VECTORS VECTORS8
 # 1.5 GB. The training compares the hash with embedding/arm_b.toml.
 uv run --group train hf download google/embeddinggemma-2 --local-dir BASE \
   --revision f9972ac22e696a105c482202646979e33e4b5a1e
@@ -150,7 +150,9 @@ PYTHONPATH=PRODUCT:. uv run --group train --group data \
   python -B -m embedding.public_check ROOT PUBLIC
 uv run --group train python -B -m embedding.inputs \
   PUBLIC/corpus.json PUBLIC/questions.json PUBLIC
-for texts in documents queries; do   # for the base: BASE/model.safetensors
+for texts in documents queries; do
+  uv run --group train python -B -m embedding.encode PUBLIC/$texts.json \
+    BASE/model.safetensors BASE VECTORS/base-$texts.npy --device cuda
   uv run --group train python -B -m embedding.encode PUBLIC/$texts.json \
     RUN/epoch-2.safetensors BASE VECTORS/r07-$texts.npy --device cuda
 done
@@ -162,7 +164,8 @@ uv run --group train python -B -m embedding.score arms.toml score.json
 from `[data]`, `[fixed]` and `[recipes]` in [`round2.toml`](embedding/round2.toml).
 
 In `arms.toml`, `[set]` names the four files `questions.json`, `qrels.txt`, `corpus.json`
-and `metadata.json` in `PUBLIC`.
+and `metadata.json` in `PUBLIC`, with `comparisons = [["base", "r07"]]`. Two `[[arm]]`
+parts, `base` and `r07`, name the vectors as in the example above.
 
 **Expected.** On a GTX 1080 Ti with the packages of `uv.lock`, `epoch-2.safetensors` has the
 `checkpoint_sha256` that [`final.toml`](embedding/final.toml) gives for r07 with seed 1. Its
@@ -179,9 +182,11 @@ for the documents. The questions are encoded one by one on a CPU, without a netw
 uv sync --group cpu
 unshare --map-root-user --net sh -c 'ip link set lo up && exec "$@"' sh \
   nice -n 19 taskset -c 0-3 .venv/bin/python -B -m embedding.retrieve cpu \
-  PUBLIC/queries.json model.gguf BASE/tokenizer.json VECTORS/r07-queries.npy \
+  PUBLIC/queries.json model.gguf BASE/tokenizer.json VECTORS8/r07-queries.npy \
   --batch 1 --port 38868 --server LLAMA/llama-server
 ```
+
+The 8-bit vectors of both models go to `VECTORS8`, and a second `arms.toml` names them.
 
 - Ubuntu 24.04 refuses `unshare` without root. There, `embedding.retrieve gpu` with
   `--batch 1` is close: the base model gets 42.58 instead of 42.27.

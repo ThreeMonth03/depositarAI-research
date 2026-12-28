@@ -17,6 +17,19 @@ TAGS = [
     "sentence-similarity",
 ]
 CHAT = "tokenizer.chat_template"
+REPLACED = {
+    "general.architecture",
+    "general.languages",
+    "general.tags",
+    CHAT,
+}
+
+
+def layout(reader: Any):
+    return sorted(
+        (t.name, tuple(map(int, t.shape)), t.tensor_type)
+        for t in reader.tensors
+    )
 
 
 def tensors(reader: Any):
@@ -57,15 +70,19 @@ def main():
     )
 
     export, product = GGUFReader(args.export), GGUFReader(args.product)
+    if layout(export) != layout(product):
+        parser.error("the tensors have other names, shapes or types")
+    # A file under its final name has passed every check.
+    part = args.output.with_name(f"{args.output.name}.part")
     writer = GGUFWriter(
-        args.output,
+        part,
         export.fields["general.architecture"].contents(),
         endianess=export.endianess,
     )
     writer.add_languages(product.fields["general.languages"].contents())
     writer.add_tags(TAGS)
     for key, field in export.fields.items():
-        if key == "general.architecture" or key.startswith("GGUF."):
+        if key in REPLACED or key.startswith("GGUF."):
             continue
         kind = field.types[0]
         sub = field.types[-1] if kind == GGUFValueType.ARRAY else None
@@ -82,11 +99,12 @@ def main():
     writer.write_kv_data_to_file()
     writer.write_tensors_to_file()
     writer.close()
-    copy = GGUFReader(args.output)
+    copy = GGUFReader(part)
     if tensors(export) != tensors(copy):
         parser.error("the tensors of the copy differ")
     if keys := differences(product, copy):
         parser.error(f"not the settings of the product: {', '.join(keys)}")
+    part.replace(args.output)
 
 
 if __name__ == "__main__":
