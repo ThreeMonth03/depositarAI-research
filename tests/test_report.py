@@ -278,15 +278,28 @@ class ReportTests(unittest.TestCase):
             },
             self.project.name: sha256(self.project),
         }
-        text = search.toml_table("[search]", files)
+        arms = [("base-0", "base", 0)]
+        arms += [(f"r01-{s}", "r01", s) for s in (1, 2, 3)]
+        config = self.configs["test"]
+        known = {
+            name: sha256(self.root / config[name])
+            for name in ("questions", "corpus", "metadata")
+        }
+        text = search.toml_table(
+            "", {"settings_sha256": sha256(self.settings)}
+        )
+        text += search.toml_table("[test.sha256]", known)
+        for name, recipe, seed in arms:
+            arm = {"recipe": recipe, "seed": seed, "weights_sha256": name}
+            arm |= {"format": "fp32", "vocabulary_sha256": "toy"}
+            text += search.toml_table("[[test.arm]]", arm)
+        text += search.toml_table("[search]", files)
         text += search.toml_table("[product]", {"recipe": "r01", "seed": 1})
         text += search.toml_table("[results]", {"test.json": "test"})
         text += search.toml_table(
             "[groups.primary]", {"test.json": [["base", "r01"]]}
         )
         write(self.plan, text)
-        arms = [("base-0", "base", 0)]
-        arms += [(f"r01-{s}", "r01", s) for s in (1, 2, 3)]
         self.test = self.produce("test", arms, [("base", "r01")], "test")
         for identity, split in self.spec["splits"].items():
             if split not in ("dev", "validation", "test"):
@@ -307,7 +320,7 @@ class ReportTests(unittest.TestCase):
                 finals.journal(identity) as (_, log),
             ):
                 for name in names:
-                    for state in ("started", "scored"):
+                    for state in ("started", "ranked", "repaired", "scored"):
                         log(
                             state=state,
                             output=str(self.root / SECRET / name),

@@ -2,8 +2,8 @@
 
 final.toml names all result files of the report with their question set, and
 the comparisons of each group. This program reads the files from one folder.
-It stops if a file is missing, belongs to another final.toml, or has another
-set, other grades or other comparisons.
+It stops if a file is missing, belongs to another final.toml, was made by
+another scorer, or has another set, other grades, models or comparisons.
 """
 
 import argparse
@@ -13,9 +13,11 @@ from pathlib import Path
 
 from embedding.artifacts import sha256
 from embedding.metrics import holm
+from embedding.score import MODEL, scorer_sha256
 
 FINAL = Path(__file__).with_name("final.toml")
 FIELDS = ("a", "b", "n", "families", "delta", "interval_95", "p")
+ARM = ("recipe", "seed", *MODEL, "query_prompt", "document_prompt")
 
 
 def planned(groups, name):
@@ -27,11 +29,37 @@ def planned(groups, name):
     )
 
 
+def planned_arms(final, name):
+    """List the models of one result file."""
+    named = {
+        recipe for pair in planned(final["groups"], name) for recipe in pair
+    }
+    return final.get(name.removesuffix(".json"), {}).get("arm") or [
+        arm for arm in final["test"]["arm"] if arm["recipe"] in named
+    ]
+
+
+def check_origin(final, name, result):
+    """Refuse a result of another scorer, of other files or of other models."""
+    if result["scorer_sha256"] != scorer_sha256():
+        raise ValueError(f"{name} was made by another scorer")
+    fixed = final[final["results"][name]]["sha256"]
+    fixed = {"settings": final["settings_sha256"], **fixed}
+    if not fixed.items() <= result["set"]["sha256"].items():
+        raise ValueError(f"{name} has other input files")
+    made, listed = (
+        [[arm.get(field) for field in ARM] for arm in arms]
+        for arms in (result["arms"].values(), planned_arms(final, name))
+    )
+    if made != listed:
+        raise ValueError(f"{name} doesn't have the listed models and seeds")
+
+
 def load_result(final, path):
     """Read one result file after a check of all that final.toml says of it.
 
     A result has the hash of final.toml. The scores of the search are older,
-    so there final.toml has their hash.
+    so there final.toml has their hash, which covers everything else.
     """
     name = path.name
     split, older = final["results"][name], final["search"].get(name)
@@ -46,6 +74,8 @@ def load_result(final, path):
         set(made)
     ):
         raise ValueError(f"{name} doesn't have the listed comparisons")
+    if not older:
+        check_origin(final, name, result)
     return result
 
 

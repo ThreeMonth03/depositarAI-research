@@ -305,7 +305,15 @@ class FinalTests(unittest.TestCase):
             write(lab.folder / f"stage-{number}.json", stage)
         pair = {**lead, "a": "r03", "b": "192-tokens"}
         ablation = {**pair, "n": 2, "families": 2, "delta": 0.1, "p": 0.01}
-        stage = {**head, "comparisons": [ablation]}
+        shorter = {
+            f"s5-192-tokens-{seed}-e1": {"recipe": "192-tokens", "seed": seed}
+            for seed in (1, 2)
+        }
+        stage = {
+            **head,
+            "arms": {**arms, **shorter},
+            "comparisons": [ablation],
+        }
         for folder in (self.output, lab.folder):
             write(folder / "stage-5.json", stage)
 
@@ -329,7 +337,7 @@ class FinalTests(unittest.TestCase):
         files = [self.sets[name]["questions"] for name in ("test", "dev")]
         return self.main("build", path, *map(sha256, map(Path, files)))
 
-    def score(self, name, output, **changes):
+    def score(self, name, output, *options, **changes):
         job = {
             "models": str(self.root / "models"),
             "python": [str(self.python)],
@@ -340,7 +348,7 @@ class FinalTests(unittest.TestCase):
         tables = [("", job), ("[encoders]", encoders), ("[set]", files)]
         text = "\n".join(search.toml_table(*table) for table in tables)
         path = write(self.root / "job.toml", text)
-        return self.main("run", path, self.output / output)
+        return self.main("run", path, self.output / output, *options)
 
     def test_from_the_checkpoints_to_the_corrected_values(self):
         (self.root / "crash").touch()
@@ -357,18 +365,98 @@ class FinalTests(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "dev.json"):
             self.score("test", "test.json")
         self.assertEqual(self.journal(), [])
-        for name, output in (
-            ("dev", "dev.json"),
-            ("dev", "dev-fp32.json"),
-            ("public", "public.json"),
-        ):
-            self.assertEqual(self.score(name, output)[0], 0, output)
+        self.score_the_others()
         self.check_test_run()
         rows = list(correct(tomllib.loads(text), self.output))
         self.assertEqual(
             [(row["group"], row["tests"]) for row in rows],
             [("primary", 1)] + [("baselines", 11)] * 11 + [("ablations", 1)],
         )
+
+    def score_the_others(self):
+        """Rank all sets but the test set, and then score them."""
+        others = (
+            ("dev", "dev.json"),
+            ("dev", "dev-fp32.json"),
+            ("public", "public.json"),
+        )
+        for code in (3, 0):
+            for name, output in others:
+                self.assertEqual(self.score(name, output)[0], code, output)
+                self.assertEqual((self.output / output).exists(), not code)
+
+    def start_test(self):
+        """Go as far as the rankings of the test set."""
+        self.final.write_text(self.build()[1])
+        self.score_the_others()
+        self.assertEqual(self.score("test", "test.json")[0], 3)
+        (folder,) = self.output.glob("test-*")
+        return folder / "rankings.jsonl"
+
+    def test_a_second_call_scores_the_graded_rankings_and_nothing_else(self):
+        rankings = self.start_test()
+        self.check_changed_rankings(rankings)
+        # A home folder without the journals can't open the set again.
+        (self.root / "empty").mkdir(mode=0o700)
+        with mock.patch.dict(os.environ, HOME=str(self.root / "empty")):
+            message = self.score("test", "test.json")[1]
+        self.assertIn("don't have the score of", message)
+        self.check_missing_target()
+        result = self.output / "test.json"
+        self.assertFalse(result.exists())
+        with mock.patch.object(finals, "clean_commit", return_value="new"):
+            message = self.score("test", "test.json")[1]
+            self.assertIn("another commit", message)
+            code, made = self.score("test", "test.json", "--repaired")
+        self.assertEqual(code, 0)
+        states = ["started", "ranked", *["started"] * 3, "repaired", "scored"]
+        self.assertEqual(self.journal(), states)
+        # Nobody replaces the only score, and it isn't made again.
+        result.write_text(made.replace("}", "} ", 1))
+        self.assertIn("in the journal", self.score("test", "test.json")[1])
+        result.write_text(made)
+        self.assertEqual(self.score("test", "test.json"), (0, made))
+
+    def check_changed_rankings(self, path):
+        """Neither another file nor another order gets a score."""
+        graded = path.read_bytes()
+        path.write_bytes(graded + b"\n")
+        self.assertIn("were graded", self.score("test", "test.json")[1])
+        path.write_bytes(graded)
+        with mock.patch.object(score, "DEPTH", 1):
+            self.assertIn("were graded", self.score("test", "test.json")[1])
+        self.assertEqual(path.read_bytes(), graded)
+        self.assertFalse(any(file.is_dir() for file in path.parent.iterdir()))
+
+    def check_missing_target(self):
+        """The target of a question needs a grade, even if nobody finds it."""
+        path = Path(self.sets["test"]["qrels"])
+        grades = path.read_text()
+        path.write_text(grades.replace("test1/1 0 a 2\n", ""))
+        with mock.patch.object(finals, "score_set") as scorer:
+            found = self.score("test", "test.json")
+        scorer.assert_not_called()
+        self.assertEqual(found, (3, '{"ungraded_targets": 1}\n'))
+        path.write_text(grades)
+
+    def test_no_seed_is_missing_or_there_twice(self):
+        path = self.root / "lab" / "stage-5.json"
+        stage = json.loads(path.read_text())
+        gone = stage["arms"].pop("s5-192-tokens-2-e1")
+        for arms in ({}, {"x": {**gone, "seed": 1}}, {"x": gone, "y": gone}):
+            changed = {**stage, "arms": {**stage["arms"], **arms}}
+            path.write_text(json.dumps(changed))
+            code, message = self.build()
+            self.assertEqual(code, 2)
+            self.assertIn("stage-5.json needs each seed", message)
+        path.write_text((self.output / "stage-5.json").read_text())
+        plan = tomllib.loads(self.build()[1])
+        plan["test"]["arm"] = [
+            arm for arm in plan["test"]["arm"] if arm["seed"] != 2
+        ]
+        questions = score.QuestionSet(self.sets["dev"], self.root)
+        with self.assertRaisesRegex(search.Stop, "dev.json needs each seed"):
+            finals.planned_run(plan, questions, {}, self.output / "dev.json")
 
     def test_only_the_files_of_the_same_input_are_used_again(self):
         self.assertEqual(self.build()[0], 0)
@@ -534,7 +622,7 @@ class FinalTests(unittest.TestCase):
             code, made = self.score("test", "test.json")
         self.assertEqual((code, json.loads(made)["final_sha256"]), (0, final))
         # A crash before the last line of the journal is no second score.
-        states = ["started"] * 3 + ["scored"]
+        states = ["started", "started", "ranked", "started", "scored"]
         self.assertEqual(self.journal(), states)
         lines = self.record.read_text().splitlines(keepends=True)
         for left in (lines, lines[:-1]):
