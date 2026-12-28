@@ -445,14 +445,17 @@ The base model is, too.
 private, because published questions could end up in training data. The weights of r07 aren't
 published either, but the training gives them again. `embedding/final.toml` has their SHA-256.
 
-**Repeated once.** On 2026-12-28, an AI agent that hadn't written the code repeated seed 1 from a
-fresh clone, as section 8 of the protocol asks. It got the published bytes of the training file, of
-the weights and of their 8-bit file, and the same score of the public check, 51.35. A new export of
-the 8-bit base has another hash and the same score.
+**Repeated twice.** On 2026-12-28, two AI agents that hadn't written the code repeated seed 1
+from a fresh clone, as section 8 of the protocol asks. Both got the published bytes of the training
+file, of the weights and of their 8-bit file. The public check gave 51.35 with the questions on the
+CPU, as published, and 51.24 with the questions on the graphics card.
 
-- It used the card on which the study was trained. Nobody has tried another card.
-- The README alone didn't lead there. For the recipe file and for the 8-bit files, the agent had to
-  read the code. The commands stand in the README now.
+- Both used a GTX 1080 Ti, like the study. Nobody has tried another kind of card.
+- The first agent had to read the code for the recipe file and for the 8-bit files. The second
+  followed the README. One command in it failed, and some for the 8-bit files were missing. The
+  README has them now.
+- An own export of the base in 8 bits has another hash than the public file that the study used,
+  and the same score.
 
 **How the numbers here were made.** The keeper of the questions ran the programs of the
 [last stage](../docs/FINAL.md) at commit `0fe358d`: `embedding.report` for the runs, scores,
