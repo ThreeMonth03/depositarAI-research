@@ -118,12 +118,12 @@ says so.
   first complete answer counts. Its grades are never a reason to ask again.
 - The third judgment comes from a new session of Claude or Codex. Chance decides between
   them for each question. The session gets only the pairs with two different votes, in the
-  form of a packet, and no vote. It was the same in the search: `claude-opus-5-6` gave 86
-  of the third judgments and `gpt-6.2-sol` 40.
-- The pairs that already had a grade show whether the judges still grade as before. The
-  report says how often each old grade came out again. Whatever this shows, the old
-  grade stays and the run goes on. All systems of a pool have the same judges, so a
-  change of the judges favours none of them.
+  form of a packet, and no vote. In the search, only pairs without a grade got a third
+  judgment: 86 from `claude-opus-5-6` and 40 from `gpt-6.2-sol`.
+- The pairs that already had a grade show whether the judges still grade as before. They
+  also get a third judgment if the judges differ. The report says how often each old
+  grade came out again. Whatever this shows, the old grade stays and the run goes on. All
+  systems of a pool have the same judges, so a change of the judges favours none of them.
 - `embedding.merge_votes` applies the rule for two and three votes. It is the program of
   the search without its private paths. It also gives the agreement: the share of equal
   first votes and Cohen's kappa, over the new pairs that both judges could decide. The
@@ -674,4 +674,4 @@ its best chunk, the overlap screens, and the grading by two model families.
 | 2026-12-28 | **Written down as the code has it:** how a bootstrap sample is drawn, and the ties between epochs of the projection and between projects (section 3). A tie between seeds now follows the tolerance and the order of all other ties. | A rehearsal of stage 4 with made-up data showed that only the code said this. The rule for projects is from 2026-12-27, and the others are older than the first score of the search. The old code took the first of two equal seeds in the order of a file. |
 | 2026-12-28 | **Stricter checks around the test run** (section 3): two calls for each set, one pool for dev before any dev score, a grade for the dataset of each question, only the graded rankings, one commit, one place for the journals, one thread, and each seed exactly once. The journal has the hashes of the grades, of the votes behind them and of each result. A score that was interrupted needs a decision. The scoring code is still the one of 2026-12-26 with the hash `f53124e1b03330d2c2dc7d69a0ff919e0e2d8e7e77c14e247c5900c1ffde0953`. | The rehearsal and a review showed that the programs went on with other code, accepted replaced rankings, grades and results, and corrected the p-values although a seed was missing. The checks can stop a run, but change no number. Because they stand outside the scoring code, the scores of the search stay valid. `embedding.rescore check` compares them again, value by value. |
 | 2026-12-28 | **One rule for time and crashes** (section 5). It replaces "a run starts only if its expected time still fits" for stage 4. | This rule and "stages 1 to 4 are never shortened" contradicted each other if stage 4 needs more than 6.5 hours. The program always ran stage 4 to its end. |
-| 2026-12-28 | New rules for the answers of the judges, for repairs and for the words of the secondary comparisons (sections 1, 3 and 6). Section 1 now names the third judges and the questions of the public check. Exploratory. | The rules were open. Each holds for all systems alike, so it favours none. The questions of the public check are those with the registered hash. As for the three rows above, scores of the search on the validation set were known. The second round had no score on dev, on the public check or on the test set, and the test set was encrypted. The primary test, all comparisons, their groups and all registered numbers stay the same. |
+| 2026-12-28 | New rules for the answers of the judges, for repairs and for the words of the secondary comparisons (sections 1, 3 and 6). Section 1 now names the third judges and the questions of the public check. A pair with an old grade also gets a third judgment, and keeps its grade. Exploratory. | The rules were open. Each holds for all systems alike, so it favours none. The questions of the public check are those with the registered hash. As for the three rows above, scores of the search on the validation set were known. The second round had no score on dev, on the public check or on the test set, and the test set was encrypted. The primary test, all comparisons, their groups and all registered numbers stay the same. |

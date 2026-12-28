@@ -7,6 +7,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from embedding import merge_votes
 from embedding.search import toml_table
@@ -19,6 +20,8 @@ VOTES = {
     "d": (None, 2, 1, 1),
     "e": (None, None, None, None),
     "f": (0, None, None, None),
+    # This pair has the grade 2 from an older pool.
+    "old": (0, 2, 0, 2),
 }
 
 
@@ -34,7 +37,7 @@ class MergeTests(unittest.TestCase):
         files = dict(zip(("qrels", "undecidable"), names, strict=True))
         tables = [toml_table(f"[{name}]", files) for name in ("set", "known")]
         self.write("sets.toml", "\n".join(tables))
-        # Two questions, and an old pair that nobody finds relevant now.
+        # Two questions, and an old pair with a grade.
         pairs = {name: ["q1/1", name] for name in "abc"}
         pairs |= {name: ["q2/1", name] for name in "def"}
         pairs["old"] = ["q0/1", "a"]
@@ -46,7 +49,7 @@ class MergeTests(unittest.TestCase):
         self.write("pool-1/packets/001.json", packet)
         for place, judge in enumerate(merge_votes.JUDGES):
             votes = {name: row[place] for name, row in VOTES.items()}
-            self.answer(judge, {**votes, "old": 0})
+            self.answer(judge, votes)
 
     def write(self, name, value):
         path = self.root / name
@@ -68,8 +71,52 @@ class MergeTests(unittest.TestCase):
         return json.loads(text.getvalue())
 
     def refuse(self, reason):
+        before = self.read_all()
         with self.assertRaisesRegex(SystemExit, reason):
             self.merge()
+        after = self.read_all()
+        for name in ("qrels", "undecidable.json", "grades.jsonl"):
+            self.assertEqual(after.get(name), before.get(name))
+
+    def read_all(self):
+        files = (path for path in self.root.rglob("*") if path.is_file())
+        return {str(p.relative_to(self.root)): p.read_text() for p in files}
+
+    def packed(self):
+        """List the pairs of each third judge."""
+        return {
+            name: [
+                pair["pair"]
+                for path in (self.pool / f"third-{name}").glob("*.json")
+                for question in json.loads(path.read_text())
+                for pair in question["pairs"]
+            ]
+            for name in merge_votes.JUDGES
+        }
+
+    def answer_third(self):
+        for name, pairs in self.packed().items():
+            votes = {pair: VOTES[pair][2] for pair in pairs}
+            self.answer(f"third-{name}-out", votes)
+
+    def complete(self, stop=None):
+        """Merge a new pool, and repeat the call that ends at this file."""
+        self.setUp()
+        replace, count = Path.replace, itertools.count()
+
+        def replace_or_end(path, target):
+            if next(count) == stop:
+                raise KeyboardInterrupt
+            return replace(path, target)
+
+        with mock.patch.object(Path, "replace", replace_or_end):
+            for prepare in (lambda: None, self.answer_third):
+                prepare()
+                try:
+                    self.merge()
+                except KeyboardInterrupt:
+                    self.merge()
+        return next(count)
 
     def test_two_calls_settle_the_differences(self):
         report = self.merge()
@@ -80,26 +127,18 @@ class MergeTests(unittest.TestCase):
         )
         self.assertEqual(
             report["votes_on_pairs_with_an_old_grade"],
-            {"2": {"claude": {"0": 1}, "codex": {"0": 1}}},
+            {"2": {"claude": {"0": 1}, "codex": {"2": 1}}},
         )
-        # The third judges see each disputed pair once, and no vote.
-        packed = {
-            name: [
-                pair["pair"]
-                for path in (self.pool / f"third-{name}").glob("*.json")
-                for question in json.loads(path.read_text())
-                for pair in question["pairs"]
-            ]
-            for name in merge_votes.JUDGES
-        }
+        # The third judges see each disputed pair once, and no vote. An old
+        # grade doesn't change.
         self.assertEqual(
-            sorted(itertools.chain(*packed.values())), ["b", "c", "d", "f"]
+            sorted(itertools.chain(*self.packed().values())),
+            ["b", "c", "d", "f", "old"],
         )
         self.refuse("third judge isn't finished")
-        for name, pairs in packed.items():
-            votes = {pair: VOTES[pair][2] for pair in pairs}
-            self.answer(f"third-{name}-out", votes)
-        self.merge()
+        self.answer_third()
+        again = self.merge()["votes_on_pairs_with_an_old_grade"]
+        self.assertEqual(again["2"]["result"], {"0": 1})
         self.assertEqual(
             (self.root / "qrels").read_text().splitlines(),
             [
@@ -125,6 +164,61 @@ class MergeTests(unittest.TestCase):
             self.answer("codex", votes)
             self.refuse(reason)
         self.assertEqual((self.root / "qrels").read_text(), before)
+
+    def test_a_retry_after_an_interruption_makes_the_same_files(self):
+        files = self.complete()
+        expected = self.read_all()
+        self.assertIn("grades.jsonl", expected)
+        self.assertGreaterEqual(files, 6)
+        # The same command after a complete merge changes nothing.
+        self.merge()
+        self.assertEqual(self.read_all(), expected)
+        for stop in range(files):
+            with self.subTest(replaced=stop):
+                self.complete(stop)
+                self.assertEqual(self.read_all(), expected)
+
+    def test_a_vote_counts_once_and_is_never_replaced(self):
+        self.merge()
+        self.answer_third()
+        for name in merge_votes.JUDGES:
+            self.answer(f"third-{name}-out", {"b": 1})
+        self.refuse("two third votes")
+        self.answer_third()
+        self.merge()
+        votes = {name: row[0] for name, row in VOTES.items()}
+        self.answer("codex", {**votes, "a": 1})
+        self.refuse("other votes of a pool of this name")
+
+    def test_a_grade_follows_from_its_votes(self):
+        self.complete()
+        path = self.root / "qrels"
+        path.write_text(path.read_text().replace("q1/1 0 a 2", "q1/1 0 a 1"))
+        self.refuse("other grades than the set")
+        path = self.root / "grades.jsonl"
+        text = path.read_text()
+        changed = text.replace('"grade": 2, "all"', '"grade": 1, "all"')
+        self.assertNotEqual(changed, text)
+        path.write_text(changed)
+        self.refuse("a grade that its votes don't give")
+
+    def test_the_known_set_can_have_a_pool_of_the_same_name(self):
+        votes = {"key": "q0/1", "dataset": "a", "grade": 2, "all": [2, 2]}
+        old = json.dumps({**votes, "round": self.pool.name})
+        for name in ("qrels", "undecidable.json"):
+            text = (self.root / name).read_text()
+            self.write(f"known/{name}", text)
+        self.write("known/grades.jsonl", old)
+        self.write("qrels", "")
+        sets = (self.root / "sets.toml").read_text()
+        head, known = sets.split("[known]")
+        for name in ("qrels", "undecidable.json"):
+            known = known.replace(f'"{name}"', f'"known/{name}"')
+        self.write("sets.toml", f"{head}[known]{known}")
+        self.merge()
+        self.answer_third()
+        self.merge()
+        self.assertNotIn("q0/1", (self.root / "qrels").read_text())
 
     def test_every_combination_of_three_votes(self):
         for votes in itertools.product(merge_votes.GRADES, repeat=3):

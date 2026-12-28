@@ -135,7 +135,9 @@ $PY -B -m embedding.pool SETS.toml POOL \
 2. Each judge answers with a list, with one entry for each pair:
    `{"pair": "0a1b2c3d", "grade": 2, "reason": "..."}`. The grade is 0, 1, 2 or `null`.
    The answers go into `POOL/claude` and `POOL/codex`.
-3. The keeper copies the files with the grades, and merges the votes:
+3. The keeper copies the files with the grades, and merges the votes. They go into
+   `grades.jsonl` in the folder of the grades, so each set has a folder of its own. Each
+   pool has a name of its own:
 
    ```bash
    $PY -B -m embedding.merge_votes SETS.toml POOL
@@ -146,8 +148,8 @@ $PY -B -m embedding.pool SETS.toml POOL \
 4. If the judges differ, the program has packed these pairs without a vote in
    `POOL/third-claude` and `POOL/third-codex`. The answers go into
    `POOL/third-claude-out` and `POOL/third-codex-out`. The same command then adds the new
-   grades to the files of the set. No old grade changes. How the judges now grade the old
-   pairs stands in `POOL/agreement.json`, for the report.
+   grades to the files of the set. The old pairs are judged in the same way, but no old
+   grade changes. `POOL/agreement.json` has what the judges say now, for the report.
 
 | Votes | Result |
 | --- | --- |
@@ -214,8 +216,8 @@ Before the first command, all of this is true:
 - a new private folder `TEST` has copies of `dev.json`, `dev-fp32.json`, `public.json` and,
   if it is listed, `stage-5.json`;
 - `HOME` is the normal one, and its journals have the scores of step 5;
-- the file for the grades of the test set is empty, and that for undecided results is
-  `{"turns": {}}`.
+- the file for the grades of the test set is empty, that for undecided results is
+  `{"turns": {}}`, and there is no `grades.jsonl` beside them.
 
 Then the keeper decrypts the questions, and:
 
