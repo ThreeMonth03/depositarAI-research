@@ -387,17 +387,23 @@ of the installed package. The installed package of this commit lacks eight data 
 them the tables for places and for splitting long texts. With the package alone, the steps
 stop with an error.
 
-```
+Start the commands in the checkout. `ROOT` and `PRODUCT` are two empty folders outside of
+it, and `ROOT` needs mode 700.
+
+```sh
+curl -L https://github.com/ThreeMonth03/depositarAI/archive/45b04995fbedf15113f2df3777e00b22f16a96f3.tar.gz \
+  | tar -xz -C PRODUCT --strip-components 1
 export PYTHONPATH=PRODUCT:.          # PRODUCT holds the folder search/
-python -m embedding.bv5.fetch ROOT   # pinned files, stored snapshots and the ranking
-python -m embedding.bv5.candidates ROOT
-python -m embedding.bv5.pairs ROOT
-python -m embedding.bv5.build ROOT
-python -m embedding.bv5.attribution ROOT   # optional, reads about 2 GB more
+PY="uv run --group data python -B"
+$PY -m embedding.bv5.fetch ROOT      # pinned files, stored snapshots and the ranking
+$PY -m embedding.bv5.candidates ROOT
+$PY -m embedding.bv5.pairs ROOT
+$PY -m embedding.bv5.build ROOT
+$PY -m embedding.bv5.attribution ROOT   # optional, reads about 2 GB more
 ```
 
-These steps need no GPU. Two machines with different systems and Python versions gave the
-same file: `ours.jsonl` with the SHA-256
+These steps need no GPU. They take 8 to 17 minutes and 0.5 GB. Two machines with different
+systems and Python versions gave the same file: `ours.jsonl` with the SHA-256
 `c2e5a91c717be253d041a08b8bd25c2f25e895ab6839b5ff6b9f7261f25bfa43`.
 
 The ranking comes from a step on a GPU. It takes about three hours on a GTX 1080 Ti and
