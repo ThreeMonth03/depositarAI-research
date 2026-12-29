@@ -88,13 +88,17 @@ export. The product has served it on a graphics card since
 The questions of this evaluation aren't public. So
 [`public_check.py`](public_check.py) asks 120 messages from public test sets
 instead, 40 for each decision. Its text says which ones, and no person chose
-them. You need a server that runs the model, and
-[uv](https://docs.astral.sh/uv/getting-started/installation/):
+them. Start a server that runs the model, and wait until it says that it listens:
+
+```sh
+llama-server -hf ThreeMonth03/depositarai-request-filter-ministral-3-8b --port 8080 -c 4096
+```
+
+Then, in a second terminal with [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```sh
 git clone https://github.com/ThreeMonth03/depositarAI-research
 cd depositarAI-research
-llama-server -hf ThreeMonth03/depositarai-request-filter-ministral-3-8b --port 8080 -c 4096 &
 uv run scopeft/public_check.py http://localhost:8080/v1 filter answers.txt
 ```
 

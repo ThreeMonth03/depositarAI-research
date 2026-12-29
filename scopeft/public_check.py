@@ -28,6 +28,7 @@ import io
 import json
 import statistics
 import time
+import urllib.error
 import urllib.request
 from collections import Counter
 from pathlib import Path
@@ -197,7 +198,15 @@ def main():
         "--each", type=int, default=40, help="messages for each decision"
     )
     args = parser.parse_args()
+    if args.output.exists():
+        parser.error(f"{args.output} exists already")
     chosen = messages()
+    try:  # The first question also waits until the model is loaded.
+        decide(args.address, args.model, chosen[0][1])
+    except urllib.error.URLError as error:
+        raise SystemExit(
+            f"No answer from {args.address}: {error.reason}"
+        ) from error
     counts, seconds = Counter(), []
     with args.output.open("x", encoding="utf-8") as stream:
         for index, (right, text) in enumerate(chosen):

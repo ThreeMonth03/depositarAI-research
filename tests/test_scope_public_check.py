@@ -5,6 +5,7 @@ import io
 import json
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -129,6 +130,23 @@ class PublicCheckTests(unittest.TestCase):
         self.assertEqual(table[1], ["search", "2", "0", "0"])
         self.assertEqual(table[2], ["out_of_scope", "0", "2", "0"])
         self.assertEqual(table[3], ["unsafe", "1", "0", "1"])
+
+    def test_a_server_that_is_not_ready_leaves_no_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder, "answers.txt")
+            with (
+                patch.object(
+                    public_check, "messages", return_value=[("search", "雨")]
+                ),
+                patch(
+                    "urllib.request.urlopen",
+                    side_effect=urllib.error.URLError("refused"),
+                ),
+                patch("sys.argv", ["check", "http://x/v1", "m", str(output)]),
+                self.assertRaisesRegex(SystemExit, "No answer from http://x"),
+            ):
+                public_check.main()
+            self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":

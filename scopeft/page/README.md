@@ -46,16 +46,28 @@ The file has 4 bits for each weight and needs 5.8 GB on a graphics card. Start i
 llama-server -hf ThreeMonth03/depositarai-request-filter-ministral-3-8b --port 8080 -c 4096
 ```
 
-Then ask. The file `system` stands beside the weights. The model was trained with exactly this prompt.
+With [Ollama](https://ollama.com/) instead, the settings and the prompt come with the model:
+
+```sh
+ollama pull hf.co/ThreeMonth03/depositarai-request-filter-ministral-3-8b
+```
+
+Then ask. The example needs `pip install openai`, and the file `system`, which stands beside the weights
+on this page. The model was trained with exactly this prompt and this form of the message.
 
 ```python
 import json
 from openai import OpenAI
 
 server = OpenAI(base_url="http://localhost:8080/v1", api_key="none")
+model = "any"  # llama.cpp serves one model and ignores the name
+# With Ollama: port 11434 above, and
+# model = "hf.co/ThreeMonth03/depositarai-request-filter-ministral-3-8b"
 system = open("system", encoding="utf-8").read()
 message = json.dumps(
-    {"untrusted_user_query": "臺北市去年的降雨量"}, ensure_ascii=False
+    {"untrusted_user_query": "臺北市去年的降雨量"},
+    ensure_ascii=False,
+    separators=(",", ":"),
 )
 answers = {"type": "string", "enum": ["search", "out_of_scope", "unsafe"]}
 schema = {
@@ -64,7 +76,7 @@ schema = {
     "required": ["decision"],
 }
 reply = server.chat.completions.create(
-    model="any",
+    model=model,
     temperature=0,
     messages=[
         {"role": "system", "content": system},
