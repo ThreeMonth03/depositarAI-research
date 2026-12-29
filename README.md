@@ -37,7 +37,7 @@ The code of the finished and stopped studies is no longer on `main`:
 | `reports/` | One report for each experiment, with totals only |
 | `docs/` | The protocol, the steps of the last stage, templates for data cards and model cards, and [what it takes to publish the weights](docs/WEIGHTS.md) |
 | `scopeft/` | The two cards of the scope classifier, its page for Hugging Face, and a check with public messages |
-| `scripts/` | The training script for the GPU machine, and the checks for CI |
+| `scripts/` | The training script for the GPU machine, the checks for CI, and the check that follows both published pages |
 | `tests/` | Tests on small made-up examples. They need no GPU and no private file. |
 
 ## Set up

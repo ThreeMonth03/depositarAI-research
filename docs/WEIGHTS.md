@@ -78,10 +78,16 @@ share-alike can't use the model.
 
 ## The order
 
-The [public check of the request filter](../scopeft/MODEL_CARD.md#check-it-yourself) is done. Its result
-is in the card and on the page.
+1. Upload the files. Then try them once more from your own disk: `LOCAL_PAGES` has one folder for each
+   page, with the name of the page and all its files.
 
-1. Upload the files. Download the weights again without an account and compare the SHA-256.
-2. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
-3. Try the lines under "Use it" on both pages. For the request filter, nobody has tried `ollama pull` or
-   the official build of llama.cpp yet. Correct the card and the page after that.
+   ```sh
+   python scripts/check_pages.py NEW_FOLDER LOCAL_PAGES
+   ```
+
+2. Make both pages public, and start the same program without `LOCAL_PAGES`. It downloads all files
+   without an account, runs the commands and the examples of the pages, and compares the results and the
+   SHA-256 with what the pages say. It needs `llama-server` and Ollama.
+3. If a result is wrong, correct the page and start again. On 2026-12-29, all was right from the disk,
+   with llama.cpp b12532 on a CPU. Nobody has tried `ollama pull` and the download itself yet.
+4. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
