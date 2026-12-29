@@ -18,4 +18,4 @@ ignore = ["B023"]
 max-complexity = 10
 
 [lint.isort]
-known-first-party = ["embedding", "scripts"]
+known-first-party = ["embedding", "scopeft", "scripts"]
