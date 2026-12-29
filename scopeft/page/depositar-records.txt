@@ -1,0 +1,426 @@
+Records of depositar in the training data of the request filter
+
+The 709 training rows of the model contain 139 rows that were made from these 83 public
+dataset records of https://data.depositar.io (saved in December 2026). The rows are short questions
+made from titles, identifiers and other metadata. The files of the datasets were not used.
+Title and publisher are written as in the record.
+
+Open Government Data License, version 1.0 (Taiwan): 48 records, https://data.gov.tw/license
+Creative Commons Attribution 4.0: 29 records, https://creativecommons.org/licenses/by/4.0/
+Creative Commons Attribution-ShareAlike 4.0: 5 records, https://creativecommons.org/licenses/by-sa/4.0/
+CC0 1.0: 1 record, https://creativecommons.org/publicdomain/zero/1.0/
+
+1. 2019 台中市梧棲區安良港防洪整治計畫(0K+866-4K+649)生態檢核(提報階段)
+   Publisher: 108-109年度台中市生態檢核工作計畫
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/11a56723-5239-4197-b97c-efaaa01c07c9
+
+2. 2019 台中市霧峰區車籠埤排水治理工程生態檢核(施工-完工階段)
+   Publisher: 108-109年度台中市生態檢核工作計畫
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/84767289-e566-4780-94b9-14006353468a
+
+3. 三民區文鳳路排水改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/60e3d693-d47c-4c73-b8b7-25ee143846ef
+
+4. 仁武區後港巷抽水設施更新改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/e63a64c8-d742-4006-8451-5b837bac51c0
+
+5. 仁武區烏林排水仁山橋箱涵改建應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/f44808a8-60f1-4bc2-8db7-96eb2e83bcab
+
+6. 台19甲線72k+200~73k+380路基路面拓寬工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/afd000f4-f6ec-4ea6-bd49-0a5989ac7830
+
+7. 大樹區大坑排水(平安橋至大坑橋間)護岸改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/0487cc1e-6828-4478-b4a6-bf32d37d990f
+
+8. 岡山區五甲尾排水嘉興橋上游右岸暨嘉為橋上游左岸護岸治理工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/68dac21b-11c2-4b0e-bc40-ffca27aff940
+
+9. 岡山區崑山西巷(高速公路涵洞下方)渠道護坡應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/eb929d3e-c482-43cf-b9ba-35683c60eedd
+
+10. 岡山區潭底區域淹水改善計畫治理工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/735633f4-e574-458f-864c-d1f85654b8ac
+
+11. 岡山區潭底排水(嘉峰橋上游區段)護岸改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/5d4d243c-de09-4526-baab-01bbe72017e9
+
+12. 岡山區田厝排水上游左岸(嘉華段218、220地號)旁護岸改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/a49dec3e-b5ba-4e86-b815-586512f21380
+
+13. 拷潭排水中上游治理工程(1K+620~2K+581)(第二期)
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/c0884482-8f2e-4ffe-9f82-f8bea2a6d394
+
+14. 拷潭排水拷潭橋上游河道改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/6df6ae3e-8dd0-411d-91af-144a664c49d9
+
+15. 林園排水左岸整治工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/39c9d070-3864-4c5a-8499-eb9d9fc65a4f
+
+16. 永安區天文宮廟旁中小排水護岸改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/0cd752fc-1694-4ac2-a3cb-db32d31ec9bf
+
+17. 涵口圳抽水站功能提升應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/60999d02-9452-4915-b63e-6dc70a1b2dc6
+
+18. 潭底小抽水站及五甲尾滯洪池功能提升應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/269be6f5-1db7-4170-a1db-61ae0720394f
+
+19. 燕巢區大遼排水支流護岸、橫山里橫山排水支線排水及角宿排水支線排水等3件治理工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/4a2eb89f-c585-4111-a782-06884d35dc84
+
+20. 燕巢區面前埔段144 地號排水護岸應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/a56fc53a-c3c1-4d66-b2a3-28cd491d098a
+
+21. 美濃山下排水收集系統先期改善工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/66340417-3c5d-46f2-bbef-a1507e2c8ceb
+
+22. 街尾崙排水護岸改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/486fe761-84d1-4b2b-9053-9ffe07dcd21a
+
+23. 路竹區營前排水新建橋梁應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/64ebdb41-300e-46e4-8b42-69b24fb2d67c
+
+24. 阿蓮區中甲排水支流護岸治理工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/5b7a5419-eb33-4186-a99f-139fdee7947a
+
+25. 高雄市後勁溪(右昌大橋至興中橋)景觀綠美化工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/41f9b1a2-65ed-4b68-970c-ff22a1658fe6
+
+26. 高雄市湖內區大湖埤排水(正義社區下游)右側護岸應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/84bb0b23-8b22-47ab-aa2b-a0be1d4abefa
+
+27. 高雄市路竹區土庫排水(台28線下游)護岸改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/d1a49df7-575f-4c69-8ef5-11e6a608e59d
+
+28. 高雄市路竹區客人埤排水(南科高雄園區聯絡道上下游段)護岸改善應急工程
+   Publisher: 112~113年高雄市生態檢核工作計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/77bcafb8-81bc-4a38-8b51-93e6553ff86c
+
+29. Census 1871 Chingleput
+   Publisher: ANGIS Data Portal
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/d9d4cf1a-32b2-42bb-8280-2cde7e8c8f47
+
+30. Statistical abstract relating to British India from 1840 to 1865
+   Publisher: ANGIS Data Portal
+   Licence: Creative Commons Attribution-ShareAlike 4.0
+   https://data.depositar.io/dataset/b93d09d3-1b39-42ee-8731-8513f3e5edfd
+
+31. The Indian Empire
+   Publisher: ANGIS Data Portal
+   Licence: Creative Commons Attribution-ShareAlike 4.0
+   https://data.depositar.io/dataset/4e939f36-634a-4f86-a91b-b777fd9995e2
+
+32. LTSER Indigenous 原住民長期社會生態核心觀測站資料標準
+   Publisher: LTSER Indigenous 長期社會生態核心觀測原民站
+   Licence: CC0 1.0
+   https://data.depositar.io/dataset/b6bed0f9-d98f-4995-99a3-9784e82f6217
+
+33. LTSER 資料標準&資料流
+   Publisher: Research Data Management Workshop 2026 Documentation | 2026 研究資料管理工作坊 - 會議資料
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/2d9a8fc0-4fdd-4026-b16e-7453ba392300
+
+34. 光影的數位考古:從物件典藏到 TWMDb 的知識轉向
+   Publisher: Research Data Management Workshop 2026 Documentation | 2026 研究資料管理工作坊 - 會議資料
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/6f4de6d4-a060-449a-8f84-4105df176381
+
+35. 原住民族資料主權與臺灣長期社會生態核心觀測
+   Publisher: Research Data Management Workshop 2026 Documentation | 2026 研究資料管理工作坊 - 會議資料
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/fc05dbff-cbab-4d2e-b8f2-02d4168d98c9
+
+36. 臺灣山地雲霧帶長期資料蒐集與管理的挑戰與願景
+   Publisher: Research Data Management Workshop 2026 Documentation | 2026 研究資料管理工作坊 - 會議資料
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/4adfb4f0-5cff-4481-a228-9c6a330c0f30
+
+37. 長期社會生態系統研究資料在環境議題的應用
+   Publisher: Research Data Management Workshop 2026 Documentation | 2026 研究資料管理工作坊 - 會議資料
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/25db1326-861e-45f7-a2b0-5dad27a550eb
+
+38. 2024-10 臺師大 Open Access Week 演講 - 研究資料管理、保存與共享
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/861fbc2a-84a9-4da0-9ba5-a915c1a156b4
+
+39. A Contemplation on Semantic Indexing with Persistent Identifiers
+   Publisher: depositar
+   Licence: Creative Commons Attribution-ShareAlike 4.0
+   https://data.depositar.io/dataset/18035283-07de-4454-ad9d-ae7c1b98383e
+
+40. Advocating Good Data Practices: From Research Data Repository to Research Data Management
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/1cf8b2d5-7b34-490d-9879-9cd4bd4d3ee5
+
+41. Bottom-Up Research Data Repositories
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/52c3a99d-b88b-498e-85f4-0397c56f8b48
+
+42. Bringing Computation and Reproducibility to a Data Repository Using Binder
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/d8ae1e1e-8470-4ffd-a7d4-3f11b1765e50
+
+43. Building An Open Repository for FAIR Data: Experience Sharing on Technologies, Communities, and Policies
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/cb6b90ff-9541-4fd4-be0e-e23693645899
+
+44. Building Sustainable Research Data Services in Taiwan: Experience from the depositar
+   Publisher: depositar
+   Licence: Creative Commons Attribution-ShareAlike 4.0
+   https://data.depositar.io/dataset/36ef1050-ebd3-490d-8cf0-69396e139f71
+
+45. Collaborative Cultural Landscape Documentation and Preservation | 文化地景的協同紀錄與保存
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/61946f65-74d4-4d6f-ad08-50f04c04bcd1
+
+46. Cultivating A Culture of Research Data Management through Bottom-up Practices of Data Management Planning
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/e2a7c6db-ddca-46f4-9eff-8effc2982d37
+
+47. Experimental Cultural Landscape Imaging and Documentation | 實驗性的文化地景成像與紀錄
+   Publisher: depositar
+   Licence: Creative Commons Attribution-ShareAlike 4.0
+   https://data.depositar.io/dataset/11b63804-d7f2-41a4-aa50-9bf3d6cd3730
+
+48. How Would The Future Remember? On the Sunflower Movement Archive, COVID-19 Memory, and Activist Archiving | 未來將如何記得? 太陽花運動典藏庫、COVID-19 記憶、行動典藏
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/dac20e58-11a1-413f-94ee-361c13f790c3
+
+49. Programmable Data Repositories
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/00652a6b-510e-453f-8928-c19350692821
+
+50. Re-contextualizing Rescued Web Archives
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/d3aab5c5-86e0-4658-9fc3-4f7cff408444
+
+51. Research Data Repositories and Wikidata
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/91f1820e-ed31-4ac5-9581-894b731764b0
+
+52. The Active Roles of Research Data Repositories in Cultural Landscape Documentation
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/8845a05a-3fd6-43dc-8402-e0df2e4a959a
+
+53. depositar — A Public Research Data Repository Built on CKAN
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/3465dc2c-029e-4f4d-a712-ad14bfa7448b
+
+54. 「什麼是研究資料儲存庫?什麼是資料管理方案?為何您需要關心?」課程資料集
+   Publisher: depositar
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/6b98e3fe-ec75-4766-bfdf-d82dab585193
+
+55. 【簡報】氣候及社經變遷對花東縱谷社會生態系統影響之監測-花蓮站介紹
+   Publisher: 台灣長期社會生態核心觀測站 2024 年會
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/ced9503f-6ae2-492d-b88f-afa23cce2f46
+
+56. 三民區正義公園雨水調節池工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/72e59f92-74ff-47ce-85ca-3cc08a962370
+
+57. 仁武區後港巷抽水設施更新改善應急工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/7b53dbf0-936d-4f45-a4f3-e0a9727b8b5f
+
+58. 仁武排水支流護岸改善應急工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/63548929-29d5-4bbe-8e93-b2e11a7ec69a
+
+59. 典寶抽水站收集系統功能改善應急工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/784974ac-2dcf-4418-8233-389de30350e6
+
+60. 十九灣排水整治治理工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/57c53720-7d9b-4de5-a0c3-0641e78cd0f2
+
+61. 大遼排水(匯流口至劉厝滯洪池)非對稱防洪治理工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/c7a09ea5-5969-4a48-ad6f-8fb7b2b354bb
+
+62. 寶珠溝民族路防洪牆加高應急工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/f0071e96-4429-4130-a231-f7fe0dec114d
+
+63. 岡山區五甲尾排水嘉為橋下游左岸護岸改善應急工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/4b7cc8a1-9f57-44d4-ac25-adeec4d6160f
+
+64. 岡山區典寶溪劉厝及白米滯洪池非對稱防洪治理工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/e1deeefc-d590-4012-8d39-e80d6d4828f2
+
+65. 東便門排水環境改善工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/1a31adcf-3dab-41c1-8bd1-2885b21f55bb
+
+66. 潭底小抽水站及五甲尾滯洪池功能提升應急工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/ca132690-9528-40bc-8856-1973046e0b69
+
+67. 燕巢區筆秀排水護岸整治工程第二期(2-1及2-2期併案派工)
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/e39f8ebb-3878-4cf7-9c97-35d0b92c0024
+
+68. 筆秀排水支流改善治理工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/f6c0d9da-f655-40c2-9c7f-2669b22da583
+
+69. 美濃湖排水渠道整建工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/23d2e52c-4b9b-4e0e-b336-ab31ddac7d75
+
+70. 路竹區北嶺墘排水北嶺社區綠廊親水工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/a1e46444-b921-4bc4-bfca-01ad586589f0
+
+71. 金獅湖閘門調控及覆鼎金圳功能提升應急工程
+   Publisher: 因應氣候變遷縣市管河川及排水整體改善計畫高雄市水利建設生態檢核工作(115-116年度)
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/53781341-8c4e-4870-96bd-c7823ec6b928
+
+72. 島嶼藍圖
+   Publisher: 惡地協作跨領域協作教學研究群 / Collaborative Badlands Project
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/e5f3f857-6623-459a-b705-5357e9c29538
+
+73. 從惡地生存到文化地景:林仙化詩作中的龍崎地方書寫
+   Publisher: 惡地協作跨領域協作教學研究群 / Collaborative Badlands Project
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/c50c04e9-8e99-4ff3-aa0d-d8ee72f27d5a
+
+74. 從物產到象徵:鳳梨文化意義的形成與關廟地方實踐
+   Publisher: 惡地協作跨領域協作教學研究群 / Collaborative Badlands Project
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/9d547020-79c3-4130-b2de-1140ec92be65
+
+75. 戰後臺灣文獻傳媒對「惡地」形象的再現
+   Publisher: 惡地協作跨領域協作教學研究群 / Collaborative Badlands Project
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/60e4e019-f17c-466b-a2c2-644663d5f18a
+
+76. 日治時期龍崎地區的土地治理與農業開發
+   Publisher: 惡地協作跨領域協作教學研究群 / Collaborative Badlands Project
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/aa658a10-b7f1-4542-884c-26e99bca793b
+
+77. 龍崎虎形山地區的零售業生態——以便利超商與雜貨店為例
+   Publisher: 惡地協作跨領域協作教學研究群 / Collaborative Badlands Project
+   Licence: Creative Commons Attribution 4.0
+   https://data.depositar.io/dataset/2268d741-e5d9-4b7d-aceb-a46d3796d02a
+
+78. AR5動力降尺度月資料
+   Publisher: 臺灣氣候變遷推估資訊與調適知識平台計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/02d64f78-3e5e-427a-9367-fd8cb4d86f1f
+
+79. AR5統計降尺度日資料
+   Publisher: 臺灣氣候變遷推估資訊與調適知識平台計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/b8496d3f-b61e-4aae-a2b3-dd696b8c965c
+
+80. 氣候變遷關鍵指標資料
+   Publisher: 臺灣氣候變遷推估資訊與調適知識平台計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/6b464df9-1078-4aba-8b52-f688c451eada
+
+81. 網格化衛星日資料
+   Publisher: 臺灣氣候變遷推估資訊與調適知識平台計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/d72a25b7-7d03-455d-8842-0bc6d3fb3889
+
+82. 網格化觀測日資料
+   Publisher: 臺灣氣候變遷推估資訊與調適知識平台計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/ef98be74-4d3e-442f-aa52-f7571b4871ba
+
+83. 網格化觀測月資料
+   Publisher: 臺灣氣候變遷推估資訊與調適知識平台計畫
+   Licence: Open Government Data License, version 1.0 (Taiwan)
+   https://data.depositar.io/dataset/d5326a21-49d2-4adc-a6c0-213dec433ba7

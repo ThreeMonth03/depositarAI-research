@@ -73,15 +73,13 @@ share-alike can't use the model.
 | From this repository | All files of [`scopeft/page`](../scopeft/page): the page, the notice, both prompts, and `params` for Ollama | All files of [`embedding/bv5/page`](../embedding/bv5/page) but `public-check.toml`: the page, the notice, and the two settings files that leave out pictures and sound |
 | `LICENSE` | The [text of Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0.txt) | The same |
 | For Ollama | `template`: the text between the quotes after `TEMPLATE` in the product's [Modelfile](https://github.com/ThreeMonth03/depositarAI/blob/main/deploy/models/ollama/ministral-3/Modelfile) | – |
-| Attribution | `depositar-records.txt`: title, publisher, licence and address of each record of depositar among the 709 rows | – (it is in the [release `b-v5`](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/b-v5)) |
+| Attribution | `depositar-records.txt`, also in `scopeft/page`: title, publisher, licence and address of the 83 records of depositar behind 139 of the 709 rows | – (it is in the [release `b-v5`](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/b-v5)) |
 | From the base model | – | At the revision of the card: `tokenizer.json`, `tokenizer_config.json`, `modules.json`, `config_sentence_transformers.json`, `preprocessor_config.json`, `processor_config.json`, `1_Pooling`, `2_Normalize` |
 
 ## The order
 
-1. Make `depositar-records.txt` from the training file. Without it, the notice of the request filter
-   isn't complete.
-2. Run the [check of the request filter](../scopeft/MODEL_CARD.md#check-it-yourself) with the real file,
+1. Run the [check of the request filter](../scopeft/MODEL_CARD.md#check-it-yourself) with the real file,
    and write its result into the card and the page.
-3. Upload the files. Download the weights again without an account and compare the SHA-256.
-4. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
-5. Try the lines under "Use it" on both pages.
+2. Upload the files. Download the weights again without an account and compare the SHA-256.
+3. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
+4. Try the lines under "Use it" on both pages.
