@@ -18,7 +18,9 @@ parameters, at revision `f9972ac22e696a105c482202646979e33e4b5a1e`
 ([paper](https://arxiv.org/abs/2610.37364)). The base model is under Apache-2.0. The
 [data card](DATA_CARD.md#sources-and-licences) has the licences of the training data.
 
-The weights of r07 aren't published. These are the SHA-256 of the files:
+The weights aren't public yet. [Publish the weights](../../docs/WEIGHTS.md) has the name and the
+licence that they get, and [`page/`](page) has the files that will stand beside them. These are the
+SHA-256 of the files:
 
 | Model | Format | SHA-256 |
 | --- | --- | --- |
@@ -37,9 +39,10 @@ Each 8-bit file comes from the checkpoint of its seed. The program `embedding.ex
 the [public file of ggml-org](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/blob/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf).
 An own export of the base has another hash and the same score.
 
-The file for the product has the same weights as that of seed 1. `embedding.product_file` copies the
-languages, the tags and the chat template from the 8-bit file of the base, and checks that all
-weights stay the same. The study didn't score this file.
+The file for the product has the same weights as that of seed 1.
+[`embedding.product_file`](../product_file.py) copies the languages, the tags and the chat template
+from the 8-bit file of the base, and checks that all weights stay the same. The study didn't score
+this file.
 
 ## Training recipe and hyperparameters
 
@@ -119,6 +122,49 @@ The [tables](../../reports/embedding-second-round-tables.md) have the other base
 metrics by language, and each seed.
 
 **Status:** the study is finished. The model isn't adopted.
+
+### Check it yourself
+
+Everybody can repeat the row "public check": its 104 topics, grades and records are public. You need
+Linux on x86-64, [uv](https://docs.astral.sh/uv/getting-started/installation/), 5 GB of disk and no
+account.
+
+```sh
+umask 077
+git clone https://github.com/ThreeMonth03/depositarAI PRODUCT
+git -C PRODUCT checkout 45b04995fbedf15113f2df3777e00b22f16a96f3
+git clone https://github.com/ThreeMonth03/depositarAI-research
+cd depositarAI-research
+mkdir ../ROOT ../PUBLIC
+run="uv run --frozen --group cpu --group data"
+# 1. The base model, 1.5 GB, and r07, 1.1 GB
+$run hf download google/embeddinggemma-2 --local-dir ../BASE \
+  --revision f9972ac22e696a105c482202646979e33e4b5a1e
+$run hf download ThreeMonth03/depositarai-dataset-search-embeddinggemma-2 \
+  model.safetensors --local-dir ../R07
+sha256sum ../R07/model.safetensors   # must be the one in the table above
+# 2. The questions, grades and records of NTCIR-16
+PYTHONPATH=../PRODUCT:. $run python -B -m embedding.public_check ../ROOT ../PUBLIC
+$run python -B -m embedding.inputs ../PUBLIC/corpus.json ../PUBLIC/questions.json ../PUBLIC
+# 3. The vectors of both models
+for texts in queries documents; do
+  $run python -B -m embedding.encode ../PUBLIC/$texts.json \
+    ../BASE/model.safetensors ../BASE ../PUBLIC/base-$texts.npy --device cpu
+  $run python -B -m embedding.encode ../PUBLIC/$texts.json \
+    ../R07/model.safetensors ../BASE ../PUBLIC/r07-$texts.npy --device cpu
+done
+# 4. The scores
+cp embedding/bv5/page/public-check.toml ../PUBLIC/arms.toml
+$run python -B -m embedding.score ../PUBLIC/arms.toml ../PUBLIC/score.json
+```
+
+**Expected.** In `score.json`, the mean of `ndcg_at_10` in the part `vector` × 100 is 50.81 for `r07`,
+42.23 for `base` and 34.13 for `bm25`, the search by words. The first two come from a GTX 1080 Ti, where
+step 3 takes minutes: replace `--group cpu` by `--group train`, and `cpu` by `cuda`. On four cores of a
+processor it takes hours, and the last digit can differ.
+
+Nobody can repeat the rows "test" and "dev". Their questions stay private, because a public question
+can end up in the training data of another model.
 
 ## Limits and failure cases
 

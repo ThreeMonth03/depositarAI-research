@@ -1,0 +1,37 @@
+depositarai-request-filter-ministral-3-8b
+Copyright 2026 Chun-Shih Chang
+Licensed under the Apache License, Version 2.0. See the file LICENSE.
+
+This is a changed version of Ministral 3 8B Instruct 2512 by Mistral AI,
+licensed under the Apache License, Version 2.0:
+https://huggingface.co/mistralai/Ministral-3-8B-Instruct-2512
+
+Changes: we trained the text part further with LoRA, merged the result into the
+weights, and turned them into a GGUF file with 4 bits (Q4_K_M).
+
+The training used texts from these sources. We chose, shortened, translated and
+rephrased some of them. Their authors don't endorse this model.
+
+- Metadata of the catalog depositar, https://data.depositar.io/
+  By record: CC BY 4.0, CC BY-SA 4.0, CC0 1.0 or the Open Government Data
+  License 1.0 of Taiwan (https://data.gov.tw/license).
+  The file depositar-records.txt names each record with its publisher and licence.
+- NTCIR-15 Data Search, training topics, by Kato and others, CC BY 4.0
+  https://huggingface.co/datasets/mpkato/ntcir_data_search
+- CLINC150, by Larson and others, CC BY 3.0
+  https://github.com/clinc/oos-eval
+- databricks-dolly-15k, copyright 2023 Databricks, Inc., CC BY-SA 3.0
+  https://huggingface.co/datasets/databricks/databricks-dolly-15k
+- Aegis AI Content Safety Dataset 2.0, by NVIDIA, CC BY 4.0
+  https://huggingface.co/datasets/nvidia/Aegis-AI-Content-Safety-Dataset-2.0
+- HH-RLHF, copyright 2022 Anthropic, MIT License
+  https://huggingface.co/datasets/Anthropic/hh-rlhf
+- Gandalf Ignore Instructions, by Lakera AI, MIT License
+  https://huggingface.co/datasets/Lakera/gandalf_ignore_instructions
+
+Licences: https://creativecommons.org/licenses/by/3.0/
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/licenses/by-sa/3.0/
+https://creativecommons.org/licenses/by-sa/4.0/
+https://creativecommons.org/publicdomain/zero/1.0/
+https://opensource.org/license/mit

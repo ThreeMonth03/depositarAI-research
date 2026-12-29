@@ -31,6 +31,9 @@ licence dependency. The base-selection report mentions Qwen-derived data
 for a different zero-shot model. [Fit subset and provenance checks](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/public_train.py)
 · [Zero-shot model ledger](../reports/scopeft.md#model-ledger)
 
+[Publish the weights](../docs/WEIGHTS.md) says what each licence asks from
+somebody who publishes a model that was trained with these sources.
+
 ## Composition
 
 | Split | Rows | In scope | Off-topic | Unsafe |

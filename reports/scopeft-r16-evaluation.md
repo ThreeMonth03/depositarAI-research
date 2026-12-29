@@ -107,7 +107,7 @@ The published CPU latency aggregates give only arm percentiles.
 | Per-language breakdown, #499 dev | not measured — language-level predictions not published | not measured — language-level predictions not published | not measured — paired language results unavailable | not measured — language denominators unavailable |
 | Warm latency p50, #499 dev scope replay | 32.82 s | 37.47 s | +4.65 s (CI not measured — paired timings not published) | 120 turns |
 | Warm latency p95, #499 dev scope replay | 38.22 s | 43.83 s | +5.61 s (CI not measured — paired timings not published) | 120 turns |
-| Serving VRAM | not measured — deployment check | not measured — deployment check | not measured — deployment check | not measured — no matched GPU replay |
+| Serving VRAM, peak on a GTX 1080 Ti ([at the deployment](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7768896445)) | 6,533 MiB | 5,497 MiB | −1,036 MiB (one run each) | 20 turns |
 | #499 dev end-to-end scope behaviour, exact label | 119/120 (99.17%) | 119/120 (99.17%) | 0.00 pp [−2.50, +2.50] | 120 turns |
 | #499 dev full product behaviour beyond scope | not measured — AC-6 used an isolated scope replay | not measured — AC-6 used an isolated scope replay | not measured — matched full API results unavailable | not measured — no full API sample |
 | Unseen family validation, exact label | 223/252 | 251/252 | +28 turns [+19, +38] | 252 turns |
@@ -126,7 +126,7 @@ The published CPU latency aggregates give only arm percentiles.
 | Served off-topic caught, AC-8 | 3/3 | 2/3 | −1 turn [−3, 0] | 3 turns |
 | Served warm CPU latency p50, AC-8 | 79.56 s | 52.48 s | −27.08 s (CI not measured — paired timings unavailable) | 120 turns |
 | Served warm CPU latency p95, AC-8 | 112.97 s | 76.87 s | −36.10 s (CI not measured — paired timings unavailable) | 120 turns |
-| Served warm GPU latency p50/p95 | not measured — deployment check | not measured — deployment check | not measured — deployment check | not measured — deployment check |
+| Served warm GPU latency p50/p95 ([at the deployment](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7768896445)) | 0.368/0.407 s | 0.218/0.245 s | −0.150/−0.162 s (CI not measured — paired timings not published) | 20 turns |
 | Run-to-run variance | not measured — one fixed zero-shot replay | not measured — one fit seed and one paired replay | not measured — no repeat comparison | not measured — no repeat set |
 
 ### AC-6 dev confusion matrices
@@ -155,8 +155,8 @@ turn caught by the base. The three additional off-topic misses proceed as
 normal searches. AC-8 cleared the 98% served agreement threshold at
 120/120, with zero failed turns.
 
-Adopt the merged rank-16 Q4_K_M model after the k3s cutover
-([product #710](https://github.com/ThreeMonth03/depositarAI/issues/710)).
-Measure warm GPU latency and serving VRAM at deployment.
+The product adopted the merged rank-16 Q4_K_M model with
+[product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861). GPU
+latency and memory were measured then.
 [Research acceptance criteria](https://github.com/ThreeMonth03/depositarAI-research/issues/16)
 · [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)

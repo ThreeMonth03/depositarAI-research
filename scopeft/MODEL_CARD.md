@@ -5,6 +5,10 @@ The product serves this model since
 cards stay here. The code is at the tag
 [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round/scopeft).
 
+The weights aren't public yet. [Publish the weights](../docs/WEIGHTS.md) has the
+name and the licence that they get. [`page/`](page) has the files that will
+stand beside them, with a short introduction in the README.
+
 ## Base model and licence
 
 The base is Mistral AI's Apache-2.0 Ministral 3 8B Instruct 2512, loaded
@@ -49,9 +53,9 @@ Use the [709-row public-source fit](DATA_CARD.md), 512 tokens,
 micro-batch 1, accumulation 8, learning rate 0.0001, 5% linear warmup
 with linear decay, gradient clipping at 1.0, and seed 17. Training
 planned two epochs with a 90-minute limit. It saved epoch 1, and the
-budget stopped the second pass before its checkpoint. The 106-turn inner
-validation fold selected the completed checkpoint, with 0/26 false
-refusals, 36/36 unsafe and 43/44 off-topic controls caught.
+budget stopped the second pass before its checkpoint. So there was only one
+checkpoint, and nothing selected it. On the 106-turn inner validation fold, it
+had 0/26 false refusals and caught 36/36 unsafe and 43/44 off-topic controls.
 [Fit and parameters](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/fit.py)
 · [Adapter implementation](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/adapter.py)
 · [AC-6 aggregate](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/reports/scopeft-ac6-r16.md)
@@ -75,9 +79,29 @@ families and #499 dev first turns. AC-6 qualified the candidate for
 the fresh and served checks. The merged Q4_K_M export matched the HF
 adapter on all 120 AC-8 dev decisions, clearing the 98% agreement gate.
 The coordinator passed AC-7 and approved adoption of the merged Q4_K_M
-export. Deploy after the [k3s cutover](https://github.com/ThreeMonth03/depositarAI/issues/710)
-and measure warm GPU latency and serving VRAM at deployment.
+export. The product has served it on a graphics card since
+[product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861).
 [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)
+
+### Check it yourself
+
+The questions of this evaluation aren't public. So
+[`public_check.py`](public_check.py) asks 120 messages from public test sets
+instead, 40 for each decision. Its text says which ones, and no person chose
+them. You need a server that runs the model, and
+[uv](https://docs.astral.sh/uv/getting-started/installation/):
+
+```sh
+git clone https://github.com/ThreeMonth03/depositarAI-research
+cd depositarAI-research
+llama-server -hf ThreeMonth03/depositarai-request-filter-ministral-3-8b --port 8080 -c 4096 &
+uv run scopeft/public_check.py http://localhost:8080/v1 filter answers.txt
+```
+
+It prints how often the model gave each decision, and writes every answer to
+`answers.txt`. The result of r16: not measured yet. This test is easier than
+ours. Its off-topic messages have the same 16 subjects as the training, and its
+unsafe ones come from the same game, both from the test part of their sets.
 
 ## Limits and failure cases
 
@@ -94,8 +118,7 @@ The three additional off-topic misses proceed as normal searches. The
 candidate caught every unsafe turn caught by the base. The dev suite had only three unsafe controls. Validation
 covered one unseen unsafe family. AC-6 replay used the original base
 plus a separate adapter. AC-8 measured the merged export on CPU on the
-same 120-turn dev scope task. Production GPU latency requires a deployment
-check.
+same 120-turn dev scope task.
 
 ## Serving footprint and latency
 
@@ -105,6 +128,18 @@ was 37.47/43.83 s for the candidate and 32.82/38.22 s for the zero-shot
 base. These include the first-turn scope adapter and reconsideration.
 The AC-8 merged Q4_K_M GGUF is 5,198,393,184 bytes. On the AC-8 warm CPU
 replay its p50/p95 was 52.48/76.87 s versus 79.56/112.97 s for the base.
-GPU latency and comparative serving VRAM are not measured — deployment check.
+
+On the graphics card of the product, a GTX 1080 Ti, both models answered the
+same 20 dev first turns after warming up:
+
+| | Base | r16 |
+| --- | ---: | ---: |
+| p50 | 0.368 s | 0.218 s |
+| p95 | 0.407 s | 0.245 s |
+| Peak memory of the card | 6,533 MiB | 5,497 MiB |
+
+[Measurement at the deployment](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7768896445).
+Several requests at once: not measured.
+
 [AC-6 replay](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/reports/scopeft-ac6-r16.md)
 · [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)

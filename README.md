@@ -35,8 +35,8 @@ The code of the finished and stopped studies is no longer on `main`:
 | --- | --- |
 | `embedding/` | The embedding study: training data, training, export, retrieval and scoring |
 | `reports/` | One report for each experiment, with totals only |
-| `docs/` | The protocol, the steps of the last stage, and templates for data cards and model cards |
-| `scopeft/` | The two cards of the scope classifier |
+| `docs/` | The protocol, the steps of the last stage, templates for data cards and model cards, and [what it takes to publish the weights](docs/WEIGHTS.md) |
+| `scopeft/` | The two cards of the scope classifier, its page for Hugging Face, and a check with public messages |
 | `scripts/` | The training script for the GPU machine, and the checks for CI |
 | `tests/` | Tests on small made-up examples. They need no GPU and no private file. |
 
@@ -270,11 +270,12 @@ Nobody outside can repeat the first round today:
   [data card](embedding/DATA_CARD.md#rebuilding) gives the details.
 - **Questions and grades.** They stay private, because published questions could end
   up in training data. A score would then mean nothing.
-- **Weights.** They aren't published. The reports give their SHA-256.
+- **Weights.** They aren't published yet. The reports give their SHA-256, and
+  [this page](docs/WEIGHTS.md) says how two of them can be.
 
 The second round solves the first point: its training set can be built and its training
-repeated from public files, and somebody who hadn't written the code has done so. Its questions,
-grades and weights stay private, too. The
+repeated from public files, and somebody who hadn't written the code has done so. Its questions
+and grades stay private, too. The
 [report](reports/embedding-second-round.md#how-to-repeat-it) has the steps.
 
 ## Rules
