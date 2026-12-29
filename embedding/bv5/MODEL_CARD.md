@@ -42,7 +42,10 @@ An own export of the base has another hash and the same score.
 The file for the product has the same weights as that of seed 1.
 [`embedding.product_file`](../product_file.py) copies the languages, the tags and the chat template
 from the 8-bit file of the base, and checks that all weights stay the same. The study didn't score
-this file.
+this file, but its scores are those of seed 1. On 2026-12-29, both files gave the same vectors
+for the 104 questions of the public check, byte for byte, in llama.cpp b12532 on a CPU. Its server
+also cuts all 10,753 texts of this check into the same tokens as the study, so a request can send
+text.
 
 ## Training recipe and hyperparameters
 
@@ -188,7 +191,19 @@ can end up in the training data of another model.
 ## Serving footprint and latency
 
 r07 has the architecture, the prompts and the vector length of the base, 768 numbers. A change
-of the model needs new vectors for the whole catalog.
+of the model needs new vectors for the whole catalog. The [page](page/README.md) has complete examples
+for sentence-transformers and llama.cpp. `encode_document()` of sentence-transformers writes
+`title: none | text: ` before every text, because the base model names this prompt. So it can't
+give a title, and the examples write the whole text themselves.
+
+The similarities of the page's example hardly change with the program:
+
+| Program | Right record | Other record |
+| --- | ---: | ---: |
+| sentence-transformers 6.1.0, and 6.3.0 with 1 to 8 threads, full precision | 0.6970 | 0.4067 |
+| The same in half precision (bfloat16) | 0.6961 | 0.4078 |
+| llama.cpp b12532, 8 bits, three texts in one request | 0.6971 | 0.4071 |
+| The same with one text in each request | 0.6973 | 0.4069 |
 
 | | r07 |
 | --- | --- |

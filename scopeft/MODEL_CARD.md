@@ -88,23 +88,17 @@ export. The product has served it on a graphics card since
 The questions of this evaluation aren't public. So
 [`public_check.py`](public_check.py) asks 120 messages from public test sets
 instead, 40 for each decision. Its text says which ones, and no person chose
-them. Start a server that runs the model, and wait until it says that it listens:
-
-```sh
-llama-server -hf ThreeMonth03/depositarai-request-filter-ministral-3-8b \
-  --port 8080 -c 4096 --reasoning-format none
-```
-
-`--reasoning-format none` is necessary. Without it, the answer to the
-third message had no decision, and the check stopped.
-
-Then, in a second terminal with [uv](https://docs.astral.sh/uv/getting-started/installation/):
+them. Start the model as [its page](page/README.md#use-it) says. Without
+`--reasoning-format none`, the answer to the third message had no decision, and
+the check stopped. Then, in a second terminal with [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```sh
 git clone https://github.com/ThreeMonth03/depositarAI-research
 cd depositarAI-research
 uv run scopeft/public_check.py http://localhost:8080/v1 filter answers.txt
 ```
+
+For a first attempt, add `--each 1`: then it asks one message for each decision.
 
 It prints how often the model gave each decision, and writes every answer to
 `answers.txt`. We ran it once with each program on 2026-12-29, on GTX 1080 Ti
@@ -128,8 +122,11 @@ the first ones in the order of their SHA-256.
 - Anything about Traditional Chinese. None of the 120 messages is in it.
 - Whether r16 is better than its base model, which we didn't ask.
 - Which program is faster. One used one card, and the other used two.
-- Whether the official build of llama.cpp or the downloads with `-hf` and
-  `ollama pull` work. We started the same file from our own disk.
+- Whether `ollama pull` and the download work. We started the same file from our
+  own disk.
+
+The official build b12532 of llama.cpp hasn't answered all 120 messages. On a
+CPU, it gave the right decisions for the three messages of the page.
 
 ## Limits and failure cases
 
