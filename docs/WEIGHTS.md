@@ -78,8 +78,10 @@ share-alike can't use the model.
 
 ## The order
 
-1. Run the [check of the request filter](../scopeft/MODEL_CARD.md#check-it-yourself) with the real file,
-   and write its result into the card and the page.
-2. Upload the files. Download the weights again without an account and compare the SHA-256.
-3. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
-4. Try the lines under "Use it" on both pages.
+The [public check of the request filter](../scopeft/MODEL_CARD.md#check-it-yourself) is done. Its result
+is in the card and on the page.
+
+1. Upload the files. Download the weights again without an account and compare the SHA-256.
+2. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
+3. Try the lines under "Use it" on both pages. For the request filter, nobody has tried `ollama pull` or
+   the official build of llama.cpp yet. Correct the card and the page after that.

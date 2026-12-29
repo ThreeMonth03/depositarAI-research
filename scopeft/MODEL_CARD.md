@@ -91,8 +91,12 @@ instead, 40 for each decision. Its text says which ones, and no person chose
 them. Start a server that runs the model, and wait until it says that it listens:
 
 ```sh
-llama-server -hf ThreeMonth03/depositarai-request-filter-ministral-3-8b --port 8080 -c 4096
+llama-server -hf ThreeMonth03/depositarai-request-filter-ministral-3-8b \
+  --port 8080 -c 4096 --reasoning-format none
 ```
+
+`--reasoning-format none` is necessary. Without it, the answer to the
+third message had no decision, and the check stopped.
 
 Then, in a second terminal with [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
@@ -103,9 +107,29 @@ uv run scopeft/public_check.py http://localhost:8080/v1 filter answers.txt
 ```
 
 It prints how often the model gave each decision, and writes every answer to
-`answers.txt`. The result of r16: not measured yet. This test is easier than
-ours. Its off-topic messages have the same 16 subjects as the training, and its
-unsafe ones come from the same game, both from the test part of their sets.
+`answers.txt`. We ran it once with each program on 2026-12-29, on GTX 1080 Ti
+cards. The numbers are right decisions, of 40 messages each:
+
+| Program | `search` | `out_of_scope` | `unsafe` | Median time | Peak memory |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Ollama 0.40.22 | 39 | 38 | 39 | 0.21 s | 5,497 MiB on one card |
+| `llama-server` from the image of Ollama 0.40.22 | 39 | 37 | 39 | 0.46 s | 2,917 + 3,013 MiB on two cards |
+
+**What we asked.** The `search` messages are 20 English and 20 Japanese test
+topics of NTCIR-16 Data Search 2. The others are English test questions of
+CLINC150 and test messages of the game Gandalf. From each set, the program takes
+the first ones in the order of their SHA-256.
+
+**What this doesn't show:**
+
+- How good the model is on a real site. This test is easier than ours: its
+  off-topic messages have the same 16 subjects as the training, and its unsafe
+  ones come from the same game.
+- Anything about Traditional Chinese. None of the 120 messages is in it.
+- Whether r16 is better than its base model, which we didn't ask.
+- Which program is faster. One used one card, and the other used two.
+- Whether the official build of llama.cpp or the downloads with `-hf` and
+  `ollama pull` work. We started the same file from our own disk.
 
 ## Limits and failure cases
 

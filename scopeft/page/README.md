@@ -39,12 +39,16 @@ for a public catalog of research data, uses it for the first message of each con
 
 ## Use it
 
-The file has 4 bits for each weight and needs 5.8 GB on a graphics card. Start it with
+The file has 4 bits for each weight and needs about 6 GB on a graphics card. Start it with
 [llama.cpp](https://github.com/ggml-org/llama.cpp):
 
 ```sh
-llama-server -hf ThreeMonth03/depositarai-request-filter-ministral-3-8b --port 8080 -c 4096
+llama-server -hf ThreeMonth03/depositarai-request-filter-ministral-3-8b \
+  --port 8080 -c 4096 --reasoning-format none
 ```
+
+Keep `--reasoning-format none`: without it, an answer can come without a decision. We tried this with the
+`llama-server` that comes with Ollama 0.40.22, not yet with the official build of llama.cpp.
 
 With [Ollama](https://ollama.com/) instead, the settings and the prompt come with the model:
 
@@ -107,7 +111,8 @@ aren't public.
 | Middle value of the time for a decision, of 20 on a GTX 1080 Ti | 0.37 s | **0.22 s** |
 
 **Try it yourself.** [One command](https://github.com/ThreeMonth03/depositarAI-research/blob/main/scopeft/MODEL_CARD.md#check-it-yourself)
-asks a running model 120 messages from public test sets.
+asks a running model 120 messages from public test sets. This model decided 116 of them right in Ollama,
+and 115 in `llama-server`. These messages are easier than the ones in the table.
 
 ## Limits
 
@@ -115,7 +120,8 @@ asks a running model 120 messages from public test sets.
 - **It lets a little more through than the base model:** 3 of 72 messages about something else.
 - **The prompt names the catalog Depositár.** We haven't measured another catalog or another prompt.
 - **Languages.** The training had Traditional Chinese, English and a mix of both. We haven't counted
-  the results for each language, and tested no other one.
+  the results in the table for each language. The public test has 20 Japanese search topics, and all were
+  right. We tested no other language.
 - **Models labelled the training data,** and the first of them was the base model itself. There was
   one training with one seed.
 - It reads the first message only. It can't follow a conversation.
