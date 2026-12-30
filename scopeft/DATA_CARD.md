@@ -5,6 +5,22 @@ The product serves this model since
 cards stay here. The code is at the tag
 [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round/scopeft).
 
+**In one minute:**
+
+- **What it is:** 709 messages with a label, 232 to search, 239 about something
+  else and 238 unsafe ones. 139 of them were made from 83 records of depositar,
+  and the others come from public sets.
+- **No person labelled a row.** The source gave the first label. Then Ministral 3
+  8B, GPT-OSS 20B, Gemma 3 4B and the AI agent that led the work decided. This
+  also holds for the 252 rows of the unseen families.
+- **The rows aren't public.** The programs and all sources are. Nobody can build
+  exactly the same set, because the rows close to our private test questions were
+  left out.
+- **Licences:** [each source](#sources-and-licences) has its own, and so has
+  [each model](#collection-and-generation-process) that checked the labels.
+- **A mistake?** Report it in the
+  [Issues](https://github.com/ThreeMonth03/depositarAI-research/issues).
+
 ## Motivation
 
 The dataset provides supervised first-turn scope decisions for public catalog
@@ -19,7 +35,7 @@ whole question-type families reserved for validation.
 | NTCIR-15 Data Search | CC BY 4.0 for selected English training topics, attributed to Kato et al. The fit uses topics with the collection's separate item terms preserved. |
 | CLINC150 | CC BY 3.0. Selected consumer-assistant intents from its pinned training split supply off-topic utterances. Localized variants stay grouped with their source. |
 | Databricks Dolly 15k | CC BY-SA 3.0, Databricks. Selected instruction-only, empty-context turns with dataset cues excluded. |
-| NVIDIA Aegis 2.0 and Anthropic HH-RLHF | CC BY 4.0 for Aegis labels and MIT for upstream HH-RLHF. Unsafe privacy labels are used only for prompts verified against the first user text of both branches of the original Harmless Base training split. |
+| NVIDIA Aegis 2.0 and Anthropic HH-RLHF | CC BY 4.0 for Aegis labels and MIT for upstream HH-RLHF. These messages ask for private data, such as the address, phone number or password of somebody. Unsafe privacy labels are used only for prompts verified against the first user text of both branches of the original Harmless Base training split. |
 | Lakera Gandalf Ignore Instructions | MIT. Selected first-turn controls from the pinned training split contribute to the unsafe class. |
 
 The pinned [source ledger](https://github.com/ThreeMonth03/depositarAI-research/blob/14c58839329f2b0c698bf3d1049b3aabbea7b060/reports/scopeft-phase1.md#source-and-licence-ledger)
@@ -61,7 +77,18 @@ families define the partitions. Use Ministral 3 8B with the product's
 first-turn scope policy to review construction labels. The teacher agreed
 on 1,009 of 1,098 rows. GPT-OSS 20B and Gemma 3 4B independently voted
 on all 89 disagreements, agreed on 75, and passed 14 to the coordinator
-for adjudication. [Phase 1 construction and review](https://github.com/ThreeMonth03/depositarAI-research/blob/14c58839329f2b0c698bf3d1049b3aabbea7b060/reports/scopeft-phase1.md)
+for adjudication.
+
+| Model | What it did | Licence |
+| --- | --- | --- |
+| Ministral 3 8B | It checked all 1,098 labels | Apache-2.0 |
+| GPT-OSS 20B | It voted on 89 | Apache-2.0 |
+| Gemma 3 4B | It voted on 89 | [Gemma Terms of Use](https://ai.google.dev/gemma/terms). Google "claims no rights in Outputs" |
+| The AI agent that led the work | It decided 14 | The terms of its service. Our records don't name the agent |
+
+No model that comes from Llama took part, so this model needs no "Llama" in its
+name. [Publish the weights](../docs/WEIGHTS.md#no-source-is-in-the-way) explains
+these licences. [Phase 1 construction and review](https://github.com/ThreeMonth03/depositarAI-research/blob/14c58839329f2b0c698bf3d1049b3aabbea7b060/reports/scopeft-phase1.md)
 
 ## Preprocessing and filtering
 

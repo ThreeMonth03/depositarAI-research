@@ -26,7 +26,7 @@ from urllib.request import urlopen
 OWNER = "threemonth03"
 PAGES = (
     "depositarai-request-filter-ministral-3-8b",
-    "depositarai-dataset-search-embeddinggemma-2",
+    "Llama-depositarai-dataset-search-embeddinggemma-2",
 )
 BLOCK = re.compile(r"^```(sh|python|text)\n(.*?)^```$", re.M | re.S)
 WEIGHTS = re.compile(r"`([\w.-]+\.(?:gguf|safetensors))`.*`([0-9a-f]{64})`")

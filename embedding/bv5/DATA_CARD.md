@@ -6,6 +6,17 @@ pairs of a search query and a document that answers it, with up to four wrong do
 for each query. All sources are public. The card follows
 [Datasheets for Datasets](https://arxiv.org/abs/1803.09010) (Gebru et al.).
 
+**In one minute:**
+
+- **For** the training of a model that searches descriptions of datasets. Not for a test: most queries
+  repeat words of their document, and nobody checked each pair.
+- **No language model wrote a query.** 9,683 queries are titles or tags, and people wrote the other 4,831.
+- **No single licence.** [Each source](#sources-and-licences) has its own. Keep the notices, and name the
+  sources.
+- **Public:** all pairs, in the [release `b-v5`](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/b-v5).
+  Only the questions that it was compared with stay private, because published questions could end up in
+  training data.
+
 ## Motivation
 
 The product searches a public catalog of research datasets in Chinese, English and a few
@@ -99,6 +110,23 @@ list of its authors. Where the revision comes from:
 In 3 of the 1,425 texts of MKQA, our title isn't the title of the article in the link. The
 program that cut the title off had to guess it.
 
+### Models that took part
+
+No text of the set was written with one of these models. They only chose or checked:
+
+| Model | What it did | Licence |
+| --- | --- | --- |
+| [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), unchanged, revision `f9972ac` | It proposed five wrong documents for each query | Apache-2.0 |
+| [Llama Nemotron Rerank 1B v2](https://huggingface.co/nvidia/llama-nemotron-rerank-1b-v2/tree/828765652b05bd439c9789d2a6d093db1caa1443), revision `8287656`, the newest one at that time. The program checks the SHA-256 of `model.safetensors`, `7d60ff24db62fe6a639c4c6f4aeac3a3b32ed20939ab72a0be4b019c2219e5e0` | It removed 7,828 of the 120,537 candidates, because they may answer the query. They stand in `known` | [OpenMDW-1.1](https://openmdw.ai/license/1-1/). NVIDIA names the [Llama 3.2 Community License](https://www.llama.com/llama3_2/license/) as additional terms, because the model comes from Llama 3.2 1B |
+| [Gemma 4 12B](https://huggingface.co/google/gemma-4-12B) | It wrote the questions that failed the check. None is in the set | Apache-2.0 |
+| Claude and Codex | They judged samples | No weights. The terms of [Anthropic](https://www.anthropic.com/legal/consumer-terms) and [OpenAI](https://openai.com/policies/row-terms-of-use/) forbid the training of models that compete with theirs |
+
+**Do you train with this set?** The licence of Llama 3.2 asks nothing of the set: its rule is about the names of AI
+models, and the set contains nothing of Llama. But `negatives` and `known` are results of the reranker. The
+careful answer is that the name of a published model that was trained with them begins with "Llama"
+([our reading](../../docs/WEIGHTS.md#why-one-name-begins-with-llama)). The other fields
+don't come from it.
+
 ## How it was made
 
 1. **Records** are drawn at random from a seed and the record ID, with a limit for each
@@ -114,8 +142,11 @@ program that cut the title off had to guess it.
    also from the unchanged base model, five each. They have the language of the right
    document.
    A reranker removes those that may be right answers, as in
-   [RocketQA](https://arxiv.org/abs/2010.08191). It removes a document if its score is less
-   than 8 points below the score of the right document. This limit was set on 174 graded
+   [RocketQA](https://arxiv.org/abs/2010.08191). It is
+   [`nvidia/llama-nemotron-rerank-1b-v2`](https://huggingface.co/nvidia/llama-nemotron-rerank-1b-v2/tree/828765652b05bd439c9789d2a6d093db1caa1443)
+   at revision `8287656`, made from Llama 3.2 1B, under OpenMDW-1.1 and the
+   [Llama 3.2 Community License](https://www.llama.com/llama3_2/license/).
+   It removes a document if its score is less than 8 points below the score of the right document. This limit was set on 174 graded
    training topics of NTCIR-16. Without it, 12.5% of the candidates were highly relevant
    and 56% at least partly. With it, these were 0 of 151 and 11%.
 
@@ -420,7 +451,8 @@ python -m embedding.bv5.rank ROOT/pairs.jsonl ROOT/pool.jsonl BASE RERANKER OUTP
 The steps `write` and `review` made and filtered the questions that failed. They aren't
 needed for this set.
 
-Corrections go through issues in this repository. A changed set gets a new version.
+Report a mistake in the [Issues of this repository](https://github.com/ThreeMonth03/depositarAI-research/issues).
+A changed set gets a new version.
 
 ## References
 

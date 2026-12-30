@@ -23,23 +23,43 @@ datasets:
   - sentence-transformers/natural-questions
 ---
 
-# Embedding model for a dataset search
+# Llama-depositarai-dataset-search-embeddinggemma-2
 
-This model turns a question and the description of a dataset into two lists of 768 numbers. The closer
-they are, the better the dataset fits the question. So a data catalog can find a dataset although its
+This embedding model is for one task: **a search through descriptions of datasets, by vectors alone, with questions in
+Traditional Chinese or Japanese.** It turns a question and a description into two lists of 768 numbers. The
+closer they are, the better the dataset fits the question. So a data catalog can find a dataset although its
 description uses other words than the question.
 
-It is the text part of EmbeddingGemma 2 from Google, with 270 million parameters, trained further with
-14,514 pairs of a search query and a text. Most texts are records of open data portals in Chinese, English,
-Japanese and Dutch. We made it for [depositar AI](https://github.com/ThreeMonth03/depositarAI), a search
-assistant for a public catalog of research data.
+It is the text part of EmbeddingGemma 2 from Google, trained further with 14,514 pairs of a search query and
+a text. "We" are the project [depositar AI](https://github.com/ThreeMonth03/depositarAI): one developer with
+AI agents. It searches depositar, a public catalog of research data, which doesn't run or endorse it.
 
-In our test, it sorts datasets better than the base model for Chinese and Japanese questions. **For English
-questions, there is no clear gain** ([results](#results)).
+**Why "Llama"?** The licence of Llama 3.2 asks for this name, because a model made from Llama 3.2
+[helped to filter our training data](#how-it-was-made). No weights of Llama are in this model.
+
+## Does it fit?
+
+| You have | Our advice | Why |
+| --- | --- | --- |
+| Questions in Japanese, and no other search than this one | Try this model | It sorted datasets better than the base model: 85.81 against 77.94 on our questions, 52.44 against 43.53 on public ones with grades from people ([results](#results)) |
+| The same in Traditional Chinese | Compare it with the base model on your own questions | 69.57 against 63.91. But language models wrote and graded these questions, and no public test has Chinese |
+| Mainly questions in English | Start with [the base model](https://huggingface.co/google/embeddinggemma-2) | Our own test got worse, 76.92 against 79.22. A public test got better, 49.81 against 40.49 |
+| Mainly short records, up to about 800 characters with all details | Expect no gain | −0.25 points as the mean of three trainings (124 questions, not tested for significance) |
+| Also a search by words, or a second model that sorts the results again | Start with the base model | There, it was slightly worse on our site, perhaps by chance. **We don't use it ourselves** ([numbers](#in-a-whole-search)) |
+| Another task or another kind of text | Another model | We only tested the search for datasets |
+
+| At a glance | |
+| --- | --- |
+| Size | 270 million parameters: 1.1 GB in full precision, 0.3 GB with 8 bits |
+| Hardware | No graphics card needed. The 8-bit file took 0.5 GB of memory. One core of an older processor took 0.2 s for a question and 2.6 s for a text of 180 tokens ([method](https://github.com/ThreeMonth03/depositarAI-research/blob/main/embedding/bv5/MODEL_CARD.md#serving-footprint-and-latency)) |
+| Longest text | 2,048 tokens in our tests. The training read at most 384 of a text and 96 of a question |
+| Languages of the training | Chinese, English, Japanese and Dutch. We tested the first three |
+| Licence | Apache-2.0, also for commercial use ([details](#what-you-may-do-with-it)) |
 
 ## Use it
 
-The example ran with these versions on Python 3.12, without a graphics card:
+The example ran with these versions on Python 3.12 and Linux, without a graphics card. It loads
+`model.safetensors` in full precision. Our own test only scored the [8-bit file](#with-llamacpp).
 
 ```sh
 pip install "sentence-transformers==6.3.0" "transformers==5.27.1" "torch==2.15.0" \
@@ -50,12 +70,12 @@ pip install "sentence-transformers==6.3.0" "transformers==5.27.1" "torch==2.15.0
 from sentence_transformers import SentenceTransformer
 
 model = SentenceTransformer(
-    "ThreeMonth03/depositarai-dataset-search-embeddinggemma-2"
+    "threemonth03/Llama-depositarai-dataset-search-embeddinggemma-2"
 )
 
 
 def text(record):
-    """Put a record of CKAN into the form of the training."""
+    """Write the title of a CKAN record before its description."""
     title = record.get("title") or "none"
     return f"title: {title} | text: {record.get('notes') or ''}"
 
@@ -75,38 +95,33 @@ vectors = model.encode([text(record) for record in records])
 print(model.similarity(question, vectors))
 ```
 
-It prints how well each record fits the question. The first record has to win:
+The first record has to win:
 
 ```text
 tensor([[0.6970, 0.4067]])
 ```
 
-sentence-transformers 6.1.0 gives the same numbers. In half precision or in llama.cpp, each one can differ
-by up to 0.002. We saw 0.0010.
+In half precision or in llama.cpp, each number can differ by up to 0.002. We saw 0.0011.
 
-**Don't use `encode_document()` for records with a title.** It writes `title: none | text: ` before
-every text. Your title then counts as a part of the text, and the numbers change: 0.7483 and 0.4360 here.
-We haven't measured what this costs in a search. `encode_query()` is fine. It adds just the words that
-stand before the question above.
+**`encode_document()` differs from our tests.** It writes `title: none | text: ` before every text. Here that gives
+0.7483 and 0.4360, and we haven't measured what it costs in a search. `encode_query()` adds the same words as above.
 
 ### With llama.cpp
 
-This file has 8 bits for each weight and 0.3 GB. Download it, start
-[llama.cpp](https://github.com/ggml-org/llama.cpp), and leave it running:
+Download the 8-bit file, start [llama.cpp](https://github.com/ggml-org/llama.cpp), and leave it running:
 
 ```sh
 pip install huggingface_hub
-hf download ThreeMonth03/depositarai-dataset-search-embeddinggemma-2 \
-  depositarai-dataset-search-embeddinggemma-2-Q8_0.gguf --local-dir search
+hf download threemonth03/Llama-depositarai-dataset-search-embeddinggemma-2 \
+  Llama-depositarai-dataset-search-embeddinggemma-2-Q8_0.gguf --local-dir search
 ```
 
 ```sh
-llama-server -m search/depositarai-dataset-search-embeddinggemma-2-Q8_0.gguf \
+llama-server -m search/Llama-depositarai-dataset-search-embeddinggemma-2-Q8_0.gguf \
   --port 8081 --embedding --pooling mean -c 2048 -ub 2048
 ```
 
-**Keep `-ub 2048`.** Without it, the server refuses every text of more than 512 tokens. With it, the limit is
-2,048 tokens, as in our tests. `--pooling mean` also stands in the file itself.
+**Keep `-ub 2048`,** or the server refuses every text of more than 512 tokens.
 
 ```python
 import json
@@ -138,96 +153,153 @@ for record in records:
 
 ## Index a catalog
 
-1. **Take `title` and `notes`** from each record, as above. The titles and the notes stay as they are.
-   In our tests, the text also had the publisher, the tags, and the names and descriptions of the files.
-   We haven't measured title and notes alone.
+1. **Write all details of a record into its text.** All our scores belong to texts of this form, here for an
+   invented record. We haven't measured title and description alone, as in the example above.
+
+   ```
+   title: Bus stops in Taipei | text: bus-stops Bus stops in Taipei Taipei City
+   CC BY 4.0 bus transport CSV temporal absent bbox absent stops.csv CSV Names
+   and coordinates of all bus stops One row for each stop
+   ```
+
+   It is one line: short name, title, publisher, licence, tags, file formats, time and area ("absent" if
+   unknown), names and formats of the files, description, and descriptions of the files. In our tests, text from the files can stand before all that.
 2. **Cut long texts into parts** of about 800 characters, and write the title before each part. A dataset
-   counts with its best part. The training read at most 384 tokens of a text.
-3. **Encode the whole catalog again when you change the model.** The numbers of two models can't be
-   compared, also not with those of the base model. Use the same file for the records and the questions.
+   counts with its best part.
+3. **Encode the whole catalog again when you change the model,** also from the base model. Use the same file for
+   the records and the questions.
 
 ## Results
 
-The score is nDCG@10 × 100: 100 means that the best datasets stand at the top in the best order. We
-trained the model three times. The published files come from the first training.
+### By vectors alone
 
-| Questions | Number | Base model | Mean of three trainings | Gain | The published model |
+The score is nDCG@10 × 100: 100 means that the best datasets stand at the top in the best order. We trained
+the model three times. The published training had the middle score on other questions, and we chose it before
+the test. The base model has 8 bits, too.
+
+| Questions | Number | Base model | **Published 8-bit file** | Mean of three trainings | Gain of the mean |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Our test** | 299 | 67.82 | **71.96** | +4.14 [1.84, 6.38] | 72.50 |
-| – Traditional Chinese | 199 | 63.91 | **68.20** | +4.29 | 69.57 |
-| – English | 48 | 79.22 | 79.47 | +0.25 | 76.92 |
-| – Japanese | 30 | 77.94 | **82.61** | +4.67 | 85.81 |
-| – Chinese mixed with another language | 22 | 64.47 | **75.02** | +10.55 | 71.18 |
-| **Public test**, [NTCIR-16 Data Search 2](https://huggingface.co/datasets/mpkato/ntcir_data_search) | 104 | 42.27 | **50.53** | +8.25 [4.20, 12.20] | 51.35 |
-| – English | 43 | 40.49 | 48.14 | +7.65 | 49.81 |
-| – Japanese | 61 | 43.53 | 52.21 | +8.68 | 52.44 |
+| **Our test** | 299 | 67.82 | **72.50** | 71.96 | +4.14 [1.84, 6.38] |
+| – Traditional Chinese | 199 | 63.91 | **69.57** | 68.20 | +4.29 |
+| – English | 48 | **79.22** | 76.92 | 79.47 | +0.25 |
+| – Japanese | 30 | 77.94 | **85.81** | 82.61 | +4.67 |
+| – Chinese mixed with another language | 22 | 64.47 | **71.18** | 75.02 | +10.55 |
+| **Public test**, [NTCIR-16 Data Search 2](https://huggingface.co/datasets/mpkato/ntcir_data_search) | 104 | 42.27 | **51.35** | 50.53 | +8.25 [4.20, 12.20] |
+| – English | 43 | 40.49 | **49.81** | 48.14 | +7.65 |
+| – Japanese | 61 | 43.53 | **52.44** | 52.21 | +8.68 |
 
-- **The range in brackets** has the true gain with 95% confidence. For that, we drew whole groups of
-  related questions again and again. The rows for single languages have no such range, so take them as
-  a description.
+- **The range in brackets** is a 95% interval for the mean of three trainings, not for the published file.
 - **Our test** has 300 questions for the catalog of depositar, and we scored it once. For one of them, we
-  know no fitting dataset, so 299 count. Two language models wrote the questions and graded the results.
-  No person did.
-- **The public test** has grades from people. Of its 130 questions, 26 have no fitting dataset and don't
-  count. The model only had to sort about 79 datasets for each question, not to search a catalog.
-- **English is unclear.** The published model is 2.30 points below the base model on our test, and 9.32
-  above it on the public one. On our test, the right dataset was less often in the first ten: for 88.19% of
-  the questions, the mean of the three trainings, against 91.67%.
+  know no fitting dataset. Two language models, Claude and Codex, wrote the questions and graded the results.
+- **The public test** has grades from people. Of its 130 questions, 26 have no fitting dataset. The model only had
+  to sort about 79 datasets for each question. 554 pairs of the training come from other questions of the
+  same collection.
+- **English is unclear.** In our test, the first ten results held the right dataset for 91.67% of the questions
+  with the base model, and for 88.19% as the mean of three trainings. For the published file, we don't know it.
+- **Don't mix it with a search by words at equal weight.** Mixed with BM25, the published file fell from 72.50 to
+  55.32 in our test, and the base from 67.82 to 53.97.
+
+### In a whole search
+
+The search of our site also looks for words, and a second model sorts the results again. We put the 8-bit
+file into it in place of the base model, and changed nothing else:
+
+| 75 questions of another test | Base model | Published 8-bit file | Difference, rounded last |
+| --- | ---: | ---: | ---: |
+| nDCG@10 × 100 | 93.12 | 92.65 | −0.46 [−4.18, 2.86] |
+| Questions whose known dataset was in the first ten | 75 | 73 | −2 |
+
+The range contains zero, so this can be chance. Of the four rules that we had set before,
+it only met the last one: no fall of the score, a range that doesn't go below −3, at most one known dataset less,
+and at most 10% more time (it was 9.5%).
+[All numbers](https://github.com/ThreeMonth03/depositarAI/issues/698) (from 0 to 1).
 
 ### Which file has which score
 
-| File | Our test | Public test | SHA-256 |
-| --- | ---: | ---: | --- |
-| `depositarai-dataset-search-embeddinggemma-2-Q8_0.gguf` | 72.50 | 51.35 | `2751717b7c04c22bc7f67c16aaec05388d71aa3b43f08398e8cf5cb9755c9d6f` |
-| `model.safetensors`, full precision | not measured | 50.81 | `e38b464a8f02c92a9c8ba396fa45bf4a602561464735856a866033481c0279be` |
+| File | Bytes | Our test | Public test | SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| `Llama-depositarai-dataset-search-embeddinggemma-2-Q8_0.gguf` | 309,855,200 | 72.50 | 51.35 | `2751717b7c04c22bc7f67c16aaec05388d71aa3b43f08398e8cf5cb9755c9d6f` |
+| `model.safetensors`, full precision | 1,084,061,440 | not measured | 50.81 | `e38b464a8f02c92a9c8ba396fa45bf4a602561464735856a866033481c0279be` |
 
-We scored the 8-bit weights before the file got its list of languages, its tags and its chat template. All
-413 blocks of weights are the same, byte for byte, and so are the numbers for the 104 public questions. A
-request with text gives the same tokens as our tests.
+After the scoring, the 8-bit file got more metadata. The weights stayed the same.
 
-**Try it yourself.** The [public test](https://github.com/ThreeMonth03/depositarAI-research/blob/main/embedding/bv5/MODEL_CARD.md#check-it-yourself)
-needs only public files, no account and no graphics card.
+**Check it yourself.** The
+[public test](https://github.com/ThreeMonth03/depositarAI-research/blob/main/embedding/bv5/MODEL_CARD.md#check-it-yourself)
+needs only public files and no account. It should give 50.81 for `model.safetensors` and 42.23 for the base
+model.
 
 ## What it gets wrong
 
-We read 12 questions of our test for which it found nothing that fits.
+We read 12 of the 31 questions of our test for which no training had a fitting dataset in the first ten.
 
-- **Nearly identical records,** 5 of the 12. The model found the right kind of report, but from another
-  county, batch or phase. The person then gets data about the wrong place or time. So let people filter by
-  both as well.
-- **A Chinese question for an English record,** 3 of the 12. Chinese records about a similar subject came
-  first.
-- **Dutch** is in the training, but we haven't tested it. We haven't tested other catalogs either.
-- **The gain is for the search by meaning alone.** Whether a whole search gets better, together with a
-  search by words and a second sorting, is a
-  [separate question](https://github.com/ThreeMonth03/depositarAI/issues/698).
-- It can't read pictures or sound. The base model can. The example only needs `pillow` and `torchvision`
-  because the library asks for them.
+- **Nearly identical records,** 5 of the 12: the right kind of report, but from another county, batch or phase. So
+  let people filter by place and time as well.
+- **A Chinese question for an English record,** 3 of the 12. Similar Chinese records came first.
+- **Another name for a place,** 2 of the 12, such as a landmark.
+- **One detail among many** in the record, 2 of the 12.
 
-## Training data and licence
+**Not tested:** Dutch, which is in the training, Simplified Chinese, and a search in any other catalog. The model
+can't read pictures or sound.
 
-The weights are under [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), like the base model.
-Please keep the file `NOTICE` with them. It names the base model, our changes and the sources.
+## How it was made
 
-The pairs come from the open data portals of Taiwan, Japan, the Netherlands and the United States, from
-DataCite and NTCIR-16, and from questions about Wikipedia (DRCD, Mr. TyDi, MKQA and Natural Questions).
-[All pairs are public](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/b-v5).
-The Wikipedia texts have a share-alike licence. We
-[explain](https://github.com/ThreeMonth03/depositarAI-research/blob/main/docs/WEIGHTS.md) why the
-weights still have a licence of their own.
+**Data.** The [14,514 pairs](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/b-v5) are public.
+No language model wrote a question of them:
+
+| Pairs | Question | Text |
+| ---: | --- | --- |
+| 9,683 | The title or the tags of a record | The record itself, from the open data portals of Taiwan, Japan, the Netherlands and the United States, and from DataCite |
+| 4,831 | Written or translated by people, or the name of an article | A record of NTCIR-16, or a part of Wikipedia (DRCD, Mr. TyDi, MKQA, Natural Questions) |
+
+**Filter.** Texts that may also answer a question must not count as wrong. NVIDIA's reranker
+[Llama Nemotron Rerank 1B v2](https://huggingface.co/nvidia/llama-nemotron-rerank-1b-v2/tree/828765652b05bd439c9789d2a6d093db1caa1443)
+(revision `8287656`, [its licences](#what-you-may-do-with-it)), made from Llama 3.2 1B, helped to find them
+([details](https://github.com/ThreeMonth03/depositarAI-research/blob/main/embedding/bv5/DATA_CARD.md#models-that-took-part)).
+
+**Training.** Three passes over all pairs, 2.55 hours on one GTX 1080 Ti with 11 GB. We kept the model after the
+second pass, which had the best score on other questions. Everybody can
+[repeat it](https://github.com/ThreeMonth03/depositarAI-research#repeat-a-training-and-the-public-check) without
+the third pass in about 70 minutes. Two repeats on such a card gave the same file, byte for byte.
+
+**Not public:** the questions and grades of our own tests, because published ones can end up in the training of
+other models. We left out every pair that shares too many characters with them. This can miss a question that
+asks the same in other words.
 
 More details: [model card](https://github.com/ThreeMonth03/depositarAI-research/blob/main/embedding/bv5/MODEL_CARD.md),
 [data card](https://github.com/ThreeMonth03/depositarAI-research/blob/main/embedding/bv5/DATA_CARD.md)
 and [report](https://github.com/ThreeMonth03/depositarAI-research/blob/main/reports/embedding-second-round.md).
 
+## What you may do with it
+
+| Part | Licence |
+| --- | --- |
+| These weights and the code on this page | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| The base model, EmbeddingGemma 2 | Apache-2.0 |
+| The reranker of the filter, Llama Nemotron Rerank 1B v2. It isn't in this model | [OpenMDW-1.1](https://openmdw.ai/license/1-1/) and the [Llama 3.2 Community License](https://www.llama.com/llama3_2/license/) |
+| The training data | Each source has its own: public domain, open government licences, CC BY, CC BY-SA and Apache-2.0. The file `NOTICE` names them |
+
+You may use, change and sell the model. If you pass it on, keep the files `LICENSE` and `NOTICE`, and say what
+you changed. If you train it further, the careful answer is to begin the new name with "Llama" as well.
+
+DRCD, MKQA, Natural Questions and the texts of Wikipedia have a share-alike licence. Lawyers don't agree whether
+that also binds the weights, and the careful answer is to treat them like CC BY-SA 4.0
+([our reasons](https://github.com/ThreeMonth03/depositarAI-research/blob/main/docs/WEIGHTS.md#share-alike-data)
+for Apache-2.0). The code in our repositories has no licence yet.
+
+## Report a fault
+
+Open an [Issue](https://github.com/ThreeMonth03/depositarAI-research/issues) with the file, the program and its
+version, the text and what you expected. Issues are public. If it is about private data, leave out the details
+and ask for a private contact.
+
 ## Cite
 
 ```bibtex
-@misc{depositarai-dataset-search,
+@misc{llama-depositarai-dataset-search,
   author = {Chang, Chun-Shih},
-  title  = {depositarai-dataset-search-embeddinggemma-2},
+  title  = {Llama-depositarai-dataset-search-embeddinggemma-2},
   year   = {2026},
-  url    = {https://huggingface.co/ThreeMonth03/depositarai-dataset-search-embeddinggemma-2}
+  url    = {https://huggingface.co/threemonth03/Llama-depositarai-dataset-search-embeddinggemma-2}
 }
 ```
 
