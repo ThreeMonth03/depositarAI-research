@@ -16,7 +16,8 @@ ranking rules, and comparisons of ready-made models.
 | Embedding model, first round | The fine-tuned models rank better than the base model on our development questions. The product still uses the base model. The reports say what this result can't show. | [C1](reports/c1-evaluation.md), [C2-chunk](reports/embedding-c2-chunk.md), [data card](embedding/DATA_CARD.md), [model card](embedding/MODEL_CARD.md) |
 | Scope classifier for the first question of a conversation | Finished. The product uses this model since [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861). | [Report](reports/scopeft.md), [model card](scopeft/MODEL_CARD.md), [data card](scopeft/DATA_CARD.md) |
 | Small scope classifier | Stopped. The small models missed the targets. | [Report](reports/scope12.md) |
-| Reranker | Stopped. The trained models ranked worse than the one in the product. | [Pilot](reports/reranker-pilot.md), [distillation](reports/reranker-distillation.md) |
+| Reranker, trained models | Stopped. The trained models ranked worse than the one in the product. | [Pilot](reports/reranker-pilot.md), [distillation](reports/reranker-distillation.md) |
+| Reranker, graded lists | Stopped before any training. A larger model graded 1,494 lists of results. Where its grades differ from the order of the reranker, two judges too often saw no clear difference. | [Report](reports/reranker-lists.md), [data card](reports/reranker-lists-data.md) |
 
 The code of the finished and stopped studies is no longer on `main`:
 
@@ -26,6 +27,7 @@ The code of the finished and stopped studies is no longer on `main`:
 | [`archive/12`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/12/scope12) | The small scope classifier with its training program |
 | [`archive/13`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/13/reranker) | The reranker distillation with its training program |
 | [`archive/10`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/10/reranker) | The data code and settings of the reranker pilot |
+| [`archive/51`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/51/reranker) | The programs for the graded lists, with a training program that never ran on a graphics card |
 
 ## What is where
 
