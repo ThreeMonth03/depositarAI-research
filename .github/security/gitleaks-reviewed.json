@@ -4,6 +4,18 @@
     {
       "fingerprint": "ee27772a765c71574ec3db1dc3c8908bc0eef279:embedding/split_probe.toml:generic-api-key:7",
       "reasonCode": "public_artifact_digest"
+    },
+    {
+      "fingerprint": "97a5428914c9fcf2cdda2ad088212ca1a00ebcb1:reranker/trial.toml:generic-api-key:11",
+      "reasonCode": "public_artifact_digest"
+    },
+    {
+      "fingerprint": "97a5428914c9fcf2cdda2ad088212ca1a00ebcb1:reranker/trial.toml:generic-api-key:12",
+      "reasonCode": "public_artifact_digest"
+    },
+    {
+      "fingerprint": "97a5428914c9fcf2cdda2ad088212ca1a00ebcb1:reranker/trial.toml:generic-api-key:13",
+      "reasonCode": "public_artifact_digest"
     }
   ]
 }
