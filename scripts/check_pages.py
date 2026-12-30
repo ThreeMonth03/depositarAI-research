@@ -8,7 +8,8 @@ disk. Ollama is tried too if it is installed. No account is used:
 The commands, the code and the results come from the pages. A block of text
 there is what the code before it has to print. The page also says how far a
 number may be off, and has the SHA-256 of the weights. Before an upload,
-LOCAL_PAGES is a folder with one folder for each page.
+LOCAL_PAGES is a folder with one folder for each page. Then a copy takes the
+place of `hf download`, and nobody asks for the links to our repositories.
 """
 
 import hashlib
@@ -19,16 +20,18 @@ import subprocess
 import sys
 import venv
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import urlopen
 
-OWNER = "ThreeMonth03"
+OWNER = "threemonth03"
 PAGES = (
     "depositarai-request-filter-ministral-3-8b",
     "depositarai-dataset-search-embeddinggemma-2",
 )
 BLOCK = re.compile(r"^```(sh|python|text)\n(.*?)^```$", re.M | re.S)
 WEIGHTS = re.compile(r"`([\w.-]+\.(?:gguf|safetensors))`.*`([0-9a-f]{64})`")
-ADDRESS = "https://huggingface.co/ThreeMonth03/NAME/raw/main/README.md"
+LINK = re.compile(r"https://github\.com/ThreeMonth03/[^\s)#]+")
+ADDRESS = "https://huggingface.co/threemonth03/NAME/raw/main/README.md"
 WAIT = (
     "curl -sf --retry 900 --retry-delay 1 --retry-all-errors -o /dev/null "
     "http://localhost:PORT/health"
@@ -91,6 +94,23 @@ def follow(page, folder, env):
         yield digest == expected, f"{name} {digest}"
 
 
+def answers(address):
+    """Say whether a page has this address."""
+    try:
+        with urlopen(address, timeout=60):
+            return True
+    except URLError:
+        return False
+
+
+def attempt(page, folder, env):
+    """Follow a page, and count a command that fails as a wrong result."""
+    try:
+        yield from follow(page, folder, env)
+    except subprocess.CalledProcessError as error:
+        yield False, f"This failed: {' '.join(error.cmd)}"
+
+
 def main():
     root, *local = (Path(name).absolute() for name in sys.argv[1:])
     root.mkdir()
@@ -113,7 +133,12 @@ def main():
             shutil.copytree(local[0] / name, folder / files, symlinks=True)
             download = rf"hf download {files}.*?--local-dir"
             page = re.sub(f"(?s){download}", f"cp -r {files}", page)
-        for good, what in follow(page, folder, env):
+        else:
+            missing = [x for x in set(LINK.findall(page)) if not answers(x)]
+            wrong += len(missing)
+            for address in missing:
+                print("WRONG", name, "no page:", address, flush=True)
+        for good, what in attempt(page, folder, env):
             wrong += not good
             print("right" if good else "WRONG", name, what.strip(), flush=True)
     sys.exit(min(wrong, 1))

@@ -14,6 +14,7 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import URLError
 
 from embedding.prompts import document_prompt, query_prompt
 from scopeft import public_check
@@ -35,7 +36,7 @@ http.server.HTTPServer(("localhost", port), Answer).serve_forever()
 """
 PAGE = """
 ```sh
-hf download ThreeMonth03/{name} \\
+hf download threemonth03/{name} \\
   model.gguf --local-dir here
 ```
 ```sh
@@ -65,7 +66,13 @@ def blocks(page, kind):
 
 
 class CheckPagesTests(unittest.TestCase):
-    def check(self, content="The answer is 0.5010", page=PAGE, **programs):
+    def check(
+        self,
+        content="The answer is 0.5010",
+        page=PAGE,
+        published=False,
+        **programs,
+    ):
         """Follow two small pages, and return the exit code and the output."""
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
@@ -87,9 +94,23 @@ class CheckPagesTests(unittest.TestCase):
                 (folder / "README.md").write_text(
                     page.format(name=name, port=port, digest=digest)
                 )
+            pages = root / "pages"
+            web = {
+                check_pages.ADDRESS.replace("NAME", name): pages / name
+                for name in check_pages.PAGES
+            }
+
+            def answer(address, **_):
+                if address in web:
+                    return (web[address] / "README.md").open("rb")
+                if address.startswith("file:") and not published:
+                    return Path(address.removeprefix("file://")).open("rb")
+                raise URLError("404")
+
             printed = io.StringIO()
             with (
                 patch.object(check_pages.venv, "create"),
+                patch.object(check_pages, "urlopen", side_effect=answer),
                 patch.dict(
                     os.environ,
                     PATH=f"{root}:{os.defpath}",
@@ -97,7 +118,7 @@ class CheckPagesTests(unittest.TestCase):
                 ),
                 patch(
                     "sys.argv",
-                    ["check", str(root / "new"), str(root / "pages")],
+                    ["check", str(root / "new"), str(pages)][: 3 - published],
                 ),
                 contextlib.redirect_stdout(printed),
                 self.assertRaises(SystemExit) as stopped,
@@ -133,6 +154,28 @@ class CheckPagesTests(unittest.TestCase):
         for name in check_pages.PAGES:
             self.assertIn(f"WRONG {name} port 8080", printed)
             self.assertIn(f"right {name} Ollama: port 11434", printed)
+
+    def test_after_publishing_it_downloads_and_asks_for_our_links(self):
+        ours = "https://github.com/ThreeMonth03/"
+        page = PAGE + f"[a]({ours}missing#part) [b](https://x.example/missing)"
+        download = (
+            "#!/usr/bin/env sh\nset -eu\nmkdir here\n"
+            "page=${2#threemonth03/}\n"
+            'cp "../../pages/$page/model.gguf" here\n'
+        )
+        code, printed = self.check(page=page, published=True, hf=download)
+        self.assertEqual(code, 1)
+        self.assertEqual(printed.count("right "), 4, printed)
+        self.assertEqual(printed.count("WRONG"), 2)
+        self.assertEqual(printed.count(f"no page: {ours}missing\n"), 2)
+
+    def test_after_a_failed_command_it_goes_on_with_the_next_page(self):
+        code, printed = self.check(
+            published=True, hf="#!/usr/bin/env sh\nexit 1\n"
+        )
+        self.assertEqual(code, 1)
+        for name in check_pages.PAGES:
+            self.assertIn(f"WRONG {name} This failed: bash -euc hf", printed)
 
     def test_only_numbers_may_differ(self):
         for printed, expected, good in (
