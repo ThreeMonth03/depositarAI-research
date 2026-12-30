@@ -1,0 +1,53 @@
+# The reranker as the product runs it, without any training of ours.
+[model]
+repository = "nvidia/llama-nemotron-rerank-1b-v2"
+revision = "828765652b05bd439c9789d2a6d093db1caa1443"
+prompt = "question:{query} \n \n passage:{passage}"
+tokens = 512
+
+[model.files]
+"llama_bidirectional_model.py" = "f0911d5b1ff55fed248a0f10a9a5dea5af3e61425b0d00617404688a3b4b3196"
+"config.json" = "34d45f095f896f950db008c19e2bb4c935fc2866f71212c0cd26022eb1167d7b"
+"tokenizer_config.json" = "c201a1b5b69f8692cb614d087de6b5f40f691d06a2033f9ee78dc58e6f391080"
+"tokenizer.json" = "79e3e522635f3171300913bb421464a87de6222182a0570b9b2ccba2a964b2b4"
+"special_tokens_map.json" = "03d62862d41de30db9e05cb4865de4f36c48ab3032327139fcdfacc5798a4828"
+"model.safetensors" = "7d60ff24db62fe6a639c4c6f4aeac3a3b32ed20939ab72a0be4b019c2219e5e0"
+
+# The product calls a record relevant if its score is at least -10, and at
+# most 8 below the best one of the search.
+[product]
+floor = -10.0
+margin = 8.0
+
+# Each recipe runs with the first seed. The better one on the lists for
+# choosing gets the other two, and the middle one of the three goes on.
+[recipes]
+pilot = 7.5e-5
+low = 2.5e-5
+
+[fit]
+seeds = [12122026, 12122027, 12122028]
+rank = 8
+alpha = 16
+modules = ["q_proj", "v_proj"]
+warmup = 8
+weight_decay = 0.01
+clip = 1.0
+anchor = 0.1 # weight of the mean squared change from the untrained scores
+part = 2     # passages that go through the model together
+
+# A run saves itself and looks at the lists for choosing after so many steps.
+# On one GTX 1080 Ti they take about 40 minutes.
+[fit.watch]
+every = 230
+# After so many lists, a run says how long it will take in all. It ends there
+# if that is more than these hours, or if the model hasn't changed at all.
+first = 20
+hours = 8
+# Stop if the loss of the last lists is so many times that of the untrained
+# model on the same lists.
+recent = 100
+loss = 1.5
+# Stop if nDCG@10 is lower than that of the untrained model by more than this,
+# at two points in a row.
+fall = 0.02

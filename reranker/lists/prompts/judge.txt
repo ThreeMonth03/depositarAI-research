@@ -1,0 +1,17 @@
+Each item has a search topic and two records of a public data catalog, a and b.
+The topic can stand there in two languages, with a slash between them.
+
+Which record is more useful for somebody who searches for this topic? Read
+only the item. Don't search the web, and don't guess who wrote the pair.
+
+- Compare subject, place, period, variable, format and language with the topic.
+- Keep the period of the data apart from the dates of the project.
+- A shared word, a place or a year alone isn't a use.
+- The length of a record doesn't matter, and neither does its order.
+
+Write one line of JSON for each item into verdicts.jsonl, in this folder:
+{"item": "0a1b2c3d-7", "verdict": "a", "reason": "at most 15 words"}
+Copy the name of the item as it stands there.
+
+Verdicts: "a", "b", "same" if both are equally useful or equally useless, and
+"unsure" if the records don't tell.

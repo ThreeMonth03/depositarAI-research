@@ -1,0 +1,3 @@
+keywords = "Write a short search topic of two to eight words, without a verb of asking. Examples of the form: 河口濕地的底棲動物, or: frost damage in tea plantations."
+need = "Write one sentence that tells what the person wants to find out or do. Stay vague: name the problem, not the variables, the year or the file format."
+question = "Write one question with exactly two conditions, for example a subject and a place, or a variable and a period."

@@ -81,9 +81,14 @@ def package(source, record):
     }
 
 
-def document(source, record):
-    """Return title, notes and chunks as the product would store them."""
+def index_fields(source, record):
+    """Return the cleaned record and its index fields, as in the product."""
     counters = Counter()
     corpus = normalize_package(package(source, record), counters)[2]
-    fields = fess_document(corpus, counters)
+    return corpus, fess_document(corpus, counters)
+
+
+def document(source, record):
+    """Return title, notes and chunks as the product would store them."""
+    _, fields = index_fields(source, record)
     return fields["title"], fields["notes"], chunks.split(fields["content"])

@@ -69,7 +69,7 @@ url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [tool.basedpyright]
-include = ["embedding", "scripts"]
+include = ["embedding", "reranker", "scripts"]
 pythonVersion = "3.12"
 pythonPlatform = "Linux"
 typeCheckingMode = "basic"
@@ -77,20 +77,26 @@ typeCheckingMode = "basic"
 [tool.coverage.run]
 patch = ["subprocess"]
 relative_files = true
-source = ["embedding", "scripts"]
+source = ["embedding", "reranker", "scripts"]
 
 [tool.coverage.report]
 # List scripts/ci too. Without this, a file that no test imports is left out.
 include_namespace_packages = true
 
 [tool.importlinter]
-root_package = "embedding"
+root_packages = ["embedding", "reranker"]
 
 [[tool.importlinter.contracts]]
 name = "Training code never touches evaluation questions"
 type = "forbidden"
-source_modules = ["embedding.train"]
+source_modules = ["embedding.train", "reranker"]
 forbidden_modules = [
     "embedding.inputs",
     "embedding.score",
 ]
+
+[[tool.importlinter.contracts]]
+name = "The training host never needs the step of the keeper"
+type = "forbidden"
+source_modules = ["reranker.lists.fit", "reranker.lists.rank"]
+forbidden_modules = ["reranker.lists.screen"]

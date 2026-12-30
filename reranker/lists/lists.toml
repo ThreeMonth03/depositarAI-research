@@ -1,0 +1,82 @@
+# The local model that writes the queries and grades the pairs. Its grades
+# ordered real candidates better than the untrained reranker did. It is the
+# file of huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf at revision
+# d1c082b, put into a local Ollama. The library of Ollama has another digest
+# for this name.
+[teacher]
+model = "gemma4:26b-a4b-it-qat"
+digest = "289ca40550314890ed70ea085d93de60506068e410de5730031defbae8b43488"
+think = false
+context = 16384
+seed = 11
+query_tokens = 512
+check_tokens = 128
+# As in the trial of the teacher. A grade itself has about ten tokens.
+grade_tokens = 1024
+
+# Long series and two large publishers of Data.gov would fill whole lists with
+# records that say the same.
+[pool]
+family = 5       # most records whose titles differ only in digits
+publisher = 2000 # most records of one publisher
+
+[queries]
+seed = "reranker-lists-2026-12-29"
+# In this order again and again, so that each part of a run has all sources.
+turns = ["taiwan", "datacite", "taiwan", "datagov", "taiwan", "datacite"]
+# How often each style is drawn. Most topics that a search engine ranks with
+# are short, so half of the queries are.
+styles = { keywords = 2, need = 1, question = 1 }
+notes = 1500 # characters of the description that the writer reads
+copied = 0.7 # share of the words of a query that its title may have
+near = 0.6   # similarity of two queries that ask for the same
+
+[queries.accepted]
+taiwan = 750
+datacite = 500
+datagov = 250
+
+# Of each publisher. A repository of DataCite counts as one.
+[queries.publisher]
+taiwan = 25
+datacite = 150
+datagov = 25
+
+# Fewest characters of a description.
+[queries.minimum]
+taiwan = 40
+datacite = 200
+datagov = 200
+
+# Whole publishers go to the lists for testing and for choosing, each time a
+# twelfth of a language, but not more than `lists`. Only small ones fit.
+[splits]
+every = 12
+lists = 30
+alike = 0.5 # share of common words of two queries with the same subject
+# Most queries of a publisher there.
+publisher = { taiwan = 5, datacite = 13, datagov = 5 }
+
+# As the site searches: BM25 and vectors, each with both forms of a query.
+[search]
+embedding_sha256 = "e38b464a8f02c92a9c8ba396fa45bf4a602561464735856a866033481c0279be" # r07
+depth = 100
+constant = 60
+size = 20
+k1 = 1.2
+b = 0.75
+fields = { title = 2, important = 2, content = 1 }
+document_tokens = 384
+query_tokens = 96
+
+# Written down before the first grade. Without all of them, no training.
+[gate]
+ordering_loss = 0.05 # least mean loss of the untrained reranker, plain and
+                     # weighted by what each pair means for nDCG@10
+changed_lists = 60   # least number for each language
+unreadable = 0.01    # largest share of replies without a grade
+judged = 120         # pairs for two blind judges
+decided = 60         # least number of them where both prefer the same one
+teacher_wins = 0.6   # least share of these that the teacher prefers, too
+chance = 0.025       # most often that fair coins would give so many. The 95 %
+                     # interval of the share is then above one half.

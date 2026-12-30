@@ -296,7 +296,7 @@ class HumanTests(Folder):
             {"query": "Who paints", "answer": "Blue Song is a painting."},
         ]
         with (
-            patch.object(mkqa.parquet, "read_table") as read,
+            patch("pyarrow.parquet.read_table") as read,
             patch.object(mkqa.chunks, "split", lambda text: [text]),
         ):
             read.return_value.to_pylist.return_value = table

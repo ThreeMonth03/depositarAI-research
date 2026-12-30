@@ -10,7 +10,6 @@ import gzip
 import re
 from collections import defaultdict
 
-from pyarrow import parquet
 from search.operations.catalog import chunks
 
 from embedding.artifacts import jsonl
@@ -49,6 +48,9 @@ def split(passage, titles):
 
 
 def rows(questions, passages, title_list):
+    # Machines without the packages for data still read the pinned files.
+    from pyarrow import parquet
+
     found = defaultdict(list)
     table = parquet.read_table(passages).to_pylist()
     for row in table:
