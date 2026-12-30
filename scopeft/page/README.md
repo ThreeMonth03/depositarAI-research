@@ -154,18 +154,15 @@ The training used the first prompt and this form of the message. **If the server
 answer that isn't one of the three words,** treat it as "not checked", and decide yourself what your site
 does then.
 
-[Ollama](https://ollama.com/) works too, with port 11434 instead of 8080 in the example. It downloads the
-weights itself. So you only need the two prompts from the first download:
+[Ollama](https://ollama.com/) works too, with port 11434 instead of 8080 in the example. The download has a
+`Modelfile` for it:
 
 ```sh
-hf download threemonth03/depositarai-request-filter-ministral-3-8b \
-  system second-prompt.txt --local-dir filter
+ollama create filter -f filter/Modelfile
 ```
 
-```sh
-ollama pull hf.co/threemonth03/depositarai-request-filter-ministral-3-8b
-ollama cp hf.co/threemonth03/depositarai-request-filter-ministral-3-8b filter
-```
+Don't use the command `ollama run hf.co/…` that Hugging Face shows for this page. On December 31, 2026, it
+stopped with "no Location header in response", as it did for the page of another owner that we tried.
 
 ## Results
 

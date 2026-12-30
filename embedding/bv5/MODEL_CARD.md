@@ -32,9 +32,9 @@ parameters, at revision `f9972ac22e696a105c482202646979e33e4b5a1e`
 a reranker that NVIDIA made from Llama 3.2 1B, at revision `8287656`, under OpenMDW-1.1 and that licence. No
 weights of it are in r07. [Our reading](../../docs/WEIGHTS.md#why-one-name-begins-with-llama) has the details.
 
-The weights aren't public yet. [Publish the weights](../../docs/WEIGHTS.md) has the name and the
-licence that they get, and [`page/`](page) has the files that will stand beside them. These are the
-SHA-256 of the files:
+The weights of seed 1 are on [Hugging Face](https://huggingface.co/threemonth03/Llama-depositarai-dataset-search-embeddinggemma-2).
+[Publish the weights](../../docs/WEIGHTS.md) says why they have this licence, and [`page/`](page) has
+the files that stand beside them. These are the SHA-256 of the files:
 
 | Model | Format | SHA-256 |
 | --- | --- | --- |
