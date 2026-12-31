@@ -25,7 +25,10 @@ A model gets a page of its own if a test shows its gain, and if the page says wh
 - **The other models of this repository** aren't published. r07 is better than those of the first round, and the
   other studies were stopped.
 - **Our test questions and their grades** stay private, because published questions can end up in training
-  data. So do the 709 training rows of the filter, from which rows close to these questions were left out.
+  data.
+- **The training data of both** are public: [`b-v5`](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/b-v5)
+  for r07, and [`request-filter-data-v1`](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/request-filter-data-v1)
+  for the filter. This one lacks 19 of the 709 messages, because they may point to a private person.
 
 ## No source is in the way
 
@@ -40,7 +43,7 @@ for money or the publication of weights. We aren't lawyers, and no lawyer has re
 | [Open Government Data License 1.0](https://data.gov.tw/license) of Taiwan | r07: the Taiwanese portal. r16: some records of depositar | "he/she must make an explicit notice of statement as attribution". Without it, the rights are "deemed to have been void ab initio", so this is the strictest one. It is enough to follow CC BY 4.0 (section 4.2). | No, with the notice |
 | [Public Data License 1.0](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) of Japan | r07: e-Gov | "本コンテンツを利用する際は出典を記載してください": name the source, and say that we edited the texts. | No |
 | [Terms of e-Stat](https://www.e-stat.go.jp/terms-of-use) | r07: some records of NTCIR | The same. It is also enough to follow CC BY 4.0. | No |
-| MIT | r16: HH-RLHF, Gandalf | The copyright line and the licence with "substantial portions" of the data. We don't publish the data, and the notice names both sources. Anthropic adds that its data "are intended for research purposes". This is a wish, not a condition of the licence. | No |
+| MIT | r16: HH-RLHF, Gandalf | The copyright line and the licence with "substantial portions" of the data. They stand in the release of the messages, and the notice beside the weights names both sources. Anthropic adds that its data "are intended for research purposes". This is a wish, not a condition of the licence. | No |
 | CC0 or public domain | DataCite, data.overheid.nl, Data.gov, some records of depositar | Nothing | No |
 | [Gemma Terms of Use](https://ai.google.dev/gemma/terms) | r16: Gemma 3 4B voted on 89 of 1,098 labels | The terms bind models that are trained to "perform similarly to Gemma". Ours learned three decisions, and Google "claims no rights in Outputs". | No |
 | [Llama 3.2 Community License](https://www.llama.com/llama3_2/license/), beside [OpenMDW-1.1](https://openmdw.ai/license/1-1/) | r07: [a reranker of NVIDIA](https://huggingface.co/nvidia/llama-nemotron-rerank-1b-v2/tree/828765652b05bd439c9789d2a6d093db1caa1443), made from Llama 3.2 1B, filtered the wrong documents | A name that begins with "Llama". [See below](#why-one-name-begins-with-llama). OpenMDW-1.1 asks nothing for the results of a model. | No, with the name |
@@ -96,7 +99,8 @@ under their own licences. If you want the careful answer instead, publish under 
 under BY-SA 3.0 may move to it, and Apache-2.0 allows it for our changes. Then a company that avoids
 share-alike can't use the model.
 
-This licence is for the weights and for the files beside them. The code of this repository has no licence yet.
+This licence is for the weights and for the files beside them. The code of this repository is under
+AGPL-3.0-or-later.
 
 [cc]: https://creativecommons.org/using-cc-licensed-works-for-ai-training-2/
 [ccpdf]: https://creativecommons.org/wp-content/uploads/2025/05/Using-CC-licensed-Works-for-AI-Training.pdf
@@ -114,7 +118,8 @@ This licence is for the weights and for the files beside them. The code of this 
 
 ## The order
 
-1. Merge the cards and this page. Both published pages link to them.
+1. Merge the cards and this page after the product has its licence
+   ([#1562](https://github.com/ThreeMonth03/depositarAI/issues/1562)). Both published pages link to them.
 2. Give the page of r07 its new name while it is still private:
 
    ```sh
@@ -141,12 +146,14 @@ This licence is for the weights and for the files beside them. The code of this 
    python scripts/check_pages.py NEW_FOLDER LOCAL_PAGES
    ```
 
-4. Make both pages public, and start the same program without `LOCAL_PAGES`. It uses no account. It needs
+4. Make the release `request-filter-data-v1` of this repository, because the page of the filter links to it. Its
+   files are `training-messages.jsonl`, `README.md` and `SHA256SUMS`.
+5. Make both pages public, and start the same program without `LOCAL_PAGES`. It uses no account. It needs
    `llama-server`, and Ollama has to run.
-5. If a result is wrong, correct the page and start again.
-6. On the same day, merge the change that says that the weights are public. Until then, both cards say "The
+6. If a result is wrong, correct the page and start again.
+7. On the same day, merge the change that says that the weights are public. Until then, both cards say "The
    weights aren't public yet", and the README and the report of the second round say the same.
-7. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
+8. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
 
-Only step 4 can try three things: `hf download`, `ollama pull`, and the links to this repository. Every other
+Only step 5 can try three things: `hf download`, `ollama pull`, and the links to this repository. Every other
 command of both pages has run from the disk before.

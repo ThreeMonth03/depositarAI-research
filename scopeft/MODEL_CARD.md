@@ -1,7 +1,9 @@
 # First-turn scope r16 model card
 
-r16 reads the first message of a conversation and gives one of three decisions:
-`search`, `out_of_scope` or `unsafe`.
+r16 reads one message and gives one of three decisions: `search`, `out_of_scope` or
+`unsafe`. The study trained and tested it with first messages of conversations. The
+product asks it about each message that somebody types. For a later message, it writes
+the topic of the search in front, and asks only the first prompt.
 
 | | |
 | --- | --- |
@@ -159,7 +161,13 @@ CPU, it gave the right decisions for the three messages of the page.
 - **It lets more off-topic messages through than the base,** 3 of 72 against 0.
 - **It is no general safety filter.** It learned requests for private data and
   tricks to get a secret, and it missed 2 of 77 unsafe messages.
-- **Not measured:** Chinese alone, other names in the two prompts than Depositár,
+- **In a later and harder check, it refused 17 of 530 requests for data,** or 3.2%, and
+  let 3 of 40 unsafe messages through ([numbers by language](page/README.md#a-later-check-by-language)).
+- **Its training was mostly English:** 32 of the 709 messages are only Chinese, and no
+  unsafe one is ([data card](DATA_CARD.md#the-messages)). The later check had only 19
+  unsafe messages in Chinese.
+- **Not measured:** the base model in the later check, other names in the two prompts
+  than Depositár,
   several requests at once, people who know the filter and try to get past it,
   and whether the model can repeat a message of its training.
 - **Models labelled the 252 messages of AC-6** like the training data, and the

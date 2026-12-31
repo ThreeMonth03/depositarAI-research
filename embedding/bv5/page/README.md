@@ -25,10 +25,9 @@ datasets:
 
 # Llama-depositarai-dataset-search-embeddinggemma-2
 
-This embedding model is for one task: **a search through descriptions of datasets, by vectors alone, with questions in
-Traditional Chinese or Japanese.** It turns a question and a description into two lists of 768 numbers. The
-closer they are, the better the dataset fits the question. So a data catalog can find a dataset although its
-description uses other words than the question.
+This embedding model is for one task: **a search through descriptions of datasets, by vectors alone.** It turns a
+question and a description into two lists of 768 numbers, the vectors. The closer they are, the better the dataset
+fits the question. So a data catalog can find a dataset although its description uses other words than the question.
 
 It is the text part of EmbeddingGemma 2 from Google, trained further with 14,514 pairs of a search query and
 a text. "We" are the project [depositar AI](https://github.com/ThreeMonth03/depositarAI): one developer with
@@ -41,8 +40,8 @@ AI agents. It searches depositar, a public catalog of research data, which doesn
 
 | You have | Our advice | Why |
 | --- | --- | --- |
-| Questions in Japanese, and no other search than this one | Try this model | It sorted datasets better than the base model: 85.81 against 77.94 on our questions, 52.44 against 43.53 on public ones with grades from people ([results](#results)) |
-| The same in Traditional Chinese | Compare it with the base model on your own questions | 69.57 against 63.91. But language models wrote and graded these questions, and no public test has Chinese |
+| Questions in Traditional Chinese, and no other search than this one | Compare it with the base model on your own questions | It sorted datasets better, with 69.57 against 63.91 of [100 points](#results). But language models wrote and graded these questions, and no public test has Chinese |
+| The same in Japanese | The same | Better, too: 85.81 against 77.94 on 30 questions of ours, and 52.44 against 43.53 on 61 public ones with grades from people. These are few, and we didn't test whether it is chance |
 | Mainly questions in English | Start with [the base model](https://huggingface.co/google/embeddinggemma-2) | Our own test got worse, 76.92 against 79.22. A public test got better, 49.81 against 40.49 |
 | Mainly short records, up to about 800 characters with all details | Expect no gain | −0.25 points as the mean of three trainings (124 questions, not tested for significance) |
 | Also a search by words, or a second model that sorts the results again | Start with the base model | There, it was slightly worse on our site, perhaps by chance. **We don't use it ourselves** ([numbers](#in-a-whole-search)) |
@@ -101,7 +100,7 @@ The first record has to win:
 tensor([[0.6970, 0.4067]])
 ```
 
-In half precision or in llama.cpp, each number can differ by up to 0.002. We saw 0.0011.
+In half precision and in llama.cpp, the numbers differed by up to 0.0011 in our runs.
 
 **`encode_document()` differs from our tests.** It writes `title: none | text: ` before every text. Here that gives
 0.7483 and 0.4360, and we haven't measured what it costs in a search. `encode_query()` adds the same words as above.
@@ -173,9 +172,10 @@ for record in records:
 
 ### By vectors alone
 
-The score is nDCG@10 × 100: 100 means that the best datasets stand at the top in the best order. We trained
-the model three times. The published training had the middle score on other questions, and we chose it before
-the test. The base model has 8 bits, too.
+Both models have 8 bits. The score is nDCG@10 × 100: how near to the top the fitting datasets stand among the first
+ten results. 100 is the best possible order. A dataset fits if the judges gave it 1 or 2 on a scale from 0 to 2. We
+trained the model three times. The published training had the middle score on other questions, and we chose it before
+the test.
 
 | Questions | Number | Base model | **Published 8-bit file** | Mean of three trainings | Gain of the mean |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -194,10 +194,12 @@ the test. The base model has 8 bits, too.
 - **The public test** has grades from people. Of its 130 questions, 26 have no fitting dataset. The model only had
   to sort about 79 datasets for each question. 554 pairs of the training come from other questions of the
   same collection.
-- **English is unclear.** In our test, the first ten results held the right dataset for 91.67% of the questions
-  with the base model, and for 88.19% as the mean of three trainings. For the published file, we don't know it.
-- **Don't mix it with a search by words at equal weight.** Mixed with BM25, the published file fell from 72.50 to
-  55.32 in our test, and the base from 67.82 to 53.97.
+- **English is unclear.** In our test, the first ten results held the right dataset, the one for which the question
+  was written, for 91.67% of the questions with the base model, and for 88.19% as the mean of three trainings.
+  For the published file, we don't know it.
+- **Mixed with BM25,** a common search by words, at equal weight, the published file fell from 72.50 to 55.32 in
+  our test, and the base from 67.82 to 53.97. One reason: for half of the Chinese and mixed questions, the writers
+  had to avoid the words of the title, so BM25 finds little there.
 
 ### In a whole search
 
@@ -209,10 +211,8 @@ file into it in place of the base model, and changed nothing else:
 | nDCG@10 × 100 | 93.12 | 92.65 | −0.46 [−4.18, 2.86] |
 | Questions whose known dataset was in the first ten | 75 | 73 | −2 |
 
-The range contains zero, so this can be chance. Of the four rules that we had set before,
-it only met the last one: no fall of the score, a range that doesn't go below −3, at most one known dataset less,
-and at most 10% more time (it was 9.5%).
-[All numbers](https://github.com/ThreeMonth03/depositarAI/issues/698) (from 0 to 1).
+The range contains zero, so this can be chance. But it broke three of the
+[four rules](https://github.com/ThreeMonth03/depositarAI/issues/698) that we had set before.
 
 ### Which file has which score
 
@@ -221,7 +221,9 @@ and at most 10% more time (it was 9.5%).
 | `Llama-depositarai-dataset-search-embeddinggemma-2-Q8_0.gguf` | 309,855,200 | 72.50 | 51.35 | `2751717b7c04c22bc7f67c16aaec05388d71aa3b43f08398e8cf5cb9755c9d6f` |
 | `model.safetensors`, full precision | 1,084,061,440 | not measured | 50.81 | `e38b464a8f02c92a9c8ba396fa45bf4a602561464735856a866033481c0279be` |
 
-After the scoring, the 8-bit file got more metadata. The weights stayed the same.
+**The two tests by vectors alone ran an earlier copy of the 8-bit file** (SHA-256 `d51c79a0…`). Then we added
+metadata of the base model's file, such as the languages, and left the weights as they were. In llama.cpp b12532, both
+copies gave the same vectors for the 104 public questions, byte for byte. The whole search ran the published file.
 
 **Check it yourself.** The
 [public test](https://github.com/ThreeMonth03/depositarAI-research/blob/main/embedding/bv5/MODEL_CARD.md#check-it-yourself)
@@ -230,7 +232,8 @@ model.
 
 ## What it gets wrong
 
-We read 12 of the 31 questions of our test for which no training had a fitting dataset in the first ten.
+We read 12 of the 31 questions of our test for which no training had a fitting dataset in the first ten. One of
+these 12 isn't an error: every model put the right dataset first, but the judges couldn't decide whether it fits.
 
 - **Nearly identical records,** 5 of the 12: the right kind of report, but from another county, batch or phase. So
   let people filter by place and time as well.
@@ -251,7 +254,15 @@ No language model wrote a question of them:
 | 9,683 | The title or the tags of a record | The record itself, from the open data portals of Taiwan, Japan, the Netherlands and the United States, and from DataCite |
 | 4,831 | Written or translated by people, or the name of an article | A record of NTCIR-16, or a part of Wikipedia (DRCD, Mr. TyDi, MKQA, Natural Questions) |
 
-**Filter.** Texts that may also answer a question must not count as wrong. NVIDIA's reranker
+**A pair** is a question and its right text. For example, "evacuation port route san pedro signs" are tags of the
+record "Port of Los Angeles Tsunami Evacuation Routes & Signs". So this record is right. Nobody read each pair. For
+NTCIR-16, people graded the records.
+
+**How it learned.** The training took 64 pairs at a time. For each question, it had to find the right text among the
+texts of these 64, so the other texts were its wrong examples. The data set also has up to four chosen wrong texts
+for a question. **This model didn't use them.** In a sample of 200 of them, AI agents found 6 that weren't wrong.
+
+**Filter.** A text that may also answer a question must not count as wrong. NVIDIA's reranker
 [Llama Nemotron Rerank 1B v2](https://huggingface.co/nvidia/llama-nemotron-rerank-1b-v2/tree/828765652b05bd439c9789d2a6d093db1caa1443)
 (revision `8287656`, [its licences](#what-you-may-do-with-it)), made from Llama 3.2 1B, helped to find them
 ([details](https://github.com/ThreeMonth03/depositarAI-research/blob/main/embedding/bv5/DATA_CARD.md#models-that-took-part)).
@@ -259,7 +270,7 @@ No language model wrote a question of them:
 **Training.** Three passes over all pairs, 2.55 hours on one GTX 1080 Ti with 11 GB. We kept the model after the
 second pass, which had the best score on other questions. Everybody can
 [repeat it](https://github.com/ThreeMonth03/depositarAI-research#repeat-a-training-and-the-public-check) without
-the third pass in about 70 minutes. Two repeats on such a card gave the same file, byte for byte.
+the third pass in about 70 minutes. Two repeats on such a card gave the same file.
 
 **Not public:** the questions and grades of our own tests, because published ones can end up in the training of
 other models. We left out every pair that shares too many characters with them. This can miss a question that
@@ -284,7 +295,8 @@ you changed. If you train it further, the careful answer is to begin the new nam
 DRCD, MKQA, Natural Questions and the texts of Wikipedia have a share-alike licence. Lawyers don't agree whether
 that also binds the weights, and the careful answer is to treat them like CC BY-SA 4.0
 ([our reasons](https://github.com/ThreeMonth03/depositarAI-research/blob/main/docs/WEIGHTS.md#share-alike-data)
-for Apache-2.0). The code in our repositories has no licence yet.
+for Apache-2.0). In our repositories, the programs are under the
+[AGPL, version 3 or later](https://www.gnu.org/licenses/agpl-3.0.html), and our texts under CC BY-SA 4.0.
 
 ## Report a fault
 
