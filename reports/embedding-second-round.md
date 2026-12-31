@@ -446,8 +446,10 @@ The base model is, too.
    mean of all three trainings, each in 8 bits.
 
 **What nobody outside can do.** The validation, dev and test questions and their grades stay
-private, because published questions could end up in training data. The weights of r07 aren't
-published either, but the training gives them again. `embedding/final.toml` has their SHA-256.
+private, because published questions could end up in training data. The weights of seed 1 are on
+[Hugging Face](https://huggingface.co/threemonth03/Llama-depositarai-dataset-search-embeddinggemma-2).
+Those of the other seeds aren't published, but the training gives them again. `embedding/final.toml` has
+all SHA-256.
 
 **Repeated twice.** On 2026-12-28, two AI agents that hadn't written the code repeated seed 1
 from a fresh clone, as section 8 of the protocol asks. Both got the published bytes of the training

@@ -29,6 +29,15 @@ The code of the finished and stopped studies is no longer on `main`:
 | [`archive/10`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/10/reranker) | The data code and settings of the reranker pilot |
 | [`archive/51`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/51/reranker) | The programs for the graded lists, with a training program that never ran on a graphics card |
 
+Two models are public as version 1, under Apache-2.0:
+
+| Model | What it is for | Page |
+| --- | --- | --- |
+| r07 | A search through descriptions of datasets by vectors alone. The product doesn't use it | [`Llama-depositarai-dataset-search-embeddinggemma-2`](https://huggingface.co/threemonth03/Llama-depositarai-dataset-search-embeddinggemma-2) |
+| Scope classifier r16 | A check whether a message asks for data. The product uses it | [`depositarai-request-filter-ministral-3-8b`](https://huggingface.co/threemonth03/depositarai-request-filter-ministral-3-8b) |
+
+[Publish the weights](docs/WEIGHTS.md) explains the licence and how we checked both pages.
+
 ## What is where
 
 | Folder | Content |
@@ -270,8 +279,7 @@ Nobody outside can repeat the first round today:
   [data card](embedding/DATA_CARD.md#rebuilding) gives the details.
 - **Questions and grades.** They stay private, because published questions could end
   up in training data. A score would then mean nothing.
-- **Weights.** They aren't published yet. The reports give their SHA-256, and
-  [this page](docs/WEIGHTS.md) says how two of them can be.
+- **Weights.** Those of the first round aren't published. The reports give their SHA-256.
 
 The second round solves the first point: its training set can be built and its training
 repeated from public files, and somebody who hadn't written the code has done so. Its questions

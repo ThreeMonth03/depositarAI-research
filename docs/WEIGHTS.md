@@ -1,12 +1,12 @@
 # Publish the weights
 
-Two of our models can stand on Hugging Face, where others can use them. This page says which licence
-they get and why, and what has to be done before somebody makes them public.
+Two of our models are on Hugging Face, where others can use them. This page says which licence they have
+and why, and how we published them.
 
 | Model here | Name on Hugging Face | Another good name | Licence |
 | --- | --- | --- | --- |
-| [Scope classifier r16](../scopeft/MODEL_CARD.md) | `depositarai-request-filter-ministral-3-8b` | `depositarai-scope-ministral-3-8b` | Apache-2.0 |
-| [Embedding model r07](../embedding/bv5/MODEL_CARD.md) | `Llama-depositarai-dataset-search-embeddinggemma-2` | `Llama-depositarai-dataset-embedding-270m` | Apache-2.0 |
+| [Scope classifier r16](../scopeft/MODEL_CARD.md) | [`depositarai-request-filter-ministral-3-8b`](https://huggingface.co/threemonth03/depositarai-request-filter-ministral-3-8b) | `depositarai-scope-ministral-3-8b` | Apache-2.0 |
+| [Embedding model r07](../embedding/bv5/MODEL_CARD.md) | [`Llama-depositarai-dataset-search-embeddinggemma-2`](https://huggingface.co/threemonth03/Llama-depositarai-dataset-search-embeddinggemma-2) | `Llama-depositarai-dataset-embedding-270m` | Apache-2.0 |
 
 A name says who made the model, what it does and which model it comes from. "Scope" only makes sense to
 somebody who knows our code. r07 begins with "Llama" because [a licence asks for it](#why-one-name-begins-with-llama).
@@ -112,7 +112,7 @@ AGPL-3.0-or-later.
 | Weights | `depositarai-request-filter-ministral-3-8b-Q4_K_M.gguf`, 5,198,393,184 bytes, SHA-256 `d98cbb86…` | `model.safetensors`, 1,084,061,440 bytes, SHA-256 `e38b464a…`, and `Llama-depositarai-dataset-search-embeddinggemma-2-Q8_0.gguf`, 309,855,200 bytes, SHA-256 `2751717b…` |
 | From this repository | All files of [`scopeft/page`](../scopeft/page): the page, the notice, both prompts, and `params` for Ollama | All files of [`embedding/bv5/page`](../embedding/bv5/page) but `public-check.toml`: the page, the notice, and the two settings files that leave out pictures and sound |
 | `LICENSE` | The [text of Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0.txt) | The same |
-| For Ollama | `template`: the text between the quotes after `TEMPLATE` in the product's [Modelfile](https://github.com/ThreeMonth03/depositarAI/blob/main/deploy/models/ollama/ministral-3/Modelfile) | – |
+| For Ollama | `Modelfile`: the product's, with the name of this file and the two values of `params`. `template`: the text between the quotes after `TEMPLATE` in the product's [Modelfile](https://github.com/ThreeMonth03/depositarAI/blob/main/deploy/models/ollama/ministral-3/Modelfile) | – |
 | Attribution | `depositar-records.txt`, also in `scopeft/page`: title, publisher, licence and address of the 83 records of depositar behind 139 of the 709 rows | – (it is in the [release `b-v5`](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/b-v5)) |
 | From the base model | – | At the revision of the card: `tokenizer.json` with 32,170,510 bytes, `tokenizer_config.json`, `modules.json`, `config_sentence_transformers.json`, `preprocessor_config.json`, `processor_config.json`, `1_Pooling`, `2_Normalize` |
 
@@ -162,5 +162,5 @@ AGPL-3.0-or-later.
    weights aren't public yet", and the README and the report of the second round say the same.
 8. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
 
-Only step 5 can try three things: `hf download`, `ollama pull`, and the links to this repository. Every other
-command of both pages has run from the disk before.
+Only step 5 can try two things: `hf download` and the links to this repository. Every other command of both
+pages has run from the disk before.

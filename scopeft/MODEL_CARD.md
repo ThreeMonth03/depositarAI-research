@@ -28,9 +28,11 @@ The product serves this model since
 cards stay here. The code is at the tag
 [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round/scopeft).
 
-The weights aren't public yet. [Publish the weights](../docs/WEIGHTS.md) has the
-name and the licence that they get. [`page/`](page) has the files that will
-stand beside them, with a short introduction in the README.
+The weights are on
+[Hugging Face](https://huggingface.co/threemonth03/depositarai-request-filter-ministral-3-8b).
+[Publish the weights](../docs/WEIGHTS.md) says why they have this licence.
+[`page/`](page) has the files that stand beside them, with a short introduction
+in the README.
 
 ## Base model and licence
 
@@ -157,9 +159,6 @@ the first ones in the order of their SHA-256.
   Japanese searches were all right in both programs.
 - Whether r16 is better than its base model, which we didn't ask.
 - Which program is faster. One used one card, and the other used two.
-- Whether `ollama pull` and the download work. We started the same file from our
-  own disk. [`check_pages.py`](../scripts/check_pages.py) tries both after the
-  publication.
 
 The official build b12532 of llama.cpp hasn't answered all 120 messages. On a
 CPU, it gave the right decisions for the three messages of the page.
