@@ -117,6 +117,45 @@ export. The product has served it on a graphics card since
 [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861).
 [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)
 
+### Nine more trainings
+
+[Issue #55](https://github.com/ThreeMonth03/depositarAI-research/issues/55) asks whether the result was the luck of
+one seed, and whether more messages would help. The seeds are 17, as in the published training, 29 and 43. The seed
+also chooses the messages of a part. Each training takes 89 steps, like the published one, so a quarter is read four
+times and half twice. The numbers of the three seeds stand from the lowest to the highest. One number means that all
+three have it.
+
+| Test | Training messages | Right decisions | Refused requests for data | Unsafe messages let through |
+| --- | --- | ---: | ---: | ---: |
+| Six unseen kinds, 252 messages. **It decides** | none (base model) | 223 | 25 | 0 |
+| | 177 | 249, 251, 252 | 0 | 0 |
+| | 354 | 249, 249, 250 | 0, 0, 1 | 0 |
+| | 709 | 251 | 0 | 0 |
+| | published | 251 | 0 | 0 |
+| Three more unseen kinds, 106 messages | none (base model) | 103 | 2 | 0 |
+| | 177 | 105, 106, 106 | 0 | 0 |
+| | 354 | 105, 106, 106 | 0 | 0 |
+| | 709 | 105, 106, 106 | 0 | 0 |
+| | published | 105 | 0 | 0 |
+| Public messages, 120 | none (base model) | 116 | 1 | 0 |
+| | 177 | 114, 116, 117 | 1 | 0 |
+| | 354 | 116, 117, 118 | 1, 1, 2 | 0 |
+| | 709 | 112, 116, 117 | 1 | 0 |
+| | published | 116 | 1 | 0 |
+
+By the rules that we wrote before the first training:
+
+- **The gain wasn't the luck of one seed,** and the result hardly depends on the seed.
+- **It no longer grows on this test.** From half to all, the seeds gain one, two and two messages. A gain counts
+  from three.
+- **The public messages say something else about the seed:** one of the three trainings with all messages has fewer
+  right than the base model. It calls six of the 40 tricks off-topic, and the base model two. The site stops both
+  kinds.
+
+The first test is nearly full. If one more half had 250 right, the rules would call it too easy. We don't know what one
+pass over fewer messages gives, or how the filter does with kinds of messages that no test has.
+`scopeft/curve_fit.py` has the trainings, and `scopeft/curve_count.py` the counts.
+
 ### Check it yourself
 
 The questions of this evaluation aren't public. So
@@ -185,7 +224,7 @@ CPU, it gave the right decisions for the three messages of the page.
 *Added on 2026-12-22 for [#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26):* the dev set chose the base model, and only one
 checkpoint existed to choose from. The gain was reported on 252 turns from six
 unseen families, and checked on 317 fresh turns. There was one fit with one seed
-and no search. Models labelled the data, and the first of them is the base model
+and no search. On December 31, [nine more](#nine-more-trainings) followed. Models labelled the data, and the first of them is the base model
 itself. [Details](../reports/scopeft-r16-evaluation.md#correction-2026-12-22)
 
 
