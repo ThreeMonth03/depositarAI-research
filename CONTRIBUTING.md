@@ -207,6 +207,10 @@ method and results, and link the Issue being delivered. Research also needs its
 [References](#references). Describe the final diff for someone who has not read
 the conversation.
 
+Your change comes in under [the licence of the project](README.md#licence): code under
+AGPL-3.0-or-later, and texts under CC BY-SA 4.0. If a part isn't your own work, say who
+made it and under which licence.
+
 ````markdown
 ## Issue
 Related to #123

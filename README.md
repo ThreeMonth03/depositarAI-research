@@ -292,3 +292,25 @@ grades and weights stay private, too. The
 [CONTRIBUTING.md](CONTRIBUTING.md) explains Issues and pull requests,
 [STYLE.md](STYLE.md) the code style, and [SECURITY.md](SECURITY.md) what may be
 published.
+
+## Licence
+
+Copyright (C) 2026 the contributors of depositar AI
+
+The code is free software under the [GNU Affero General Public License](LICENSE), version 3
+or any later version. You may use it, change it and pass it on, also for money. If you pass
+it on, or offer a changed version as a website, you must give people your source code under
+the same licence. There is no guarantee. All our texts, such as the reports, the cards and
+this page, are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). We
+wrote parts of the code and of the texts with AI tools.
+
+The licence of the code also covers the programs at the tags `archive/…` and the version of
+the product that `uv.lock` names. Both are older than the file [LICENSE](LICENSE).
+
+Models and training data keep their own terms. The cards name them, for the data by source:
+
+| | Model | Training data |
+| --- | --- | --- |
+| Embedding model r07 | [Licence](embedding/bv5/MODEL_CARD.md#base-model-and-licence) | [Licences](embedding/bv5/DATA_CARD.md#sources-and-licences) |
+| Scope classifier | [Licence](scopeft/MODEL_CARD.md#base-model-and-licence) | [Licences](scopeft/DATA_CARD.md#sources-and-licences) |
+| Graded lists for the reranker | None was trained | [Licences](reports/reranker-lists-data.md#sources-and-licences) |
