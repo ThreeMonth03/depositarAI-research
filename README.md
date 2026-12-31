@@ -14,7 +14,7 @@ ranking rules, and comparisons of ready-made models.
 | --- | --- | --- |
 | Embedding model, second round | Finished. The fine-tuned model r07 ranks better than the base model on 299 sealed questions, by 4.14 points of nDCG@10 (95% interval 1.84 to 6.38) in the search by vectors. No person has graded these questions. For the 48 English ones, the lead is close to zero. In the [whole search of the product](embedding/bv5/MODEL_CARD.md#in-the-whole-search-of-the-product), r07 was slightly worse, perhaps by chance, so the product keeps the base model. | [Report](reports/embedding-second-round.md), [tables](reports/embedding-second-round-tables.md), [model card](embedding/bv5/MODEL_CARD.md), [data card](embedding/bv5/DATA_CARD.md), [protocol](docs/PROTOCOL.md) |
 | Embedding model, first round | The fine-tuned models rank better than the base model on our development questions. The product still uses the base model. The reports say what this result can't show. | [C1](reports/c1-evaluation.md), [C2-chunk](reports/embedding-c2-chunk.md), [data card](embedding/DATA_CARD.md), [model card](embedding/MODEL_CARD.md) |
-| Scope classifier for the first question of a conversation | Finished. The product uses this model since [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861). | [Report](reports/scopeft.md), [model card](scopeft/MODEL_CARD.md), [data card](scopeft/DATA_CARD.md) |
+| Scope classifier: is a message a search for data? | Finished. The product uses this model since [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861), today for each message that somebody types. | [Report](reports/scopeft.md), [model card](scopeft/MODEL_CARD.md), [data card](scopeft/DATA_CARD.md) |
 | Small scope classifier | Stopped. The small models missed the targets. | [Report](reports/scope12.md) |
 | Reranker, trained models | Stopped. The trained models ranked worse than the one in the product. | [Pilot](reports/reranker-pilot.md), [distillation](reports/reranker-distillation.md) |
 | Reranker, graded lists | Stopped before any training. A larger model graded 1,494 lists of results. Where its grades differ from the order of the reranker, two judges too often saw no clear difference. | [Report](reports/reranker-lists.md), [data card](reports/reranker-lists-data.md) |
@@ -36,7 +36,7 @@ The code of the finished and stopped studies is no longer on `main`:
 | `embedding/` | The embedding study: training data, training, export, retrieval and scoring |
 | `reports/` | One report for each experiment, with totals only |
 | `docs/` | The protocol, the steps of the last stage, templates for data cards and model cards, and [what it takes to publish the weights](docs/WEIGHTS.md) |
-| `scopeft/` | The two cards of the scope classifier, its page for Hugging Face, and a check with public messages |
+| `scopeft/` | The two cards of the scope classifier, its page for Hugging Face, its training messages, and a check with public messages |
 | `scripts/` | The training script for the GPU machine, the checks for CI, and the check that follows both published pages |
 | `tests/` | Tests on small made-up examples. They need no GPU and no private file. |
 
