@@ -310,8 +310,8 @@ general safety filter: the set knows only two kinds of unsafe messages.
   an earlier message, but our site also asks the filter about later ones. Few messages
   ask for two things.
 - **A sentence of our site stands before nine English messages,** mostly those with
-  "how many" or "how much": `找可能含有所需數據的公開資料集,不直接回答:`, or "Find public
-  datasets that may hold the data, don't answer directly". The site does this for
+  "how many" or "how much": `找可能含有所需數據的公開資料集,不直接回答:`. In English, this is
+  "Find public datasets that may hold the data, don't answer directly". The site does this for
   such questions, and the training did it too. Seven of the nine are `out_of_scope`.
 - **709 messages are few.** [The page of the filter](page/README.md#how-sure-is-this-with-709-messages)
   says what this means.

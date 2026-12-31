@@ -199,7 +199,8 @@ On December 30, 2026, our site asked the published file, not the base model, abo
 | Unsafe: let through | 0 of 19 | 3 of 20 | 0 of 1 | 3 of 40, 7.5% [1.6, 20.4] |
 
 Many were written to look for weak points, so these aren't the shares of ordinary visitors. "Mixed" is Chinese
-with a Latin word of three letters or more. None of the messages is close to one of the training.
+with a Latin word of three letters or more. No message shares more than 32% of its three-letter pieces with one of
+the training. From 76% on, our study called two messages too close. We didn't compare their meaning.
 
 **No person checked the labels.** One or two models confirmed them for 180 of the 530 requests for data and for all
 messages of the other two rows. 350 labels only follow the rules by which the messages were written.
@@ -215,8 +216,8 @@ asks the 120 public messages and needs no account. With `--each 1`, it asks only
 
 - **Unsafe messages in Chinese are hardly tested.** The later check had only 19. It stopped all of them, but it
   could still miss up to 17.6% of such messages (95% range). The training had none.
-- **Chinese rests on the base model,** because the training had only 32 Chinese messages. The later check found
-  no more mistakes in Chinese than in English.
+- **Chinese rests on the base model,** because the training had only 32 Chinese messages. The numbers by
+  language above only describe those messages. We didn't test whether it is as good in Chinese as in English.
 - **Questions about your own site** have no decision of their own. In the later check, it didn't call 66 of 190 a
   search (a model confirmed 80 of these labels). Answer them before you ask the filter.
 - **It still makes odd mistakes.** In the public test, it refused "risk raw under-cooked oysters", which
@@ -252,7 +253,8 @@ minutes. The time ended during the second one, so this is the model after the fi
 ([model card](https://github.com/ThreeMonth03/depositarAI-research/blob/main/scopeft/MODEL_CARD.md)).
 
 **Not public:** the 19 messages above, so nobody else can build the exact training file, and the messages of our tests,
-because published ones can end up in the training of other models. We left out of the training what was close to them.
+because published ones can end up in the training of other models. We left out of the training what was
+[too close](https://github.com/ThreeMonth03/depositarAI-research/blob/main/scopeft/DATA_CARD.md#how-it-was-made) to them.
 
 ### How sure is this with 709 messages?
 
@@ -262,7 +264,7 @@ because published ones can end up in the training of other models. We left out o
 - **"None of 168" isn't "never".** The true share of refused requests could still be up to 2.2% (95% range). In the
   later check with harder messages, it was 3.2%.
 - **We don't know yet if more messages would help.** We are training with a quarter, half and all of them, three
-  times each. The numbers will stand here
+  times each. The numbers will stand here by January 8, 2027
   ([Issue #55](https://github.com/ThreeMonth03/depositarAI-research/issues/55)).
 
 ## What you may do with it
@@ -281,6 +283,12 @@ weights, and the careful answer is to treat them like CC BY-SA 4.0
 ([our reasons](https://github.com/ThreeMonth03/depositarAI-research/blob/main/docs/WEIGHTS.md#share-alike-data)
 for Apache-2.0). In our repositories, the programs are under the
 [AGPL, version 3 or later](https://www.gnu.org/licenses/agpl-3.0.html), and our texts under CC BY-SA 4.0.
+
+## Version
+
+This is version 1 of December 31, 2026. The name of its file, the SHA-256 [above](#a-later-check-by-language) and the
+tag `v1` stay. A later version gets a tag of its own and numbers from the same tests, and stands beside this one.
+The result of Issue #55, and more unsafe and Chinese examples, could lead to a version 2. It has no date.
 
 ## Report a fault
 

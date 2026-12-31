@@ -12,9 +12,9 @@ ranking rules, and comparisons of ready-made models.
 
 | Study | Result | Where to read |
 | --- | --- | --- |
-| Embedding model, second round | Finished. The fine-tuned model r07 ranks better than the base model on 299 sealed questions, by 4.14 points of nDCG@10 (95% interval 1.84 to 6.38) in the search by vectors. No person has graded these questions. For the 48 English ones, the lead is close to zero. In the [whole search of the product](embedding/bv5/MODEL_CARD.md#in-the-whole-search-of-the-product), r07 was slightly worse, perhaps by chance, so the product keeps the base model. | [Report](reports/embedding-second-round.md), [tables](reports/embedding-second-round-tables.md), [model card](embedding/bv5/MODEL_CARD.md), [data card](embedding/bv5/DATA_CARD.md), [protocol](docs/PROTOCOL.md) |
+| Embedding model, second round | Finished. We measured the search by vectors with 299 sealed questions, in points of nDCG@10. **The mean of three trainings** is 4.14 points better than the base model (95% interval 1.84 to 6.38), but only 0.25 points for the 48 English questions. **The one training that we publish,** r07 with seed 1, got 72.50 against 67.82, but it was worse on the English questions, 76.92 against 79.22. No person has graded these questions. In the [whole search of the product](embedding/bv5/MODEL_CARD.md#in-the-whole-search-of-the-product), r07 was slightly worse, perhaps by chance, so the product keeps the base model. | **[How to use it](embedding/bv5/page/README.md)**, [check it yourself](embedding/bv5/MODEL_CARD.md#check-it-yourself), [report](reports/embedding-second-round.md), [tables](reports/embedding-second-round-tables.md), [model card](embedding/bv5/MODEL_CARD.md), [data card](embedding/bv5/DATA_CARD.md), [protocol](docs/PROTOCOL.md) |
 | Embedding model, first round | The fine-tuned models rank better than the base model on our development questions. The product still uses the base model. The reports say what this result can't show. | [C1](reports/c1-evaluation.md), [C2-chunk](reports/embedding-c2-chunk.md), [data card](embedding/DATA_CARD.md), [model card](embedding/MODEL_CARD.md) |
-| Scope classifier: is a message a search for data? | Finished. The product uses this model since [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861), today for each message that somebody types. | [Report](reports/scopeft.md), [model card](scopeft/MODEL_CARD.md), [data card](scopeft/DATA_CARD.md) |
+| Scope classifier: is a message a search for data? | Finished. On 252 messages of kinds that the training didn't have, the model got 251 right, and its base model 223. The product uses it since [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861), today for each message that somebody types. | **[How to use it](scopeft/page/README.md)**, [check it yourself](scopeft/MODEL_CARD.md#check-it-yourself), [evaluation](reports/scopeft-r16-evaluation.md), [model card](scopeft/MODEL_CARD.md), [data card](scopeft/DATA_CARD.md), [first test whether it can work](reports/scopeft.md) |
 | Small scope classifier | Stopped. The small models missed the targets. | [Report](reports/scope12.md) |
 | Reranker, trained models | Stopped. The trained models ranked worse than the one in the product. | [Pilot](reports/reranker-pilot.md), [distillation](reports/reranker-distillation.md) |
 | Reranker, graded lists | Stopped before any training. A larger model graded 1,494 lists of results. Where its grades differ from the order of the reranker, two judges too often saw no clear difference. | [Report](reports/reranker-lists.md), [data card](reports/reranker-lists-data.md) |
@@ -33,10 +33,10 @@ The code of the finished and stopped studies is no longer on `main`:
 
 | Folder | Content |
 | --- | --- |
-| `embedding/` | The embedding study: training data, training, export, retrieval and scoring |
+| `embedding/` | The embedding study: training data, training, export, retrieval and scoring, and the [page of r07](embedding/bv5/page/README.md) for Hugging Face |
 | `reports/` | One report for each experiment, with totals only |
 | `docs/` | The protocol, the steps of the last stage, templates for data cards and model cards, and [what it takes to publish the weights](docs/WEIGHTS.md) |
-| `scopeft/` | The two cards of the scope classifier, its page for Hugging Face, its training messages, and a check with public messages |
+| `scopeft/` | The two cards of the scope classifier, its [page](scopeft/page/README.md) for Hugging Face, its training messages, and a check with public messages |
 | `scripts/` | The training script for the GPU machine, the checks for CI, and the check that follows both published pages |
 | `tests/` | Tests on small made-up examples. They need no GPU and no private file. |
 

@@ -33,7 +33,9 @@ The code of this study is at the tag [`archive/first-round`](https://github.com/
 
 ### AC-6 adapter replay
 
-Select the epoch on the inner validation fold. Evaluate both arms on the same
+Select the epoch on the inner validation fold. *Added on 2026-12-31:* this was
+the plan. Only epoch 1 was completed, so the fold selected nothing
+([correction](#correction-2026-12-22)). Evaluate both arms on the same
 252 turns from unseen question families and the same 120 #499 dev first turns
 used for AC-3. Keep the product adapter, frozen product revision
 `25e59b43d7da6f5f753ffd85e38074a9375a1c85`, first-turn prompt, JSON schema,

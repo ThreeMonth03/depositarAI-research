@@ -298,6 +298,12 @@ that also binds the weights, and the careful answer is to treat them like CC BY-
 for Apache-2.0). In our repositories, the programs are under the
 [AGPL, version 3 or later](https://www.gnu.org/licenses/agpl-3.0.html), and our texts under CC BY-SA 4.0.
 
+## Version
+
+This is version 1 of December 31, 2026. The names of its files, the SHA-256 [above](#which-file-has-which-score) and
+the tag `v1` stay. We plan no version 2. If there is one, it gets a tag of its own and numbers from the same tests,
+and stands beside this one.
+
 ## Report a fault
 
 Open an [Issue](https://github.com/ThreeMonth03/depositarAI-research/issues) with the file, the program and its

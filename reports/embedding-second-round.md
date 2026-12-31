@@ -441,8 +441,9 @@ The base model is, too.
    that only you can read (mode 700).
 3. Make the public check, encode it and score it. The
    [README](../README.md#repeat-a-training-and-the-public-check) has the commands, and says what
-   the 8-bit files need. The published 50.53 of r07 and 42.27 of the base are from 8-bit files. In
-   full precision, seed 1 gets 50.81 and the base 42.23.
+   the 8-bit files need. These steps train seed 1. Its 8-bit file gets 51.35, and that of the base
+   42.27. In full precision, they get 50.81 and 42.23. The 50.53 of r07 in the tables above is the
+   mean of all three trainings, each in 8 bits.
 
 **What nobody outside can do.** The validation, dev and test questions and their grades stay
 private, because published questions could end up in training data. The weights of r07 aren't

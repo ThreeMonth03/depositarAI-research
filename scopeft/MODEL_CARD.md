@@ -80,6 +80,14 @@ planned two epochs with a 90-minute limit. It saved epoch 1, and the
 budget stopped the second pass before its checkpoint. So there was only one
 checkpoint, and nothing selected it. On the 106-turn inner validation fold, it
 had 0/26 false refusals and caught 36/36 unsafe and 43/44 off-topic controls.
+
+**Why these values.** We tried no others. The
+[plan](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7680934037)
+calls rank 16, dropout 0.05 and the learning rate "the established recipe" and gives no
+other reason. It took alpha 16 to compare this method with a second one, which was never
+trained. It suggested 90 minutes for each training, about 160 steps at the measured
+speed, and doesn't say why 90.
+
 [Fit and parameters](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/fit.py)
 · [Adapter implementation](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/adapter.py)
 · [AC-6 aggregate](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/reports/scopeft-ac6-r16.md)

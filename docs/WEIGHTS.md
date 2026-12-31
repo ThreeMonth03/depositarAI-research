@@ -148,9 +148,16 @@ AGPL-3.0-or-later.
 
 4. Make the release `request-filter-data-v1` of this repository, because the page of the filter links to it. Its
    files are `training-messages.jsonl`, `README.md` and `SHA256SUMS`.
-5. Make both pages public, and start the same program without `LOCAL_PAGES`. It uses no account. It needs
-   `llama-server`, and Ollama has to run.
-6. If a result is wrong, correct the page and start again.
+5. Set the tag `v1` on both pages, because each page names it. Make both pages public, and start the same
+   program without `LOCAL_PAGES`. It uses no account. It needs `llama-server`, and Ollama has to run.
+
+   ```sh
+   hf repos tag create threemonth03/depositarai-request-filter-ministral-3-8b v1
+   hf repos tag create threemonth03/Llama-depositarai-dataset-search-embeddinggemma-2 v1
+   ```
+
+6. If a result is wrong, correct the page, set the tag again and start again. The weights of a version never
+   change. Other weights get a tag of their own.
 7. On the same day, merge the change that says that the weights are public. Until then, both cards say "The
    weights aren't public yet", and the README and the report of the second round say the same.
 8. Put the address with the commit into `SCOPE_WEIGHTS_URL` of the product, and merge that change.
