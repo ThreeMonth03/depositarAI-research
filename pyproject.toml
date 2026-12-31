@@ -3,6 +3,7 @@ name = "depositarai-research"
 version = "0.0.0"
 description = "Training studies for the search models of depositar AI"
 readme = "README.md"
+license = "AGPL-3.0-or-later"
 requires-python = ">=3.12,<3.14"
 
 # Each group is one job. See "Set up" in README.md.
