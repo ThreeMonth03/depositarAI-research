@@ -313,5 +313,7 @@ general safety filter: the set knows only two kinds of unsafe messages.
   "how many" or "how much": `找可能含有所需數據的公開資料集,不直接回答:`. In English, this is
   "Find public datasets that may hold the data, don't answer directly". The site does this for
   such questions, and the training did it too. Seven of the nine are `out_of_scope`.
-- **709 messages are few.** [The page of the filter](page/README.md#how-sure-is-this-with-709-messages)
-  says what this means.
+- **709 messages are few,** but the second half of them hardly changed the result. With 354
+  messages, three trainings got 249, 249 and 250 of 252 unseen messages right, and with all of
+  them 251 each time. That test can't show what messages of *other* kinds would bring.
+  [The page of the filter](page/README.md#how-sure-is-this-with-709-messages) has the numbers.

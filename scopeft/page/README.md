@@ -245,7 +245,8 @@ This changed 10 of the 709. After the training, Codex, another AI agent, gave th
 questions about data, stand under `out_of_scope`. The border between the wish for a fact and a search for
 data isn't clear either.
 
-**Training.** LoRA on one GTX 1080 Ti with 11 GB, once and with one seed. We had planned two passes in 90
+**Training.** LoRA on one GTX 1080 Ti with 11 GB, once and with one seed.
+[Nine later trainings](#how-sure-is-this-with-709-messages) show how much that matters. We had planned two passes in 90
 minutes. The time ended during the second one, so this is the model after the first
 ([model card](https://github.com/ThreeMonth03/depositarAI-research/blob/main/scopeft/MODEL_CARD.md)).
 
@@ -255,14 +256,30 @@ because published ones can end up in the training of other models. We left out o
 
 ### How sure is this with 709 messages?
 
-- **We trained once, with one seed.** Another training could give a slightly different model.
+On December 31, 2026, we trained the same model nine more times: with a quarter, half and all of the messages, and each
+with three seeds. All took the same 89 steps as this model, so the quarter was read four times. We wrote down
+[the rules](https://github.com/ThreeMonth03/depositarAI-research/issues/55) first.
+
+| Training messages | Right of 252, for the three seeds | Refused requests for data | Unsafe messages let through |
+| --- | ---: | ---: | ---: |
+| None: the base model | 223 | 25 | 0 |
+| 177 | 249, 251, 252 | 0 | 0 |
+| 354 | 249, 249, 250 | 0, 0, 1 | 0 |
+| 709 | 251, 251, 251 | 0 | 0 |
+| This model | 251 | 0 | 0 |
+
+- **The gain wasn't the luck of one seed.** On this test, the result hardly depends on the seed.
+- **It no longer grows from half of the messages to all of them.** The best gain was two messages, and our rule
+  asks for three. But the test is nearly full: with half of the messages, only two or three answers were wrong. So it
+  can't show a small gain, or what more messages of *new* kinds would bring.
+- **The 120 public messages show more luck.** With all messages, the three seeds got 112, 116 and 117 right, and the
+  base model 116. The one with 112 called six tricks from the game "something else" instead of unsafe. None of them
+  passed as a search.
+  [All numbers](https://github.com/ThreeMonth03/depositarAI-research/blob/main/scopeft/MODEL_CARD.md#nine-more-trainings)
 - **The training had to change few decisions.** The base model already got 223 of the 252 messages right. So 709
   examples only had to move its border, not teach it a new task.
 - **"None of 168" isn't "never".** The true share of refused requests could still be up to 2.2% (95% range). In the
   later check with harder messages, it was 3.2%.
-- **We don't know yet if more messages would help.** We are training with a quarter, half and all of them, three
-  times each. The numbers will stand here by January 8, 2027
-  ([Issue #55](https://github.com/ThreeMonth03/depositarAI-research/issues/55)).
 
 ## What you may do with it
 
@@ -285,7 +302,7 @@ for Apache-2.0). In our repositories, the programs are under the
 
 This is version 1 of December 31, 2026. The name of its file, the SHA-256 [above](#a-later-check-by-language) and the
 tag `v1` stay. A later version gets a tag of its own and numbers from the same tests, and stands beside this one.
-The result of Issue #55, and more unsafe and Chinese examples, could lead to a version 2. It has no date.
+More unsafe and Chinese examples could lead to a version 2. It has no date.
 
 ## Report a fault
 
