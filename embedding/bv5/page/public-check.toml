@@ -1,0 +1,23 @@
+# For embedding.score: the public check of the model card. Copy it as arms.toml
+# into the folder with the questions and the vectors.
+[set]
+name = "public"
+questions = "questions.json"
+qrels = "qrels.txt"
+corpus = "corpus.json"
+metadata = "metadata.json"
+comparisons = [["base", "r07"]]
+
+[[arm]]
+name = "base"
+recipe = "base"
+seed = 0
+documents = "base-documents.npy"
+queries = "base-queries.npy"
+
+[[arm]]
+name = "r07"
+recipe = "r07"
+seed = 1
+documents = "r07-documents.npy"
+queries = "r07-queries.npy"

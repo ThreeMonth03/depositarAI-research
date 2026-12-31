@@ -53,6 +53,8 @@ checkpointing. The 512-token cap preserves the JSON completion and EOS.
 The seed is 17. The schedule uses micro-batch 1, accumulation 8, AdamW
 at 1e-4, 5% linear warmup, gradient clipping at 1.0, two planned passes
 and a 90-minute budget. Inner validation selects the checkpoint.
+*Added on 2026-12-31:* this was the plan. The time ended after one checkpoint, so
+nothing was selected.
 
 Ollama 0.40.22 applies the FP32 LoRA factors to the original AC-3 Q4_K_M
 weight blob in the adapted arm. Both arms use the same product revision,
@@ -72,6 +74,7 @@ synthetic result establishes the replay path for a separate adapter layer.
 ## Training results
 
 Training ran for 90.4 minutes and completed one full pass with seed 17. Peak GPU memory was 8.93 GiB allocated and 9.30 GiB reserved. The inner fold selected epoch 1. The selected GGUF adapter SHA-256 is `3813739350aa046db784528cfca2c8b769539635725f8b01ebdb57527db4ba87`.
+*Added on 2026-12-31:* "selected" is the wrong word here and below. Epoch 1 was the only checkpoint, so the inner fold only measured it.
 
 The GPU time budget ended the second pass before its epoch checkpoint. Selection used the completed checkpoint.
 

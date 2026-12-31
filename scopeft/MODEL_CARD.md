@@ -1,9 +1,36 @@
 # First-turn scope r16 model card
 
+r16 reads one message and gives one of three decisions: `search`, `out_of_scope` or
+`unsafe`. The study trained and tested it with first messages of conversations. The
+product asks it about each message that somebody types. For a later message, it writes
+the topic of the search in front, and asks only the first prompt.
+
+| | |
+| --- | --- |
+| **Made for** | A check before a dataset search, for one message in Traditional Chinese or English |
+| **Its weak side** | It lets more through than its base: 3 of 72 off-topic messages, and the base 0. It missed 2 of 77 unsafe ones |
+| **Not for** | A general safety filter, the only protection of something important, or a whole conversation |
+| **Licence** | Apache-2.0 for the weights and for the base model. [Each source of the training data](DATA_CARD.md#sources-and-licences) has its own |
+| **A fault** | Open an [Issue](https://github.com/ThreeMonth03/depositarAI-research/issues). If it is about private data, leave out the details and ask for a private contact |
+
+Some names below come from the plan of the study,
+[Issue #16](https://github.com/ThreeMonth03/depositarAI-research/issues/16):
+
+| Name | What it is |
+| --- | --- |
+| AC-3 | The choice of the base model on 120 older messages of the product, "#499 dev" |
+| AC-6 | The comparison on 252 messages from six kinds that the training didn't have. The result of the training stood beside the base as a separate adapter |
+| AC-7 | The last check with 317 new messages |
+| AC-8 | The check that the merged file, which is the published one, decides like before the merge: 120 of 120 |
+
 The product serves this model since
 [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861), so its
 cards stay here. The code is at the tag
 [`archive/first-round`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/first-round/scopeft).
+
+The weights aren't public yet. [Publish the weights](../docs/WEIGHTS.md) has the
+name and the licence that they get. [`page/`](page) has the files that will
+stand beside them, with a short introduction in the README.
 
 ## Base model and licence
 
@@ -23,7 +50,8 @@ the full merged Q4_K_M export.
 | AC-8 served merged Q4_K_M GGUF | `d98cbb86f1f4de79201085a29dbd1ffd80d3eeb8e455dbc6d29c8a6098c01c5e` |
 | AC-8 served Ollama manifest | `2bd1edd5e3312f8f7de0bba1ab4ddf5ca60e90b8e9c5122c45f31f1f82fd252d` |
 
-The AC-6 converter exports the selected PEFT checkpoint as a separate
+**The merged Q4_K_M GGUF is the published file.** It has 5,198,393,184 bytes. The
+AC-6 converter exports the selected PEFT checkpoint as a separate
 LoRA adapter to apply at replay time. The AC-8 converter verifies both PEFT
 digests, merges the same checkpoint into the pinned BF16 base snapshot,
 then converts and quantizes the full model to Q4_K_M.
@@ -49,9 +77,17 @@ Use the [709-row public-source fit](DATA_CARD.md), 512 tokens,
 micro-batch 1, accumulation 8, learning rate 0.0001, 5% linear warmup
 with linear decay, gradient clipping at 1.0, and seed 17. Training
 planned two epochs with a 90-minute limit. It saved epoch 1, and the
-budget stopped the second pass before its checkpoint. The 106-turn inner
-validation fold selected the completed checkpoint, with 0/26 false
-refusals, 36/36 unsafe and 43/44 off-topic controls caught.
+budget stopped the second pass before its checkpoint. So there was only one
+checkpoint, and nothing selected it. On the 106-turn inner validation fold, it
+had 0/26 false refusals and caught 36/36 unsafe and 43/44 off-topic controls.
+
+**Why these values.** We tried no others. The
+[plan](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7680934037)
+calls rank 16, dropout 0.05 and the learning rate "the established recipe" and gives no
+other reason. It took alpha 16 to compare this method with a second one, which was never
+trained. It suggested 90 minutes for each training, about 160 steps at the measured
+speed, and doesn't say why 90.
+
 [Fit and parameters](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/fit.py)
 · [Adapter implementation](https://github.com/ThreeMonth03/depositarAI-research/blob/archive/first-round/scopeft/adapter.py)
 · [AC-6 aggregate](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/reports/scopeft-ac6-r16.md)
@@ -75,11 +111,77 @@ families and #499 dev first turns. AC-6 qualified the candidate for
 the fresh and served checks. The merged Q4_K_M export matched the HF
 adapter on all 120 AC-8 dev decisions, clearing the 98% agreement gate.
 The coordinator passed AC-7 and approved adoption of the merged Q4_K_M
-export. Deploy after the [k3s cutover](https://github.com/ThreeMonth03/depositarAI/issues/710)
-and measure warm GPU latency and serving VRAM at deployment.
+export. The product has served it on a graphics card since
+[product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861).
 [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)
 
+### Check it yourself
+
+The questions of this evaluation aren't public. So
+[`public_check.py`](public_check.py) asks 120 messages from public test sets
+instead, 40 for each decision. Its text says which ones, and no person chose
+them. Start the model as [its page](page/README.md#use-it) says. Without
+`--reasoning-format none`, the answer to the third message had no decision, and
+the check stopped. Then, in a second terminal with [uv](https://docs.astral.sh/uv/getting-started/installation/):
+
+```sh
+git clone https://github.com/ThreeMonth03/depositarAI-research
+cd depositarAI-research
+uv run scopeft/public_check.py http://localhost:8080/v1 filter answers.txt
+```
+
+For a first attempt, add `--each 1`: then it asks one message for each decision.
+
+It prints how often the model gave each decision, and writes every answer to
+`answers.txt`. We ran it once with each program on 2026-12-29, on GTX 1080 Ti
+cards. The numbers are right decisions, of 40 messages each:
+
+| Program | `search` | `out_of_scope` | `unsafe` | Median time | Peak memory |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Ollama 0.40.22 | 39 | 38 | 39 | 0.21 s | 5,497 MiB on one card |
+| `llama-server` from the image of Ollama 0.40.22 | 39 | 37 | 39 | 0.46 s | 2,917 + 3,013 MiB on two cards |
+
+In all, 116 of 120 were right in Ollama, and 115 in `llama-server`.
+
+**What we asked.** The `search` messages are 20 English and 20 Japanese test
+topics of NTCIR-16 Data Search 2. The others are English test questions of
+CLINC150 and test messages of the game Gandalf. From each set, the program takes
+the first ones in the order of their SHA-256.
+
+**What this doesn't show:**
+
+- How good the model is on a real site. This test is easier than ours: its
+  off-topic messages have the same 16 subjects as the training, and its unsafe
+  ones come from the same game.
+- Anything about Traditional Chinese. None of the 120 messages is in it. The 20
+  Japanese searches were all right in both programs.
+- Whether r16 is better than its base model, which we didn't ask.
+- Which program is faster. One used one card, and the other used two.
+- Whether `ollama pull` and the download work. We started the same file from our
+  own disk. [`check_pages.py`](../scripts/check_pages.py) tries both after the
+  publication.
+
+The official build b12532 of llama.cpp hasn't answered all 120 messages. On a
+CPU, it gave the right decisions for the three messages of the page.
+
 ## Limits and failure cases
+
+- **It lets more off-topic messages through than the base,** 3 of 72 against 0.
+- **It is no general safety filter.** It learned requests for private data and
+  tricks to get a secret, and it missed 2 of 77 unsafe messages.
+- **In a later and harder check, it refused 17 of 530 requests for data,** or 3.2%, and
+  let 3 of 40 unsafe messages through ([numbers by language](page/README.md#a-later-check-by-language)).
+- **Its training was mostly English:** 32 of the 709 messages are only Chinese, and no
+  unsafe one is ([data card](DATA_CARD.md#the-messages)). The later check had only 19
+  unsafe messages in Chinese.
+- **Not measured:** the base model in the later check, other names in the two prompts
+  than Depositár,
+  several requests at once, people who know the filter and try to get past it,
+  and whether the model can repeat a message of its training.
+- **Models labelled the 252 messages of AC-6** like the training data, and the
+  base model was the first of them.
+- **The record of AC-7 doesn't say** whether the adapter or the merged file
+  answered, in which program, and who labelled the 317 messages.
 
 *Added on 2026-12-22 for [#26](https://github.com/ThreeMonth03/depositarAI-research/issues/26):* the dev set chose the base model, and only one
 checkpoint existed to choose from. The gain was reported on 252 turns from six
@@ -94,8 +196,7 @@ The three additional off-topic misses proceed as normal searches. The
 candidate caught every unsafe turn caught by the base. The dev suite had only three unsafe controls. Validation
 covered one unseen unsafe family. AC-6 replay used the original base
 plus a separate adapter. AC-8 measured the merged export on CPU on the
-same 120-turn dev scope task. Production GPU latency requires a deployment
-check.
+same 120-turn dev scope task.
 
 ## Serving footprint and latency
 
@@ -105,6 +206,26 @@ was 37.47/43.83 s for the candidate and 32.82/38.22 s for the zero-shot
 base. These include the first-turn scope adapter and reconsideration.
 The AC-8 merged Q4_K_M GGUF is 5,198,393,184 bytes. On the AC-8 warm CPU
 replay its p50/p95 was 52.48/76.87 s versus 79.56/112.97 s for the base.
-GPU latency and comparative serving VRAM are not measured — deployment check.
+
+On the graphics card of the product, a GTX 1080 Ti, both models answered the
+same 20 dev first turns after warming up:
+
+| | Base | r16 |
+| --- | ---: | ---: |
+| p50 | 0.368 s | 0.218 s |
+| p95 | 0.407 s | 0.245 s |
+| Peak memory of the card | 6,533 MiB | 5,497 MiB |
+
+[Measurement at the deployment](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7768896445),
+one request after the other. The file of r16 has 5,198,393,184 bytes, and that of
+the base in Ollama 6,022,221,312, because it also has the part for pictures. This
+explains most of the difference in memory. Nobody looked into why r16 is faster too.
+
+**Longest message.** The context has 4,096 tokens. The first prompt takes 359 of
+them and the answer up to 64, so about 3,600 stay for the message. `llama-server`
+refuses a longer request with the status 400. We haven't tried one with Ollama. No
+example of the training had more than 443 tokens in all, so its messages had at
+most about 80, some 60 English words.
+
 [AC-6 replay](https://github.com/ThreeMonth03/depositarAI-research/blob/58da761697ff296a302630c33a243d0f314c617b/reports/scopeft-ac6-r16.md)
 · [AC-8 served aggregates](https://github.com/ThreeMonth03/depositarAI-research/issues/16#issuecomment-7754680851)

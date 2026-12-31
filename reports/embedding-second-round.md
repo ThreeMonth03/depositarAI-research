@@ -39,9 +39,11 @@ title or a list of tags (interval −0.98 to 2.89).
   results. No person has graded the questions of this study.
 - **That the product gets better.** The study tested the search by vectors, a keyword search, and
   both with equal weight. The product also sorts the results again with a second model, which the
-  study left out. The product still runs the base model.
-  [Product issue #698](https://github.com/ThreeMonth03/depositarAI/issues/698) decides about
-  r07 with a comparison of the whole search.
+  study left out. On 2026-12-29, after this report,
+  [product issue #698](https://github.com/ThreeMonth03/depositarAI/issues/698) compared both models
+  in the whole search. There, r07 was slightly worse, perhaps by chance: −0.0046 [−0.0418, +0.0286] for nDCG@10 from 0 to 1,
+  and 73 instead of 75 of 75 known datasets in the first ten. So the product keeps the base model.
+  The [model card](../embedding/bv5/MODEL_CARD.md#in-the-whole-search-of-the-product) has the table.
 - **That every kind of question gains.** The lead is close to zero for English questions and for
   short records. Neither group was tested. The next section has all results of this kind.
 
@@ -312,7 +314,8 @@ more in a rehearsal, in which the validation set took the place of the test set.
 the time of each step.
 
 **Dev in the product.** Product issue #698 uses the same dev questions to compare r07 and the base
-in the whole search. When this report was written, that issue had no result yet. Earlier, it had
+in the whole search. When this report was written, that issue had no result yet. It has one now, and r07
+wasn't adopted. Earlier, it had
 results of the first round graded on dev. Its new grades for r07 stay out of the dev set of this
 study.
 
@@ -438,8 +441,9 @@ The base model is, too.
    that only you can read (mode 700).
 3. Make the public check, encode it and score it. The
    [README](../README.md#repeat-a-training-and-the-public-check) has the commands, and says what
-   the 8-bit files need. The published 50.53 of r07 and 42.27 of the base are from 8-bit files. In
-   full precision, seed 1 gets 50.81 and the base 42.23.
+   the 8-bit files need. These steps train seed 1. Its 8-bit file gets 51.35, and that of the base
+   42.27. In full precision, they get 50.81 and 42.23. The 50.53 of r07 in the tables above is the
+   mean of all three trainings, each in 8 bits.
 
 **What nobody outside can do.** The validation, dev and test questions and their grades stay
 private, because published questions could end up in training data. The weights of r07 aren't
