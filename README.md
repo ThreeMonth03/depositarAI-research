@@ -15,7 +15,7 @@ ranking rules, and comparisons of ready-made models.
 | Embedding model, second round | Finished. We measured the search by vectors with 299 sealed questions, in points of nDCG@10. **The mean of three trainings** is 4.14 points better than the base model (95% interval 1.84 to 6.38), but only 0.25 points for the 48 English questions. **The one training that we publish,** r07 with seed 1, got 72.50 against 67.82, but it was worse on the English questions, 76.92 against 79.22. No person has graded these questions. In the [whole search of the product](embedding/bv5/MODEL_CARD.md#in-the-whole-search-of-the-product), r07 was slightly worse, perhaps by chance, so the product keeps the base model. | **[How to use it](embedding/bv5/page/README.md)**, [check it yourself](embedding/bv5/MODEL_CARD.md#check-it-yourself), [report](reports/embedding-second-round.md), [tables](reports/embedding-second-round-tables.md), [model card](embedding/bv5/MODEL_CARD.md), [data card](embedding/bv5/DATA_CARD.md), [protocol](docs/PROTOCOL.md) |
 | Embedding model, first round | The fine-tuned models rank better than the base model on our development questions. The product still uses the base model. The reports say what this result can't show. | [C1](reports/c1-evaluation.md), [C2-chunk](reports/embedding-c2-chunk.md), [data card](embedding/DATA_CARD.md), [model card](embedding/MODEL_CARD.md) |
 | Scope classifier: is a message a search for data? | Finished. On 252 messages of kinds that the training didn't have, the model got 251 right, and its base model 223. The product uses it since [product PR #861](https://github.com/ThreeMonth03/depositarAI/pull/861), today for each message that somebody types. | **[How to use it](scopeft/page/README.md)**, [check it yourself](scopeft/MODEL_CARD.md#check-it-yourself), [evaluation](reports/scopeft-r16-evaluation.md), [model card](scopeft/MODEL_CARD.md), [data card](scopeft/DATA_CARD.md), [first test whether it can work](reports/scopeft.md) |
-| Question reader: what does a message to the search mean? | Finished. In the product's test, the trained model read 93 of 108 messages right, gpt-oss 20B 85, and the base model 87. The lead may be chance. The median latency was 0.57 seconds in this test, and 3.1 with gpt-oss. The model isn't published yet. | [Model card](reader/MODEL_CARD.md), [data card](reader/DATA_CARD.md), [draft of its page](reader/page/README.md) |
+| Question reader: what does a message to the search mean? | Finished. In the product's test, the trained model read 93 of 108 messages right, gpt-oss 20B 85, and the base model 87. The lead may be chance. The median latency was 0.57 seconds in this test, and 3.1 with gpt-oss. | **[How to use it](reader/page/README.md)**, [report](reports/question-reader.md), [model card](reader/MODEL_CARD.md), [data card](reader/DATA_CARD.md) |
 | Small scope classifier | Stopped. The small models missed the targets. | [Report](reports/scope12.md) |
 | Reranker, trained models | Stopped. The trained models ranked worse than the one in the product. | [Pilot](reports/reranker-pilot.md), [distillation](reports/reranker-distillation.md) |
 | Reranker, graded lists | Stopped before any training. A larger model graded 1,494 lists of results. Where its grades differ from the order of the reranker, two judges too often saw no clear difference. | [Report](reports/reranker-lists.md), [data card](reports/reranker-lists-data.md) |
@@ -30,21 +30,23 @@ The code of the finished and stopped studies is no longer on `main`:
 | [`archive/10`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/10/reranker) | The data code and settings of the reranker pilot |
 | [`archive/51`](https://github.com/ThreeMonth03/depositarAI-research/tree/archive/51/reranker) | The programs for the graded lists, with a training program that never ran on a graphics card |
 
-Two models are public as version 1, under Apache-2.0:
+Three models are public as version 1. The first two are under Apache-2.0. Of the third, our changes are under
+Apache-2.0, and its base model is under OpenMDW-1.1.
 
 | Model | What it is for | Page |
 | --- | --- | --- |
 | r07 | A search through descriptions of datasets by vectors alone. The product doesn't use it | [`Llama-depositarai-dataset-search-embeddinggemma-2`](https://huggingface.co/threemonth03/Llama-depositarai-dataset-search-embeddinggemma-2) |
 | Scope classifier r16 | A check whether a message asks for data. The product uses it | [`depositarai-request-filter-ministral-3-8b`](https://huggingface.co/threemonth03/depositarai-request-filter-ministral-3-8b) |
+| Question reader | What a message to a dataset search asks for, and what each condition in it does | [`depositarai-question-reader-nemotron-3.5-bolt-e4b`](https://huggingface.co/threemonth03/depositarai-question-reader-nemotron-3.5-bolt-e4b) |
 
-[Publish the weights](docs/WEIGHTS.md) explains the licence and how we checked both pages.
+[Publish the weights](docs/WEIGHTS.md) explains the licence of the first two and how we checked their pages.
 
 ## What is where
 
 | Folder | Content |
 | --- | --- |
 | `embedding/` | The embedding study: training data, training, export, retrieval and scoring, and the [page of r07](embedding/bv5/page/README.md) for Hugging Face |
-| `reader/` | The question reader: the programs for its training turns, the training on the rounded weights of the product's file, the way back to one file, both cards, and the draft of its page |
+| `reader/` | The question reader: the programs for its training turns, the training on the rounded weights of the product's file, the way back to one file, both cards, and the [page](reader/page/README.md) for Hugging Face |
 | `reports/` | One report for each experiment, with totals only |
 | `docs/` | The protocol, the steps of the last stage, templates for data cards and model cards, and [what it takes to publish the weights](docs/WEIGHTS.md) |
 | `scopeft/` | The two cards of the scope classifier, its [page](scopeft/page/README.md) for Hugging Face, its training messages, and a check with public messages |

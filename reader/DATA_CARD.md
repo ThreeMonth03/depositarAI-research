@@ -14,8 +14,9 @@ request that the site sends to its model and the right reply. The card follows
 - **The languages** are Traditional Chinese of Taiwan (314 turns) and English (409).
 - **The words of 2,783 public records** stand in the turns. [Three sources](#sources-and-licences) published them,
   all under open licences. Nearly half of the records ask for a credit.
-- **To be published with the model:** 615 of the 723 turns, 490 of them for the training. The others
-  [stay private](#what-stays-private), nearly all because they resemble messages of our private tests.
+- **Public since January 1, 2027:** 615 of the 723 turns, 490 of them for the training, in the release
+  [`question-reader-turns-v1`](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/question-reader-turns-v1).
+  The others [stay private](#what-stays-private), nearly all because they resemble messages of our private tests.
 
 ## Motivation
 

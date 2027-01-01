@@ -3,7 +3,9 @@
 The question reader reads one message to a dataset search. It says which subject the message has, what it asks for and
 what each condition in it does, such as a place, a year or a file format.
 
-**This card is a draft.** The model isn't published yet.
+**Public since January 1, 2027,** as version 1: [the page with the
+file](https://huggingface.co/threemonth03/depositarai-question-reader-nemotron-3.5-bolt-e4b) and [615 of the 723
+turns](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/question-reader-turns-v1).
 
 | | |
 | --- | --- |
@@ -28,6 +30,7 @@ written before the trainings that they are about, with one exception that this c
 **The published model comes from the second training.** In the product's test, the trained file read 93 of 108 messages
 right, gpt-oss 20B 85, and Bolt without training 87. These differences are small enough to be
 [chance](#the-products-own-test). The median latency was 0.57 seconds in this test, and 3.1 with gpt-oss.
+Two AI judges also compared the replies of both models in [30 invented visits](#invented-visits).
 
 **A third training was dropped.** It learned another request, which the product then didn't take over. Its three runs
 finished, and nobody scored them. So this card has no numbers of them.
@@ -56,7 +59,7 @@ text part is used.
 
 | File, all Q4_K_M | Bytes | SHA-256 |
 | --- | ---: | --- |
-| Second training, seed 3. **The one to be published** | 6,231,779,648 | `1efd259690589bb2ec0c90e7916d624698ec5f04dfd1e8b39d8385c34e88619f` |
+| Second training, seed 3. **The published one** | 6,231,779,648 | `1efd259690589bb2ec0c90e7916d624698ec5f04dfd1e8b39d8385c34e88619f` |
 | First training, seed 1 | 6,231,779,616 | `1dd2929e6c0ce5a548d6e8429923adb0bc5415de6b84128d2ece2856c9a44339` |
 | Bolt without training, by the same steps | 6,176,729,280 | `5e86e42d2338264116201ea05d7000ece3a2382435d06bc700e07db38119768e` |
 
@@ -187,6 +190,33 @@ testing it.
 
 **Another baseline wasn't tested either:** the plan names Bolt with its thinking turned on. On 20 invented requests, it
 took 9 to 11 seconds for one on a GTX 1080 Ti, and 0.6 without thinking. The plan allowed at most 2.8.
+
+### Invented visits
+
+The product's own test only looks at the plan of a search. So one more test looked at whole replies. AI models invented
+30 visits with 139 messages, and 67 of these ask for a new or a changed search. Nobody who trained the model had seen
+them. On January 1, 2027, each visit ran twice on a copy of the product: once gpt-oss 20B read the questions, and once
+the trained file. Two AI judges, Claude and Codex, then read every reply without knowing which model was behind it.
+
+| | gpt-oss 20B | Question reader |
+| --- | ---: | ---: |
+| Replies that helped, of 139, by the judge Claude | 62 | 61 |
+| The same by the judge Codex | 65 | 66 |
+| Only the 37 later messages that ask for another search, by the judge Claude | 23 | 19 |
+| The same by the judge Codex | 19 | 14 |
+| Searches with a lost or wrongly added filter, of 67, if both judges say so | 3 | 4 |
+| Median time of a whole reply, without its AI summary | 9.3 s | 6.7 s |
+
+Some of these counts are worse for the question reader, by less than the limits that were set before the test. That can
+be chance.
+
+**Watch the messages that change an earlier search.** They are the only group in which both judges found fewer replies
+that helped. 37 messages are too few to tell this from chance.
+
+The test is small: a real loss of about 8 messages could stay unseen in about every third such test.
+
+The visits are private, so this folder only has the counts. The [report](../reports/question-reader.md#decision) has the
+rules.
 
 ## Limits and failure cases
 

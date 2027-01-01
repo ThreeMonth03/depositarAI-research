@@ -19,8 +19,6 @@ tags:
 
 # Question reader for a dataset search
 
-> **Draft of January 1, 2027. This model isn't published.** The marks `@@` stand for what the release will settle.
-
 This model reads what somebody writes to a search for open data, in Traditional Chinese or English. It says what the
 message asks for, which subject it has, and what each condition in it does.
 
@@ -266,6 +264,28 @@ only this model. Plans of one conversation depend on each other, so the range fo
 [model card](https://github.com/ThreeMonth03/depositarAI-research/blob/main/reader/MODEL_CARD.md#evaluation) has the
 numbers of all trainings and seeds.
 
+**Does a visitor notice a difference?** AI models invented 30 visits to our site, with 139 messages. Nobody who trained
+the question reader had seen them. On January 1, 2027, each visit ran twice on a copy of our site: once gpt-oss 20B read
+the questions, and once this model. Two AI judges, Claude and Codex, then read every reply without knowing which model
+was behind it. The visits stay private.
+
+| | gpt-oss 20B | Question reader |
+| --- | ---: | ---: |
+| Replies that helped, of 139, by the judge Claude | 62 | 61 |
+| The same by the judge Codex | 65 | 66 |
+| Only the 37 later messages that ask for another search, by the judge Claude | 23 | 19 |
+| The same by the judge Codex | 19 | 14 |
+| Searches with a lost or wrongly added filter, of 67, if both judges say so | 3 | 4 |
+| Median time of a whole reply, without its AI summary | 9.3 s | 6.7 s |
+
+Some of these counts are worse for the question reader, by less than the limits that were set before the test. That can
+be chance.
+
+**Watch the messages that change an earlier search.** They are the only group in which both judges found fewer replies
+that helped. 37 messages are too few to tell this from chance.
+
+The test is small: a real loss of about 8 messages could stay unseen in about every third such test.
+
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
 | `depositarai-question-reader-nemotron-3.5-bolt-e4b-Q4_K_M.gguf` | 6,231,779,648 | `1efd259690589bb2ec0c90e7916d624698ec5f04dfd1e8b39d8385c34e88619f` |
@@ -298,9 +318,10 @@ model. The weights with 4 bits stayed as they were, because the model is used in
 learned to the original weights and rounded once. [The model
 card](https://github.com/ThreeMonth03/depositarAI-research/blob/main/reader/MODEL_CARD.md) has all settings.
 
-**Public:** 615 of the 723 turns, 490 of them for the training, in @@the release@@. **Not public:** the private tests,
-because published questions can end up in the training of other models, and 108 turns. 105 of these resemble the tests,
-and 3 were made with a record that names a private author.
+**Public:** 615 of the 723 turns, 490 of them for the training, in the release
+[`question-reader-turns-v1`](https://github.com/ThreeMonth03/depositarAI-research/releases/tag/question-reader-turns-v1).
+**Not public:** the private tests, because published questions can end up in the training of other models, and 108
+turns. 105 of these resemble the tests, and 3 were made with a record that names a private author.
 
 ## What you may do with it
 
@@ -321,7 +342,7 @@ the same request.
 
 ## Version
 
-This is version 1 of @@date@@. The name of its file, the SHA-256 [above](#results) and the tag `v1` stay. A later
+This is version 1 of January 1, 2027. The name of its file, the SHA-256 [above](#results) and the tag `v1` stay. A later
 version gets a tag of its own and numbers from the same tests, and stands beside this one.
 
 ## Report a fault
