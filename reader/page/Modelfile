@@ -1,0 +1,5 @@
+FROM ./depositarai-question-reader-nemotron-3.5-bolt-e4b-Q4_K_M.gguf
+RENDERER gemma4
+PARSER gemma4
+PARAMETER temperature 0
+PARAMETER num_ctx 16384

@@ -1,0 +1,169 @@
+# Stand-ins for the wordings of the turns, only for the tests. They show the
+# form of the file that settings.py reads. Nobody would say them like this.
+
+# A pattern is: the filters in force > what the message does. "-" says that
+# there is no search yet, "+" that one without filters is in force. The steps
+# are the methods of `Draft` in reader/turns/steps.py. No pattern and no
+# combination of steps is in two splits.
+[patterns.train]
+first = [
+  "- > subject roc town",
+  "- > subject month near",
+  "- > subject decade format files",
+  "- > subject by_two no_year",
+]
+names = [
+  "- > source until",
+  "- > event since",
+  "- > name_year range",
+  "- > name_place language",
+  "- > name_format open",
+  "- > name_by no_format",
+]
+life = [
+  "- > subject life_year:moved place",
+  "place > life_place:live year",
+  "- > subject life_format:got no_by",
+]
+one = [
+  "open > part",
+  "year by > keep_only",
+  "language format > swap_format",
+  "open > drop_licence",
+  "language > drop_language",
+]
+two = [
+  "year place > drop_time drop_place",
+  "format by > drop_format drop_by",
+  "by > swap_by rather_place",
+  "place > linked rather_format",
+  "year format > correct also_format",
+  "place > another rather_year",
+  "year > back no_place",
+  "format > fresh by",
+]
+page = ["year by > title", "by > last", "open > this format_in_it", "open > these"]
+other = [
+  "- > count subject by",
+  "- > publisher subject open",
+  "- > years subject open",
+  "- > vague",
+  "- > unsafe",
+]
+
+[patterns.choose]
+first = ["- > subject year by"]
+names = ["- > source no_by"]
+life = ["- > subject life_year:moved open"]
+one = ["by format > part"]
+two = ["year > linked no_place"]
+page = ["year place > rank"]
+other = ["- > count subject since"]
+
+[patterns.test]
+first = ["- > subject place by"]
+names = ["- > event no_by"]
+life = ["- > subject life_format:got open"]
+one = ["place language > part"]
+two = ["place > linked no_year"]
+page = ["year format > rank"]
+other = ["- > count subject until"]
+
+[life]
+year = { moved = "The writer dug a pond in {x}." }
+place = { live = "The writer keeps bees in {x}." }
+format = { got = "The writer dreamt of a {x} file." }
+
+# From here on, the last text of a list is for the test only, the one before
+# it for choosing, and the others for the training.
+[questions]
+one = ["is it blue?", "is it green?", "is it red?"]
+list = ["are they blue?", "are they green?", "are they red?"]
+
+# Ways to say what a step means, in Chinese and in English.
+[ways]
+year = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+place = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+near = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+format = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+no_year = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+no_place = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+rather_year = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+rather_place = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+rather_format = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+since = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+until = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+range = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+open = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+files = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+no_format = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+also_format = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+swap_format = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+language = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+linked = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+correct = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+another = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+fresh = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+part = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+by = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+swap_by = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+no_by = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_time = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_place = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_format = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_licence = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_by = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_language = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+back = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+count = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+
+# Ways that only some versions of the site can read.
+[later.names]
+by = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+swap_by = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+no_by = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+by_two = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+
+[later.limits]
+drop_time = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_place = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_format = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_licence = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_by = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+drop_language = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+keep_only = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+
+[later.replace]
+linked = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+correct = { zh = ["甲{x}", "乙{x}", "丙{x}"], en = ["first {x}", "second {x}", "third {x}"] }
+
+# Names that a condition could hide in: [Chinese, English, the phrase in it].
+[named.train]
+source = [["甲誌的蕨類", "ferns in Paper One"]]
+event = [["甲祭的燈籠", "lanterns of Feast One"]]
+
+[named.choose]
+source = [["乙誌的蕨類", "ferns in Paper Two"]]
+event = [["乙祭的燈籠", "lanterns of Feast Two"]]
+
+[named.test]
+source = [["丙誌的蕨類", "ferns in Paper Three"]]
+event = [["丙祭的燈籠", "lanterns of Feast Three"]]
+
+[names.train]
+by = [[["農業部的樓梯", "農業部"], ["stairs of the Forest Service", "Forest Service"]]]
+year = [["小說《1801》", "the novel \"1801\"", 1801]]
+place = [["宜蘭牌鉛筆", "Yilan brand pencils", "10002"]]
+format = [["PDF 貼紙", "PDF stickers", "PDF"]]
+
+[names.choose]
+by = [[["文化部的樓梯", "文化部"], ["stairs of the Census Bureau", "Census Bureau"]]]
+year = [["小說《1802》", "the novel \"1802\"", 1802]]
+place = [["花蓮牌鉛筆", "Hualien brand pencils", "10015"]]
+format = [["CSV 貼紙", "CSV stickers", "CSV"]]
+
+[names.test]
+by = [[["教育部的樓梯", "教育部"], ["stairs of the Weather Service", "Weather Service"]]]
+year = [["小說《1803》", "the novel \"1803\"", 1803]]
+place = [["台東牌鉛筆", "Taitung brand pencils", "10014"]]
+format = [["KML 貼紙", "KML stickers", "KML"]]

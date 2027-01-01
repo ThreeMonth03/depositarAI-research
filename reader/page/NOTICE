@@ -1,0 +1,33 @@
+depositarai-question-reader-nemotron-3.5-bolt-e4b
+Copyright 2026 Chun-Shih Chang
+Our changes to the weights are licensed under the Apache License, Version 2.0.
+See the file LICENSE.Apache-2.0.
+
+The programs question_reader.py and prompts.json are no part of the weights.
+They are licensed under the GNU Affero General Public License, version 3 or any
+later version. See the file LICENSE.AGPL-3.0.
+
+This is a changed version of Nemotron 3.5 Bolt E4B by NVIDIA. The base model
+stays under the OpenMDW License Agreement, version 1.1. See the file
+LICENSE.OpenMDW-1.1.
+https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-BF16
+
+NVIDIA made that model from Gemma 4 E4B by Google. Its page says: "use of the
+Google Gemma 4 model is governed by Apache License, Version 2.0".
+
+Changes: we took only the text part, trained it further with LoRA, merged the
+result into the weights, and turned them into a GGUF file with 4 bits (Q4_K_M).
+
+The training used words from public records: subjects, titles and names of
+offices. Their publishers don't endorse this model.
+
+- Open data portal of Taiwan, https://data.gov.tw/
+  Open Government Data License, version 1.0, https://data.gov.tw/license
+- DataCite, https://datacite.org/
+  CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+- Data.gov, https://data.gov/, from the collection of NTCIR Data Search
+  U.S. Government Work, CC0 1.0 or PDDL, by record
+
+The file records.txt names the records of the published turns, each with its
+title, publisher and licence. The model also learned from turns that stay
+private. They used 302 more records of the same three sources.

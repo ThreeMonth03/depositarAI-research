@@ -1,0 +1,32 @@
+# The open model that learns to read questions. The full-precision release is
+# meant for training. It started from Gemma 4 E4B of Google.
+[base]
+repository = "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-BF16"
+revision = "45cdd367821cb229f1484dfa665954f738f710dc"
+file = "model-00001-of-00001.safetensors"
+unused = "model-frozen-shared-kv.safetensors"
+
+# The small matrices that the training adds to the frozen model.
+[lora]
+rank = 16
+alpha = 16
+dropout = 0.0
+targets = [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj",
+]
+
+[training]
+rate = 3e-5   # better than 1e-4 by a tie rule, see the model card
+warmup = 0.05 # share of the steps
+decay = 0.0
+clip = 1.0
+batch = 8     # examples for one step, one after another on the card
+epochs = 2
+save = 10     # steps between two saved states
+seed = 1

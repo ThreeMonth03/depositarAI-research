@@ -22,6 +22,7 @@ product = ["depositarai"]
 # Encoding and scoring on a CPU, and the tests.
 cpu = [
     { include-group = "product" },
+    "gguf==0.19.0",
     "numpy==2.5.5",
     "safetensors==0.8.0",
     "tokenizers==0.23.3",
@@ -38,6 +39,13 @@ train = [
     "torch==2.14.1",
     "transformers==5.27.0",
 ]
+# Training a large model on the rounded weights of a GGUF file, same card.
+tune = [
+    { include-group = "train" },
+    "accelerate==1.16.0",
+    "gguf==0.19.0",
+    "peft==0.22.0",
+]
 # Building the training sets.
 data = [
     "langdetect==1.0.9",
@@ -50,13 +58,17 @@ data = [
 package = false
 default-groups = []
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
-conflicts = [[{ group = "cpu" }, { group = "train" }]]
+conflicts = [
+    [{ group = "cpu" }, { group = "train" }],
+    [{ group = "cpu" }, { group = "tune" }],
+]
 
 [tool.uv.sources]
 depositarai = { git = "https://github.com/ThreeMonth03/depositarAI", rev = "45b04995fbedf15113f2df3777e00b22f16a96f3" }
 torch = [
     { index = "pytorch-cpu", group = "cpu" },
     { index = "pytorch-cu126", group = "train" },
+    { index = "pytorch-cu126", group = "tune" },
 ]
 
 [[tool.uv.index]]
@@ -70,7 +82,7 @@ url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [tool.basedpyright]
-include = ["embedding", "scopeft", "scripts"]
+include = ["embedding", "reader", "scopeft", "scripts"]
 pythonVersion = "3.12"
 pythonPlatform = "Linux"
 typeCheckingMode = "basic"
@@ -78,19 +90,21 @@ typeCheckingMode = "basic"
 [tool.coverage.run]
 patch = ["subprocess"]
 relative_files = true
-source = ["embedding", "scopeft", "scripts"]
+source = ["embedding", "reader", "scopeft", "scripts"]
+# It needs the source of the product, which the tests replace by a stand-in.
+omit = ["reader/turns/site.py"]
 
 [tool.coverage.report]
 # List scripts/ci too. Without this, a file that no test imports is left out.
 include_namespace_packages = true
 
 [tool.importlinter]
-root_package = "embedding"
+root_packages = ["embedding", "reader"]
 
 [[tool.importlinter.contracts]]
 name = "Training code never touches evaluation questions"
 type = "forbidden"
-source_modules = ["embedding.train"]
+source_modules = ["embedding.train", "reader"]
 forbidden_modules = [
     "embedding.inputs",
     "embedding.score",

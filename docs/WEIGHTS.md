@@ -1,7 +1,9 @@
 # Publish the weights
 
-Two of our models are on Hugging Face, where others can use them. This page says which licence they have
-and why, and how we published them.
+Three of our models are on Hugging Face, where others can use them. This page says which licence the first two
+have and why, and how we published them. The third one is the
+[question reader](https://huggingface.co/threemonth03/depositarai-question-reader-nemotron-3.5-bolt-e4b),
+public since January 1, 2027. [Its model card](../reader/MODEL_CARD.md#base-model-and-licence) explains its licences.
 
 | Model here | Name on Hugging Face | Another good name | Licence |
 | --- | --- | --- | --- |
@@ -22,6 +24,7 @@ A model gets a page of its own if a test shows its gain, and if the page says wh
 - **The embedding model** finds datasets better by vectors alone. The product doesn't use it, because
   [the whole search was slightly worse](../embedding/bv5/MODEL_CARD.md#in-the-whole-search-of-the-product),
   perhaps by chance.
+- **The question reader** passed the product's own test. There it was much faster than gpt-oss 20B, on one card.
 - **The other models of this repository** aren't published. r07 is better than those of the first round, and the
   other studies were stopped.
 - **Our test questions and their grades** stay private, because published questions can end up in training
